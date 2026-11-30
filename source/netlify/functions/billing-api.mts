@@ -63,6 +63,7 @@ import { canHoldCredit, voucherRedemption, voucherSaleLines } from "./_shared/vo
 import { currencyForAccountSettings, localeForCountry } from "./_shared/locale.mts";
 import { cleanMessageLanguage, messageText } from "./_shared/message-language.mts";
 import { taxDefaultsForCountry } from "./_shared/region.mts";
+import { receiptHtml, receiptPage, receiptTax, receiptText, type ReceiptModel } from "./_shared/pos-receipt.mts";
 import {
   createStripeCheckoutSession as createStripeCheckoutSessionWith,
   applicationFeeCents,
@@ -2338,6 +2339,8 @@ type InvoiceBranding = {
   fromName: string;
   currency: string;
   taxName: string;
+  // Percent. What a till sale's tax is worked out at when a line has no rate of its own.
+  taxRate: number;
   taxNumber: string;
   bankAccount: string;
   businessAddress: string;
@@ -2389,6 +2392,7 @@ async function resolveInvoiceBranding(accountId: string): Promise<InvoiceBrandin
     fromName: cleanString(map.notificationFromName, "", 140) || coachName || businessName,
     currency: currencyForAccountSettings(invoice.currency, map.accountCountry),
     taxName: cleanText(invoice.taxName, taxDefaultsForCountry(map.accountCountry).taxName, 40),
+    taxRate: cleanNumber(invoice.taxRate, taxDefaultsForCountry(map.accountCountry).taxRate, { min: 0, max: 100 }),
     taxNumber: cleanString(invoice.taxNumber, "", 60),
     bankAccount: cleanString(invoice.bankAccount, "", 120),
     businessAddress: cleanString(invoice.businessAddress, "", 300),
@@ -3961,6 +3965,8 @@ function posItemRowToApi(row: Record<string, unknown>) {
     quantity: Number(row.quantity) || 0,
     unitPrice: Number(row.unit_price) || 0,
     lineTotal: Number(row.line_total) || 0,
+    // Percent, as sold. null on a lesson line: the business's own rate applies.
+    taxRate: row.tax_rate === null || row.tax_rate === undefined ? null : Number(row.tax_rate) || 0,
   };
 }
 
@@ -4015,7 +4021,7 @@ async function resolvePosItems(accountId: string, raw: unknown) {
   // A basket can mix a glove with a lesson, and the two are stored in different
   // places, so each id is looked up against the source its prefix names.
   const productIds = ids.filter((id) => !id.startsWith(LESSON_ITEM_PREFIX));
-  const byId = new Map<string, { name: string; price: number; sku: string; trackStock: boolean; isVoucher: boolean }>();
+  const byId = new Map<string, { name: string; price: number; sku: string; trackStock: boolean; isVoucher: boolean; taxRate: number | null }>();
 
   if (productIds.length) {
     const list = productIds.map((id) => `"${id.replace(/"/g, "")}"`).join(",");
@@ -4029,6 +4035,7 @@ async function resolvePosItems(accountId: string, raw: unknown) {
         sku: String(row.sku ?? ""),
         trackStock: row.track_stock === true,
         isVoucher: row.is_voucher === true,
+        taxRate: Number(row.tax_rate) || 0,
       });
     }
   }
@@ -4038,7 +4045,8 @@ async function resolvePosItems(accountId: string, raw: unknown) {
     for (const item of await lessonTypeItems(accountId, taxRate)) {
       // A lesson has no shelf and issues no voucher, so nothing here can move
       // stock or mint a coupon.
-      byId.set(item.id, { name: item.name, price: item.price, sku: "", trackStock: false, isVoucher: false });
+      // No rate of its own either: a lesson is taxed at the business's rate.
+      byId.set(item.id, { name: item.name, price: item.price, sku: "", trackStock: false, isVoucher: false, taxRate: null });
     }
   }
 
@@ -4052,6 +4060,7 @@ async function resolvePosItems(accountId: string, raw: unknown) {
       sku: product.sku,
       trackStock: product.trackStock,
       isVoucher: product.isVoucher,
+      taxRate: product.taxRate,
       quantity: line.quantity,
       unitPrice,
       lineTotal: round2(unitPrice * line.quantity),
@@ -4076,6 +4085,7 @@ async function insertPosItems(accountId: string, transactionId: string, items: R
       quantity: item.quantity,
       unit_price: item.unitPrice,
       line_total: item.lineTotal,
+      tax_rate: item.taxRate,
       created_at: nowIso(),
     })),
   });
@@ -4838,107 +4848,202 @@ export async function updatePosTransactionStatus(accountId: string, id: string, 
   return { transaction: refreshed, issuedPasses };
 }
 
-// The till's receipt, by email. A POS sale has never had one: the receipt
-// number was on screen and nowhere else, so a customer who bought a pass had
-// nothing to show for it but the pass. No PDF -- an invoice is a document
-// someone files, a receipt is a line in an inbox.
-//
-// When the till typed the address in because the client had none, it is also
-// written to their profile -- but only into an empty field. A receipt going to
-// a different address than the one on file is a one-off, not a correction.
-export async function emailPosReceipt(accountId: string, id: string, body: Record<string, unknown>) {
+// --- Receipts ----------------------------------------------------------------
+// Every sale has one receipt, built in one place (_shared/pos-receipt.mts) and
+// read three ways: emailed to the customer, opened from Transactions, and
+// printed from there. No PDF -- an invoice is a document someone files, a
+// receipt is a line in an inbox or a slip of paper.
+
+/** A sale as its receipt reads: the business, the lines, the tax in the total and how it was paid. */
+async function buildPosReceipt(accountId: string, id: string) {
   const transaction = await getPosTransaction(accountId, id);
   if (!transaction) throw Object.assign(new Error("Transaction not found."), { status: 404 });
-  const to = cleanString(body?.email, "", 180).toLowerCase() || cleanString(transaction.customerEmail, "", 180);
-  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-    throw Object.assign(new Error("Enter a valid email address."), { status: 400, code: "MISSING_RECIPIENT" });
-  }
-
   const branding = await resolveInvoiceBranding(accountId);
-  const currency = transaction.currency || "NZD";
-  const couponAmount = round2(Number(transaction.couponAmount) || 0);
-  const paidOnMethod = round2(Math.max(0, transaction.amount - couponAmount));
-  const paidAt = new Date(transaction.paidAt || transaction.createdAt || Date.now());
   const mt = messageText(branding.messageLanguage);
+  const currency = transaction.currency || "NZD";
+  const money = (amount: number) => formatMoney(amount, currency);
+  // A pass settles a lesson with no money moving: the sale is stored at 0 with
+  // the lesson's value beside it. The receipt shows the value and the pass
+  // that covered it; its tax was on the receipt the pass was bought on.
+  const settledByPass = transaction.paymentMethodKind === "pass";
+  const total = round2(settledByPass ? Number(transaction.listedAmount) || 0 : transaction.amount);
+  const shipping = round2(Number(transaction.shippingAmount) || 0);
+  const couponAmount = round2(Number(transaction.couponAmount) || 0);
+  const paidOnMethod = round2(Math.max(0, total - couponAmount));
+  const paidAt = new Date(transaction.paidAt || transaction.createdAt || Date.now());
   // English keeps the long-standing en-NZ date; another language dates the
   // receipt in its own words, in the business's regional order.
   const dateLocale = branding.messageLanguage === "en" ? "en-NZ" : localeForCountry(branding.country || "NZ", branding.messageLanguage);
-  const dateLabel = Number.isFinite(paidAt.getTime())
-    ? paidAt.toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" })
-    : "";
 
-  const itemLines = transaction.items.length
+  const lines = transaction.items.length
     ? transaction.items.map((item) => ({
-        label: item.quantity > 1 ? `${item.name} x${item.quantity}` : item.name,
-        amount: item.lineTotal,
+        name: item.name,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        lineTotal: item.lineTotal,
+        taxRate: item.taxRate,
       }))
-    : [{ label: transaction.description, amount: transaction.amount }];
+    : [{ name: transaction.description, quantity: 1, unitPrice: round2(total - shipping), lineTotal: round2(total - shipping), taxRate: null }];
   // Account credit is spent the way a voucher is, but the receipt says which.
   const fromCredit =
     couponAmount > 0 && transaction.couponId ? (await couponRowById(accountId, transaction.couponId))?.kind === "credit" : false;
-  const paymentLines = [
+  const payments = [
     couponAmount > 0 ? { label: fromCredit ? mt("Paid from account credit") : mt("Paid by gift voucher"), amount: couponAmount } : null,
     transaction.paymentMethodKind === "coupon" || (couponAmount > 0 && paidOnMethod <= 0)
       ? null
       : {
-          label: transaction.paymentMethodName
-            ? mt("Paid by {method}", { method: transaction.paymentMethodName })
-            : mt("Paid by card"),
+          // An online order is paid on Stripe's page, whatever the method is called here.
+          label:
+            transaction.paymentMethodName && transaction.source !== "online"
+              ? mt("Paid by {method}", { method: transaction.paymentMethodName })
+              : mt("Paid by card"),
           amount: paidOnMethod,
         },
-  ].filter(Boolean) as Array<{ label: string; amount: number }>;
-  const pending = transaction.status === "pending";
+  ].filter(Boolean) as ReceiptModel["payments"];
 
-  const subject = mt("Receipt {number} from {businessName}", {
-    number: transaction.receiptNumber,
-    businessName: branding.businessName,
-  });
+  const model: ReceiptModel = {
+    business: {
+      name: branding.businessName,
+      address: branding.businessAddress,
+      email: branding.contactEmail,
+      taxName: branding.taxName,
+      taxNumber: branding.taxNumber,
+    },
+    receiptNumber: transaction.receiptNumber,
+    dateLabel: Number.isFinite(paidAt.getTime())
+      ? paidAt.toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" })
+      : "",
+    customerName: transaction.customerName,
+    lines,
+    shipping,
+    total,
+    tax: settledByPass
+      ? { groups: [], taxTotal: 0, discount: 0 }
+      : receiptTax({ amount: total, shipping, lines, defaultRate: branding.taxRate }),
+    payments,
+    status: ["pending", "refunded", "void"].includes(transaction.status) ? (transaction.status as ReceiptModel["status"]) : "paid",
+  };
+  return { transaction, branding, mt, money, model };
+}
+
+/** The receipt as a page of its own, for the coach to read and print. */
+async function posReceiptView(accountId: string, id: string) {
+  const { transaction, mt, money, model } = await buildPosReceipt(accountId, id);
+  return {
+    receiptNumber: transaction.receiptNumber,
+    customerEmail: transaction.customerEmail,
+    html: receiptPage(transaction.receiptNumber, receiptHtml(model, mt, money)),
+  };
+}
+
+/**
+ * Email a sale's receipt. For a paid online order it is also where the buyer
+ * gets what the order handed over that is not a voucher: their files, a word
+ * about a package, and where anything posted is going. Vouchers go in an email
+ * of their own (emailGiftVouchers), because that one is often forwarded as the
+ * gift and a receipt has no business travelling with it.
+ */
+async function sendPosReceipt(accountId: string, id: string, to: string, idempotencyKey: string) {
+  const { transaction, branding, mt, money, model } = await buildPosReceipt(accountId, id);
+  const online = transaction.source === "online" && transaction.status === "paid";
+  const packages = online
+    ? transaction.items.filter((item) => item.productId.startsWith(LESSON_ITEM_PREFIX)).map((item) => mt("{item} is on your account.", { item: item.name }))
+    : [];
+  const address = online ? cleanString(transaction.shippingAddress, "", 600) : "";
+  // The links are to this site, which checks the order and passes the buyer on
+  // to the file, so they work for as long as the order stands.
+  const origin = cleanUrl(env("URL") || "", "https://claritygolf.app").replace(/\/$/, "");
+  const downloads = online
+    ? (await onlineOrderDownloads(accountId, id)).map((download) => ({ ...download, url: `${origin}${download.url}` }))
+    : [];
+  // Small enough to travel with the email, the files are attached as well.
+  // The mail provider fetches each one itself from an address that lasts an
+  // hour, so an ebook never passes through this function's memory.
+  const attachFiles = downloads.length > 0 && downloads.reduce((sum, download) => sum + download.file.bytes, 0) <= MAX_EMAIL_ATTACHMENT_BYTES;
+  const fileAttachments: EmailAttachment[] = attachFiles
+    ? await Promise.all(downloads.map(async (download) => ({ filename: download.file.name, path: await signedShopFileUrl(download.file, 60 * 60) }))).catch(
+        (error) => {
+          // The links still deliver; an email without attachments beats no email.
+          console.error("billing_api:receipt_attachments_failed", accountId, id, error);
+          return [];
+        },
+      )
+    : [];
+  const downloadsHeading = fileAttachments.length
+    ? mt("Your files are attached. You can also download them here at any time:")
+    : mt("Your downloads:");
+
   const greeting = transaction.customerName ? mt("Hi {name},", { name: transaction.customerName }) : mt("Hi there,");
-  const plain = [
+  const intro = mt("Thanks for your purchase. Here is your receipt.");
+  const text = [
     greeting,
     "",
-    mt("Thanks for your purchase. Here is your receipt."),
+    intro,
     "",
-    dateLabel
-      ? mt("Receipt: {number} - {date}", { number: transaction.receiptNumber, date: dateLabel })
-      : mt("Receipt: {number}", { number: transaction.receiptNumber }),
-    ...itemLines.map((line) => `${line.label}: ${formatMoney(line.amount, currency)}`),
-    mt("Total: {amount}", { amount: formatMoney(transaction.amount, currency) }),
-    ...paymentLines.map((line) => `${line.label}: ${formatMoney(line.amount, currency)}`),
-    pending ? mt("Status: payment still owed") : "",
+    ...receiptText(model, mt, money),
+    "",
+    ...packages,
+    ...(downloads.length ? ["", downloadsHeading, ...downloads.map((download) => `${download.name}: ${download.url}`)] : []),
+    "",
+    address ? `${mt("We will post it to:")}\n${address}` : "",
     "",
     mt("Thanks,"),
     branding.businessName,
   ]
     .filter((line, index, all) => line !== "" || all[index - 1] !== "")
     .join("\n");
-
-  const row = (label: string, amount: string, bold = false) =>
-    `<tr><td style="padding:4px 0;${bold ? "font-weight:600;" : ""}">${escapeHtml(label)}</td>` +
-    `<td style="padding:4px 0;text-align:right;${bold ? "font-weight:600;" : ""}">${escapeHtml(amount)}</td></tr>`;
   const html =
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1c1f;max-width:480px">` +
     `<p style="margin:0 0 8px">${escapeHtml(greeting)}</p>` +
-    `<p style="margin:0 0 16px">${escapeHtml(mt("Thanks for your purchase. Here is your receipt."))}</p>` +
-    `<p style="margin:0 0 8px;color:#5b6068">${escapeHtml(transaction.receiptNumber)}${dateLabel ? ` &middot; ${escapeHtml(dateLabel)}` : ""}</p>` +
-    `<table style="width:100%;border-collapse:collapse;border-top:1px solid #d9dce1;border-bottom:1px solid #d9dce1">` +
-    itemLines.map((line) => row(line.label, formatMoney(line.amount, currency))).join("") +
-    row(mt("Total"), formatMoney(transaction.amount, currency), true) +
-    paymentLines.map((line) => row(line.label, formatMoney(line.amount, currency))).join("") +
-    `</table>` +
-    (pending ? `<p style="margin:12px 0 0">${escapeHtml(mt("Payment for this sale is still owed."))}</p>` : "") +
+    `<p style="margin:0 0 16px">${escapeHtml(intro)}</p>` +
+    receiptHtml(model, mt, money) +
+    packages.map((line) => `<p style="margin:16px 0 0">${escapeHtml(line)}</p>`).join("") +
+    (downloads.length
+      ? `<p style="margin:16px 0 8px">${escapeHtml(downloadsHeading)}</p><ul style="margin:0;padding-left:20px">` +
+        downloads.map((download) => `<li><a href="${escapeHtml(download.url)}">${escapeHtml(download.name)}</a></li>`).join("") +
+        `</ul>`
+      : "") +
+    (address ? `<p style="margin:16px 0 0;white-space:pre-line">${escapeHtml(mt("We will post it to:"))}\n${escapeHtml(address)}</p>` : "") +
     `<p style="margin:16px 0 0">${escapeHtml(mt("Thanks,"))}<br/>${escapeHtml(branding.businessName)}</p>` +
     `</div>`;
 
-  const result = await deliverEmail({
-    accountId,
-    to,
-    subject,
-    text: plain,
-    html,
-    replyTo: branding.contactEmail || undefined,
-    idempotencyKey: `pos-receipt-${id}-${to}-${Date.now()}`,
-  });
+  const send = (attachments: EmailAttachment[], key: string) =>
+    deliverEmail({
+      accountId,
+      to,
+      subject: mt("Receipt {number} from {businessName}", { number: transaction.receiptNumber, businessName: branding.businessName }),
+      text,
+      html,
+      replyTo: branding.contactEmail || undefined,
+      idempotencyKey: key,
+      attachments: attachments.length ? attachments : undefined,
+    });
+  let result = await send(fileAttachments, idempotencyKey);
+  // Refused with the files attached (too big for the provider after all, or it
+  // could not fetch one): the same email goes without them, and its links
+  // deliver. Under its own key, because the provider remembers the first try.
+  if (!result.sent && fileAttachments.length && String(result.reason || "").startsWith("resend_failed_")) {
+    console.error("billing_api:receipt_email_retry_without_files", accountId, id, result.reason, result.error);
+    result = await send([], `${idempotencyKey}-links`);
+  }
+  return { result, transaction };
+}
+
+// The receipt, sent because someone asked for it: the till's "Email a
+// receipt?" and Re-send on a sale in Transactions.
+//
+// When the till typed the address in because the client had none, it is also
+// written to their profile -- but only into an empty field. A receipt going to
+// a different address than the one on file is a one-off, not a correction.
+export async function emailPosReceipt(accountId: string, id: string, body: Record<string, unknown>) {
+  const onFile = await posTransactionRow(accountId, id);
+  if (!onFile) throw Object.assign(new Error("Transaction not found."), { status: 404 });
+  const to = cleanString(body?.email, "", 180).toLowerCase() || cleanString(onFile.customer_email, "", 180);
+  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    throw Object.assign(new Error("Enter a valid email address."), { status: 400, code: "MISSING_RECIPIENT" });
+  }
+
+  const { result, transaction } = await sendPosReceipt(accountId, id, to, `pos-receipt-${id}-${to}-${Date.now()}`);
   if (!result.sent) {
     if (result.reason === "missing_resend_key") {
       throw Object.assign(new Error("Email sending is not configured (missing RESEND_API_KEY)."), {
@@ -7795,48 +7900,42 @@ function paragraphsHtml(text: string, style: string) {
     .join("");
 }
 
-/** The buyer's receipt, with their voucher code or a word about their package. */
+/**
+ * What a paid online order sends its buyer: the receipt, and when the order
+ * has a voucher in it, the voucher in an email of its own. Both go to the
+ * address the buyer gave at checkout. One failing does not stop the other.
+ */
 async function emailOnlineOrder(accountId: string, id: string) {
   const row = await posTransactionRow(accountId, id);
   const to = cleanString(row?.customer_email, "", 180);
   if (!row || !to) return;
+  const coupons = await couponsForSale(accountId, id);
+  if (coupons.length) {
+    await emailGiftVouchers(accountId, row, coupons, to).catch((error) =>
+      console.error("billing_api:gift_voucher_email_failed", accountId, id, error),
+    );
+  }
+  const { result } = await sendPosReceipt(accountId, id, to, `online-order-${id}`);
+  if (!result.sent) console.error("billing_api:online_order_email_not_sent", accountId, id, result.reason);
+}
+
+/**
+ * The gift voucher email, in the coach's words: the codes, who they are for,
+ * the buyer's message and the gift card. No prices beyond what the voucher
+ * itself shows and no receipt -- this is the email that gets forwarded.
+ */
+async function emailGiftVouchers(
+  accountId: string,
+  row: Record<string, unknown>,
+  coupons: Array<ReturnType<typeof couponRowToApi>>,
+  to: string,
+) {
+  const id = String(row.id ?? "");
   const branding = await resolveInvoiceBranding(accountId);
   const mt = messageText(branding.messageLanguage);
-  const currency = String(row.currency || "NZD");
-  const items = (await posItemsForTransactions(accountId, [id]))[id] || [];
-  const coupons = await couponsForSale(accountId, id);
+  const gift = await giftVoucherEmail(accountId, row, coupons, branding);
   const recipient = cleanString(row.gift_recipient_name, "", 140);
   const message = cleanString(row.gift_message, "", 500);
-  const packages = items.filter((item) => item.productId.startsWith(LESSON_ITEM_PREFIX)).map((item) => item.name);
-  // The links are to this site, which checks the order and passes the buyer on
-  // to the file, so they work for as long as the order stands.
-  const origin = cleanUrl(env("URL") || "", "https://claritygolf.app").replace(/\/$/, "");
-  const downloads = (await onlineOrderDownloads(accountId, id)).map((download) => ({ ...download, url: `${origin}${download.url}` }));
-  // Small enough to travel with the email, the files are attached as well.
-  // The mail provider fetches each one itself from an address that lasts an
-  // hour, so an ebook never passes through this function's memory.
-  const attachFiles = downloads.length > 0 && downloads.reduce((sum, download) => sum + download.file.bytes, 0) <= MAX_EMAIL_ATTACHMENT_BYTES;
-  const fileAttachments = attachFiles
-    ? await Promise.all(downloads.map(async (download) => ({ filename: download.file.name, path: await signedShopFileUrl(download.file, 60 * 60) }))).catch(
-        (error) => {
-          // The links still deliver; an email without attachments beats no email.
-          console.error("billing_api:online_order_attachments_failed", accountId, id, error);
-          return [];
-        },
-      )
-    : [];
-  const shipping = Number(row.shipping_amount) || 0;
-  const address = cleanString(row.shipping_address, "", 600);
-  // An order with a voucher in it is the gift voucher email, in the coach's words.
-  const gift = coupons.length ? await giftVoucherEmail(accountId, row, coupons, branding) : null;
-
-  const greeting = row.customer_name ? mt("Hi {name},", { name: String(row.customer_name) }) : mt("Hi there,");
-  const intro = mt("Thanks for your purchase. Here is your receipt.");
-  const lines = items.map((item) => ({ label: item.quantity > 1 ? `${item.name} x${item.quantity}` : item.name, amount: formatMoney(item.lineTotal, currency) }));
-  if (shipping > 0) lines.push({ label: mt("Shipping"), amount: formatMoney(shipping, currency) });
-  const downloadLines = downloads.map((download) => `${download.name}: ${download.url}`);
-  const postedLine = address ? `${mt("We will post it to:")}\n${address}` : "";
-  const total = formatMoney(row.amount, currency);
   const voucherLines = coupons.map((coupon) => ({
     code: mt("Gift voucher code: {code}", { code: coupon.code }),
     // What it is for, when it is for a lesson or product, and its value only
@@ -7844,44 +7943,26 @@ async function emailOnlineOrder(accountId: string, id: string) {
     covers: coupon.coversItemName ? mt("Redeemable for {item}", { item: coupon.coversItemName }) : "",
     worth: coupon.showsValue ? mt("Worth {amount}", { amount: formatMoney(coupon.originalValue, coupon.currency) }) : "",
   }));
-  const attachedLine = gift?.attachments.length ? mt("Your gift card is attached, ready to print or pass on.") : "";
-  const downloadsHeading = fileAttachments.length
-    ? mt("Your files are attached. You can also download them here at any time:")
-    : mt("Your downloads:");
-  const packageLines = packages.map((name) => mt("{item} is on your account.", { item: name }));
+  const attachedLine = gift.attachments.length ? mt("Your gift card is attached, ready to print or pass on.") : "";
 
   const text = [
-    ...(gift ? [gift.heading, "", gift.body] : [greeting, "", intro]),
+    gift.heading,
+    "",
+    gift.body,
     "",
     ...voucherLines.flatMap((line) => [line.code, line.covers, line.worth].filter(Boolean)),
     recipient ? mt("For {name}", { name: recipient }) : "",
     message ? `"${message}"` : "",
     attachedLine,
     "",
-    mt("Receipt: {number}", { number: String(row.receipt_number ?? "") }),
-    ...lines.map((line) => `${line.label}: ${line.amount}`),
-    mt("Total: {amount}", { amount: total }),
-    mt("Paid by card"),
-    "",
-    ...packageLines,
-    ...(downloadLines.length ? ["", downloadsHeading, ...downloadLines] : []),
-    postedLine ? "" : "",
-    postedLine,
-    "",
-    ...(gift ? [gift.signoff] : [mt("Thanks,"), branding.businessName]),
+    gift.signoff,
   ]
     .filter((line, index, all) => line !== "" || all[index - 1] !== "")
     .join("\n");
-
-  const row2 = (label: string, amount: string, bold = false) =>
-    `<tr><td style="padding:4px 0;${bold ? "font-weight:600;" : ""}">${escapeHtml(label)}</td>` +
-    `<td style="padding:4px 0;text-align:right;${bold ? "font-weight:600;" : ""}">${escapeHtml(amount)}</td></tr>`;
   const html =
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1c1f;max-width:480px">` +
-    (gift
-      ? `<h1 style="margin:0 0 12px;font-size:20px;line-height:1.3">${escapeHtml(gift.heading)}</h1>` +
-        paragraphsHtml(gift.body, "margin:0 0 16px")
-      : `<p style="margin:0 0 8px">${escapeHtml(greeting)}</p>` + `<p style="margin:0 0 16px">${escapeHtml(intro)}</p>`) +
+    `<h1 style="margin:0 0 12px;font-size:20px;line-height:1.3">${escapeHtml(gift.heading)}</h1>` +
+    paragraphsHtml(gift.body, "margin:0 0 16px") +
     voucherLines
       .map(
         (line) =>
@@ -7895,45 +7976,20 @@ async function emailOnlineOrder(accountId: string, id: string) {
       )
       .join("") +
     (attachedLine ? `<p style="margin:0 0 16px">${escapeHtml(attachedLine)}</p>` : "") +
-    packageLines.map((line) => `<p style="margin:0 0 16px">${escapeHtml(line)}</p>`).join("") +
-    (downloads.length
-      ? `<p style="margin:0 0 8px">${escapeHtml(downloadsHeading)}</p><ul style="margin:0 0 16px;padding-left:20px">` +
-        downloads.map((download) => `<li><a href="${escapeHtml(download.url)}">${escapeHtml(download.name)}</a></li>`).join("") +
-        `</ul>`
-      : "") +
-    (address ? `<p style="margin:0 0 16px;white-space:pre-line">${escapeHtml(mt("We will post it to:"))}\n${escapeHtml(address)}</p>` : "") +
-    `<p style="margin:0 0 8px;color:#5b6068">${escapeHtml(String(row.receipt_number ?? ""))}</p>` +
-    `<table style="width:100%;border-collapse:collapse;border-top:1px solid #d9dce1;border-bottom:1px solid #d9dce1">` +
-    lines.map((line) => row2(line.label, line.amount)).join("") +
-    row2(mt("Total"), total, true) +
-    row2(mt("Paid by card"), total) +
-    `</table>` +
-    (gift
-      ? paragraphsHtml(gift.signoff, "margin:16px 0 0")
-      : `<p style="margin:16px 0 0">${escapeHtml(mt("Thanks,"))}<br/>${escapeHtml(branding.businessName)}</p>`) +
+    paragraphsHtml(gift.signoff, "margin:16px 0 0") +
     `</div>`;
 
-  const giftAttachments = gift?.attachments || [];
-  const send = (attachments: EmailAttachment[], idempotencyKey: string) =>
-    deliverEmail({
-      accountId,
-      to,
-      subject: gift?.subject || mt("Your purchase from {businessName}", { businessName: branding.businessName }),
-      text,
-      html,
-      replyTo: branding.contactEmail || undefined,
-      idempotencyKey,
-      attachments: attachments.length ? attachments : undefined,
-    });
-  let result = await send([...giftAttachments, ...fileAttachments], `online-order-${id}`);
-  // Refused with the files attached (too big for the provider after all, or it
-  // could not fetch one): the same email goes without them, and its links
-  // deliver. Under its own key, because the provider remembers the first try.
-  if (!result.sent && fileAttachments.length && String(result.reason || "").startsWith("resend_failed_")) {
-    console.error("billing_api:online_order_email_retry_without_files", accountId, id, result.reason, result.error);
-    result = await send(giftAttachments, `online-order-${id}-links`);
-  }
-  if (!result.sent) console.error("billing_api:online_order_email_not_sent", accountId, id, result.reason);
+  const result = await deliverEmail({
+    accountId,
+    to,
+    subject: gift.subject,
+    text,
+    html,
+    replyTo: branding.contactEmail || undefined,
+    idempotencyKey: `online-order-${id}-voucher`,
+    attachments: gift.attachments.length ? gift.attachments : undefined,
+  });
+  if (!result.sent) console.error("billing_api:gift_voucher_email_not_sent", accountId, id, result.reason);
 }
 
 // --- Router ------------------------------------------------------------------
@@ -8089,6 +8145,9 @@ export default async function handler(req: Request) {
     if (action.startsWith("pos/transactions/") && action.endsWith("/checkout") && req.method === "POST") {
       const transactionId = action.slice("pos/transactions/".length, -"/checkout".length);
       return json(await createPosCheckout(accountId, transactionId, req));
+    }
+    if (action.startsWith("pos/transactions/") && action.endsWith("/receipt") && req.method === "GET") {
+      return json(await posReceiptView(accountId, action.slice("pos/transactions/".length, -"/receipt".length)));
     }
     if (action.startsWith("pos/transactions/") && action.endsWith("/receipt") && req.method === "POST") {
       const transactionId = action.slice("pos/transactions/".length, -"/receipt".length);

@@ -5116,9 +5116,7 @@
   "A long name shrinks to fit the card. Use the arrow keys to nudge a selected field.": "Un nome lungo si riduce per stare nel biglietto. Usa i tasti freccia per spostare di poco il campo selezionato.",
   "Worth": "Valore",
   "Receipt": "Ricevuta",
-  "Each item, the total and how it was paid": "Ogni articolo, il totale e come è stato pagato",
   "Sent to the buyer when a gift voucher is bought in your online shop, with the gift card attached": "Inviato all’acquirente quando viene acquistato un buono regalo nel tuo negozio online, con il biglietto regalo allegato",
-  "The voucher and receipt · filled in by Clarity": "Il buono e la ricevuta · compilati da Clarity",
   "Pays for {item} at today's price": "Paga {item} al prezzo di oggi",
   "For {item}, which is not on this sale. It can be spent as money.": "Per {item}, che non è in questa vendita. Si può spendere come denaro.",
   "{amount} goes to the client's account credit": "{amount} va al credito del cliente",
@@ -5274,11 +5272,16 @@
   "The email a buyer gets when they buy a gift voucher in your online shop, and the gift card attached to it. A voucher can have its own card and wording instead, set under Create or Edit Vouchers.": "L'email che un acquirente riceve quando compra un buono regalo nel tuo negozio online, e la gift card allegata. Un buono può avere invece una propria carta e un proprio testo, impostati in Crea o modifica buoni.",
   "One message per thing that happens to a booking, and the wording is yours. Anything you leave alone keeps Clarity's wording, so a message you never open still reads well. The gift voucher email and card are under Billing › Vouchers › Templates.": "Un messaggio per ogni cosa che succede a una prenotazione, e il testo è tuo. Ciò che non tocchi mantiene il testo di Clarity, quindi anche un messaggio mai aperto si legge bene. Email e carta del buono regalo sono in Fatturazione › Buoni › Modelli.",
   "Edit the standard gift card and email (Vouchers › Templates)": "Modifica la gift card e l'email standard (Buoni › Modelli)",
-  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes, the receipt and the gift card are filled in per order.": "Questa è la tua gift card e la tua email standard. Un buono può avere i propri, impostati dove viene modificato in Fatturazione › Buoni › Crea o modifica buoni. Codici, ricevuta e gift card vengono compilati per ogni ordine.",
   "Could not upload that file. Check your connection and try again.": "Impossibile caricare il file. Controlla la connessione e riprova.",
   "Digital download (files emailed to the buyer)": "Download digitale (file inviati via email all'acquirente)",
   "Files the buyer gets": "File che riceve l'acquirente",
   "Upload file": "Carica file",
   "The buyer is emailed these files with their receipt, with a private link to download them again. Uploading a new file of the same kind replaces the old one.": "L'acquirente riceve questi file via email con la ricevuta, insieme a un link privato per scaricarli di nuovo. Un nuovo file dello stesso tipo sostituisce il precedente.",
-  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "Carica ogni formato che vendi, ad esempio un PDF e un EPUB. Compare nel negozio appena ha un file."
+  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "Carica ogni formato che vendi, ad esempio un PDF e un EPUB. Compare nel negozio appena ha un file.",
+  "receipt": "ricevuta",
+  "Could not load this receipt.": "Impossibile caricare questa ricevuta.",
+  "Print": "Stampa",
+  "The voucher · filled in by Clarity": "Il buono · compilato da Clarity",
+  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Questa è la tua carta regalo e la tua email standard. Un buono può averne di proprie, impostate dove viene modificato in Fatturazione › Buoni › Crea o modifica buoni. I codici e la carta regalo vengono compilati per ogni ordine. La ricevuta dell'acquirente arriva in un'email separata.",
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Una riga lasciata vuota usa la tua email standard per i buoni regalo. Puoi usare {fields}. I codici vengono aggiunti per te e la ricevuta arriva in un'email separata."
 }

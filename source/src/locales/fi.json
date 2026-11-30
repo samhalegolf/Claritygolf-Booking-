@@ -5116,9 +5116,7 @@
   "A long name shrinks to fit the card. Use the arrow keys to nudge a selected field.": "Pitkä nimi pienennetään mahtumaan korttiin. Siirrä valittua kenttää hieman nuolinäppäimillä.",
   "Worth": "Arvo",
   "Receipt": "Kuitti",
-  "Each item, the total and how it was paid": "Jokainen tuote, loppusumma ja maksutapa",
   "Sent to the buyer when a gift voucher is bought in your online shop, with the gift card attached": "Lähetetään ostajalle, kun verkkokaupastasi ostetaan lahjakortti, ja tulostettava kortti on liitteenä",
-  "The voucher and receipt · filled in by Clarity": "Lahjakortti ja kuitti · Clarity täyttää",
   "Pays for {item} at today's price": "Maksaa käyttökohteen {item} tämän päivän hinnalla",
   "For {item}, which is not on this sale. It can be spent as money.": "Käyttökohde {item} ei ole tässä myynnissä. Lahjakortin voi käyttää rahana.",
   "{amount} goes to the client's account credit": "{amount} siirtyy asiakkaan hyvityssaldoon",
@@ -5274,11 +5272,16 @@
   "The email a buyer gets when they buy a gift voucher in your online shop, and the gift card attached to it. A voucher can have its own card and wording instead, set under Create or Edit Vouchers.": "Sähköposti, jonka ostaja saa ostaessaan lahjakortin verkkokaupastasi, ja siihen liitetty lahjakortti. Lahjakortilla voi sen sijaan olla oma korttinsa ja tekstinsä, asetettuna kohdassa Luo tai muokkaa lahjakortteja.",
   "One message per thing that happens to a booking, and the wording is yours. Anything you leave alone keeps Clarity's wording, so a message you never open still reads well. The gift voucher email and card are under Billing › Vouchers › Templates.": "Yksi viesti jokaista varaukselle tapahtuvaa asiaa kohden, ja sanamuoto on sinun. Mihin et koske, pitää Clarityn sanamuodon, joten koskaan avaamatonkin viesti on hyvä lukea. Lahjakortin sähköposti ja kortti ovat kohdassa Laskutus › Lahjakortit › Pohjat.",
   "Edit the standard gift card and email (Vouchers › Templates)": "Muokkaa vakiolahjakorttia ja sähköpostia (Lahjakortit › Pohjat)",
-  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes, the receipt and the gift card are filled in per order.": "Tämä on vakiolahjakorttisi ja -sähköpostisi. Lahjakortilla voi olla omansa, asetettuna siellä missä sitä muokataan kohdassa Laskutus › Lahjakortit › Luo tai muokkaa lahjakortteja. Koodit, kuitti ja lahjakortti täytetään tilauskohtaisesti.",
   "Could not upload that file. Check your connection and try again.": "Tiedoston lataaminen epäonnistui. Tarkista yhteytesi ja yritä uudelleen.",
   "Digital download (files emailed to the buyer)": "Digitaalinen lataus (tiedostot lähetetään ostajalle sähköpostilla)",
   "Files the buyer gets": "Ostajan saamat tiedostot",
   "Upload file": "Lataa tiedosto",
   "The buyer is emailed these files with their receipt, with a private link to download them again. Uploading a new file of the same kind replaces the old one.": "Ostaja saa nämä tiedostot sähköpostilla kuitin mukana sekä yksityisen linkin, jolla ne voi ladata uudelleen. Uusi samantyyppinen tiedosto korvaa vanhan.",
-  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "Lataa jokainen myymäsi muoto, esimerkiksi PDF ja EPUB. Tuote näkyy kaupassa, kun sillä on tiedosto."
+  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "Lataa jokainen myymäsi muoto, esimerkiksi PDF ja EPUB. Tuote näkyy kaupassa, kun sillä on tiedosto.",
+  "receipt": "kuitti",
+  "Could not load this receipt.": "Tätä kuittia ei voitu ladata.",
+  "Print": "Tulosta",
+  "The voucher · filled in by Clarity": "Lahjakortti · Clarity täyttää",
+  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Tämä on vakiolahjakorttisi ja -sähköpostisi. Lahjakortilla voi olla omansa, joka asetetaan sen muokkauksessa kohdassa Laskutus › Lahjakortit › Luo tai muokkaa lahjakortteja. Koodit ja lahjakortti täytetään tilauskohtaisesti. Ostajan kuitti lähetetään erillisessä sähköpostissa.",
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Tyhjäksi jätetty rivi käyttää vakiolahjakorttisähköpostiasi. Voit käyttää kenttiä {fields}. Koodit lisätään puolestasi, ja kuitti lähetetään erillisessä sähköpostissa."
 }

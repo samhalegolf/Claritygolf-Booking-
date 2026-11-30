@@ -5116,9 +5116,7 @@
   "A long name shrinks to fit the card. Use the arrow keys to nudge a selected field.": "Um nome comprido é reduzido para caber no cartão. Use as setas do teclado para deslocar ligeiramente o campo selecionado.",
   "Worth": "Valor",
   "Receipt": "Recibo",
-  "Each item, the total and how it was paid": "Cada artigo, o total e a forma de pagamento",
   "Sent to the buyer when a gift voucher is bought in your online shop, with the gift card attached": "Enviado ao comprador quando é comprado um vale de oferta na sua loja online, com o cartão de oferta em anexo",
-  "The voucher and receipt · filled in by Clarity": "O vale e o recibo · preenchidos pelo Clarity",
   "Pays for {item} at today's price": "Paga {item} ao preço de hoje",
   "For {item}, which is not on this sale. It can be spent as money.": "Para {item}, que não está nesta venda. Pode ser gasto como dinheiro.",
   "{amount} goes to the client's account credit": "{amount} passa para o crédito em conta do cliente",
@@ -5274,11 +5272,16 @@
   "The email a buyer gets when they buy a gift voucher in your online shop, and the gift card attached to it. A voucher can have its own card and wording instead, set under Create or Edit Vouchers.": "O email que um comprador recebe ao comprar um vale-presente na tua loja online, e o cartão-presente anexado. Um vale pode ter o seu próprio cartão e texto, definidos em Criar ou editar vales.",
   "One message per thing that happens to a booking, and the wording is yours. Anything you leave alone keeps Clarity's wording, so a message you never open still reads well. The gift voucher email and card are under Billing › Vouchers › Templates.": "Uma mensagem por cada coisa que acontece a uma reserva, e o texto é teu. O que não alterares mantém o texto da Clarity, por isso uma mensagem que nunca abras continua a ler-se bem. O email e o cartão do vale-presente estão em Faturação › Vales › Modelos.",
   "Edit the standard gift card and email (Vouchers › Templates)": "Editar o cartão-presente e o email padrão (Vales › Modelos)",
-  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes, the receipt and the gift card are filled in per order.": "Este é o teu cartão-presente e email padrão. Um vale pode ter os seus, definidos onde é editado em Faturação › Vales › Criar ou editar vales. Os códigos, o recibo e o cartão-presente são preenchidos em cada encomenda.",
   "Could not upload that file. Check your connection and try again.": "Não foi possível carregar o ficheiro. Verifique a ligação e tente novamente.",
   "Digital download (files emailed to the buyer)": "Transferência digital (ficheiros enviados por email ao comprador)",
   "Files the buyer gets": "Ficheiros que o comprador recebe",
   "Upload file": "Carregar ficheiro",
   "The buyer is emailed these files with their receipt, with a private link to download them again. Uploading a new file of the same kind replaces the old one.": "O comprador recebe estes ficheiros por email com o recibo, juntamente com uma ligação privada para os voltar a descarregar. Um novo ficheiro do mesmo tipo substitui o anterior.",
-  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "Carregue cada formato que vende, por exemplo um PDF e um EPUB. O produto aparece na loja assim que tiver um ficheiro."
+  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "Carregue cada formato que vende, por exemplo um PDF e um EPUB. O produto aparece na loja assim que tiver um ficheiro.",
+  "receipt": "recibo",
+  "Could not load this receipt.": "Não foi possível carregar este recibo.",
+  "Print": "Imprimir",
+  "The voucher · filled in by Clarity": "O vale · preenchido pelo Clarity",
+  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Este é o seu cartão-presente e e-mail padrão. Um vale pode ter os seus próprios, definidos onde é editado em Faturação › Vales › Criar ou editar vales. Os códigos e o cartão-presente são preenchidos por encomenda. O recibo do comprador segue num e-mail separado.",
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Uma linha em branco usa o seu e-mail padrão de vale-presente. Pode usar {fields}. Os códigos são adicionados por si e o recibo segue num e-mail separado."
 }

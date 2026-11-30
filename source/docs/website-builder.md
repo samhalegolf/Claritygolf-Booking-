@@ -88,10 +88,13 @@ once; the address is kept on the sale (Billing › Sales shows it) and the
 business is emailed the order to post or have ready. In "embed" mode
 Clarity's own shop page is framed instead.
 
-The buyer is emailed a receipt too. When the order has a voucher in it,
-that email is the "Gift voucher" template under Settings › Templates
-(subject, headline, message and sign-off are the coach's; the codes and
-receipt are filled in). Beside it is the gift card designer: the coach
+The buyer is emailed a receipt too, with the tax in the total, their
+download links and where anything posted is going. When the order has a
+voucher in it, the voucher goes in a second email of its own: the "Gift
+voucher" template under Settings › Templates (subject, headline, message
+and sign-off are the coach's; the codes are filled in). It carries no
+receipt, because it is the email that gets forwarded as the gift. Beside
+the template is the gift card designer: the coach
 uploads artwork (kept as JPEG or PNG, which is all a PDF takes) and drags
 the recipient's name, the code and the value onto it. Each order's cards
 are then made as one PDF, a page per voucher, and attached
