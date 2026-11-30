@@ -5116,9 +5116,7 @@
   "A long name shrinks to fit the card. Use the arrow keys to nudge a selected field.": "Un nombre largo se reduce para caber en la tarjeta. Usa las flechas del teclado para mover un poco el campo seleccionado.",
   "Worth": "Valor",
   "Receipt": "Recibo",
-  "Each item, the total and how it was paid": "Cada artículo, el total y cómo se pagó",
   "Sent to the buyer when a gift voucher is bought in your online shop, with the gift card attached": "Se envía al comprador cuando se compra una tarjeta regalo en tu tienda online, con la tarjeta imprimible adjunta",
-  "The voucher and receipt · filled in by Clarity": "La tarjeta regalo y el recibo · los rellena Clarity",
   "Pays for {item} at today's price": "Paga {item} al precio de hoy",
   "For {item}, which is not on this sale. It can be spent as money.": "Para {item}, que no está en esta venta. Se puede gastar como dinero.",
   "{amount} goes to the client's account credit": "{amount} pasa al saldo a favor del cliente",
@@ -5274,11 +5272,16 @@
   "The email a buyer gets when they buy a gift voucher in your online shop, and the gift card attached to it. A voucher can have its own card and wording instead, set under Create or Edit Vouchers.": "El correo que recibe un comprador cuando compra un vale regalo en tu tienda online, y la tarjeta regalo adjunta. Un vale puede tener su propia tarjeta y texto, configurados en Crear o editar vales.",
   "One message per thing that happens to a booking, and the wording is yours. Anything you leave alone keeps Clarity's wording, so a message you never open still reads well. The gift voucher email and card are under Billing › Vouchers › Templates.": "Un mensaje por cada cosa que le pasa a una reserva, y el texto es tuyo. Lo que no toques conserva el texto de Clarity, así que un mensaje que nunca abras se sigue leyendo bien. El correo y la tarjeta del vale regalo están en Facturación › Vales › Plantillas.",
   "Edit the standard gift card and email (Vouchers › Templates)": "Editar la tarjeta regalo y el correo estándar (Vales › Plantillas)",
-  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes, the receipt and the gift card are filled in per order.": "Esta es tu tarjeta regalo y tu correo estándar. Un vale puede tener los suyos, configurados donde se edita en Facturación › Vales › Crear o editar vales. Los códigos, el recibo y la tarjeta regalo se rellenan en cada pedido.",
   "Could not upload that file. Check your connection and try again.": "No se pudo subir el archivo. Comprueba tu conexión e inténtalo de nuevo.",
   "Digital download (files emailed to the buyer)": "Descarga digital (archivos enviados por correo al comprador)",
   "Files the buyer gets": "Archivos que recibe el comprador",
   "Upload file": "Subir archivo",
   "The buyer is emailed these files with their receipt, with a private link to download them again. Uploading a new file of the same kind replaces the old one.": "El comprador recibe estos archivos por correo con su recibo, junto con un enlace privado para volver a descargarlos. Subir un archivo nuevo del mismo tipo sustituye al anterior.",
-  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "Sube cada formato que vendas, por ejemplo un PDF y un EPUB. Aparece en la tienda en cuanto tiene un archivo."
+  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "Sube cada formato que vendas, por ejemplo un PDF y un EPUB. Aparece en la tienda en cuanto tiene un archivo.",
+  "receipt": "recibo",
+  "Could not load this receipt.": "No se pudo cargar este recibo.",
+  "Print": "Imprimir",
+  "The voucher · filled in by Clarity": "El vale · lo completa Clarity",
+  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Esta es tu tarjeta regalo y tu correo estándar. Un vale puede tener los suyos propios, definidos donde se edita en Facturación › Vales › Crear o editar vales. Los códigos y la tarjeta regalo se completan en cada pedido. El recibo del comprador va en un correo aparte.",
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Una línea en blanco usa tu correo estándar de vale regalo. Puedes usar {fields}. Los códigos se añaden por ti y el recibo va en un correo aparte."
 }

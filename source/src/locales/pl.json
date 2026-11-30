@@ -5116,9 +5116,7 @@
   "A long name shrinks to fit the card. Use the arrow keys to nudge a selected field.": "Długie imię zmniejsza się, aby zmieścić się na karcie. Użyj klawiszy strzałek, aby lekko przesunąć zaznaczone pole.",
   "Worth": "Wartość",
   "Receipt": "Paragon",
-  "Each item, the total and how it was paid": "Każda pozycja, suma i sposób płatności",
   "Sent to the buyer when a gift voucher is bought in your online shop, with the gift card attached": "Wysyłane do kupującego, gdy w Twoim sklepie internetowym zostanie kupiony bon podarunkowy, z dołączoną kartą podarunkową",
-  "The voucher and receipt · filled in by Clarity": "Bon i paragon · wypełniane przez Clarity",
   "Pays for {item} at today's price": "Opłaca {item} po dzisiejszej cenie",
   "For {item}, which is not on this sale. It can be spent as money.": "Na: {item} – tego nie ma w tej sprzedaży. Bon można wydać jak pieniądze.",
   "{amount} goes to the client's account credit": "{amount} trafia do środków na koncie klienta",
@@ -5274,11 +5272,16 @@
   "The email a buyer gets when they buy a gift voucher in your online shop, and the gift card attached to it. A voucher can have its own card and wording instead, set under Create or Edit Vouchers.": "E-mail, który kupujący dostaje po zakupie bonu podarunkowego w Twoim sklepie internetowym, oraz załączona karta podarunkowa. Bon może zamiast tego mieć własną kartę i treść, ustawione w Utwórz lub edytuj bony.",
   "One message per thing that happens to a booking, and the wording is yours. Anything you leave alone keeps Clarity's wording, so a message you never open still reads well. The gift voucher email and card are under Billing › Vouchers › Templates.": "Jedna wiadomość na każde zdarzenie dotyczące rezerwacji, a treść należy do Ciebie. To, czego nie zmienisz, zachowuje treść Clarity, więc nawet nieotwierana wiadomość dobrze się czyta. E-mail i karta bonu podarunkowego są w Rozliczenia › Bony › Szablony.",
   "Edit the standard gift card and email (Vouchers › Templates)": "Edytuj standardową kartę podarunkową i e-mail (Bony › Szablony)",
-  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes, the receipt and the gift card are filled in per order.": "To jest Twoja standardowa karta podarunkowa i e-mail. Bon może mieć własne, ustawione tam, gdzie jest edytowany w Rozliczenia › Bony › Utwórz lub edytuj bony. Kody, paragon i karta podarunkowa są uzupełniane dla każdego zamówienia.",
   "Could not upload that file. Check your connection and try again.": "Nie udało się przesłać pliku. Sprawdź połączenie i spróbuj ponownie.",
   "Digital download (files emailed to the buyer)": "Produkt cyfrowy (pliki wysyłane kupującemu e-mailem)",
   "Files the buyer gets": "Pliki, które otrzymuje kupujący",
   "Upload file": "Prześlij plik",
   "The buyer is emailed these files with their receipt, with a private link to download them again. Uploading a new file of the same kind replaces the old one.": "Kupujący otrzymuje te pliki e-mailem razem z paragonem oraz prywatny link do ponownego pobrania. Nowy plik tego samego typu zastępuje poprzedni.",
-  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "Prześlij każdy sprzedawany format, na przykład PDF i EPUB. Produkt pojawi się w sklepie, gdy będzie miał plik."
+  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "Prześlij każdy sprzedawany format, na przykład PDF i EPUB. Produkt pojawi się w sklepie, gdy będzie miał plik.",
+  "receipt": "paragon",
+  "Could not load this receipt.": "Nie udało się wczytać tego paragonu.",
+  "Print": "Drukuj",
+  "The voucher · filled in by Clarity": "Voucher · wypełnia Clarity",
+  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "To Twoja standardowa karta podarunkowa i e-mail. Voucher może mieć własne, ustawiane tam, gdzie jest edytowany w Rozliczenia › Vouchery › Utwórz lub edytuj vouchery. Kody i karta podarunkowa są wypełniane dla każdego zamówienia. Paragon kupującego jest wysyłany w osobnym e-mailu.",
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Pusta linia używa standardowego e-maila z voucherem podarunkowym. Możesz użyć {fields}. Kody są dodawane za Ciebie, a paragon jest wysyłany w osobnym e-mailu."
 }

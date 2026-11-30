@@ -77,7 +77,6 @@ const PREVIEW_ROWS: Record<NotificationVariantId, Array<[string, string]>> = {
     [t("Code"), "CG-7KQ4-M2XP"],
     [t("Worth"), "$100"],
     [t("For"), t("[recipient name]")],
-    [t("Receipt"), t("Each item, the total and how it was paid")],
   ],
 };
 
@@ -395,7 +394,7 @@ export function MessageTemplatesPanel({
 
                   <div className="mt-rows">
                     <div className="mt-rows-head">
-                      {giftVoucher ? t("The voucher and receipt · filled in by Clarity") : t("The booking · filled in by Clarity")}
+                      {giftVoucher ? t("The voucher · filled in by Clarity") : t("The booking · filled in by Clarity")}
                     </div>
                     {PREVIEW_ROWS[variant].map(([key, value]) => (
                       <div className="mt-row" key={key}>
@@ -444,7 +443,7 @@ export function MessageTemplatesPanel({
 
         <p className="mt-note">
           {giftVoucher
-            ? t("This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes, the receipt and the gift card are filled in per order.")
+            ? t("This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.")
             : isText
             ? t("Links and merge fields are filled in per lesson. What you write is saved against {label} only.", { label: activeScreen.label })
             : t("The booking table, the button's link and the footer are filled in per lesson and cannot be edited here. What you write is saved against {label} only.", { label: activeScreen.label })}

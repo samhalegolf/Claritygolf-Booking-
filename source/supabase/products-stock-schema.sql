@@ -71,6 +71,9 @@ create table if not exists public.billing_pos_transaction_items (
   quantity numeric not null default 1,
   unit_price numeric not null default 0,
   line_total numeric not null default 0,
+  -- Percent, as sold, so a receipt's tax does not move when the product is
+  -- re-rated. Null: the business's own rate (a lesson line).
+  tax_rate numeric,
   created_at timestamptz not null default now()
 );
 

@@ -639,6 +639,7 @@ const ClientsPanel = lazy(() =>
 const SellScreen = lazy(() => import("./modules/billing/SellScreen").then((module) => ({ default: module.SellScreen })));
 const ProductsPanel = lazy(() => import("./modules/billing/ProductsPanel").then((module) => ({ default: module.ProductsPanel })));
 const CouponsPanel = lazy(() => import("./modules/billing/CouponsPanel").then((module) => ({ default: module.CouponsPanel })));
+const ReceiptModal = lazy(() => import("./modules/billing/ReceiptModal").then((module) => ({ default: module.ReceiptModal })));
 const VoucherPreviewModal = lazy(() => import("./modules/billing/VoucherPreview").then((module) => ({ default: module.VoucherPreviewModal })));
 const BillingReportsPanel = lazy(() =>
   import("./modules/billing/BillingReportsPanel").then((module) => ({ default: module.BillingReportsPanel })),
@@ -1967,6 +1968,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [coupons, setCoupons] = useState<BillingCoupon[]>([]);
   // The voucher whose card is open over Transactions, from a code on a sale.
   const [voucherPreviewId, setVoucherPreviewId] = useState("");
+  // The sale whose receipt is open, from its number in Transaction History.
+  const [receiptSaleId, setReceiptSaleId] = useState("");
   const [couponsLoadState, setCouponsLoadState] = useState<"idle" | "loading" | "loaded" | "error">("idle");
   const [billingDataLoadState, setBillingDataLoadState] = useState<"idle" | "loading" | "loaded" | "error">("idle");
   const [activeInvoiceId, setActiveInvoiceId] = useState("");
@@ -17639,7 +17642,17 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                             </tr>
                           ) : (
                             <tr key={`sale-${row.sale.id}`}>
-                              <td>{row.sale.receiptNumber}</td>
+                              <td>
+                                {/* An Optix record is not a sale of ours: its
+                                    receipt is Optix's to give. */}
+                                {row.sale.source === "optix" ? (
+                                  row.sale.receiptNumber
+                                ) : (
+                                  <button className="link-button" onClick={() => setReceiptSaleId(row.sale.id)} type="button">
+                                    {row.sale.receiptNumber}
+                                  </button>
+                                )}
+                              </td>
                               <td>{transactionDateLabel(row.date)}</td>
                               <td>
                                 {row.sale.description}
@@ -17698,6 +17711,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                     </table>
                   )}
                 </article>
+                {receiptSaleId && (
+                  <Suspense fallback={null}>
+                    <ReceiptModal transactionId={receiptSaleId} onClose={() => setReceiptSaleId("")} />
+                  </Suspense>
+                )}
                 {voucherPreviewId && (
                   <Suspense fallback={null}>
                     <VoucherPreviewModal couponId={voucherPreviewId} formatMoney={formatMoney} onClose={() => setVoucherPreviewId("")} />

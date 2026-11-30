@@ -855,7 +855,7 @@ export function ProductsPanel({
                       );
                     })}
                     <p className="field-help">
-                      {t("A line left blank uses your standard gift voucher email. You can use {fields}. The codes and receipt are added for you.", {
+                      {t("A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.", {
                         fields: GIFT_VOUCHER_MERGE_FIELDS.map((name) => `{{${name}}}`).join(", "),
                       })}
                     </p>

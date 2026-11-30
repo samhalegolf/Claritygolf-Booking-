@@ -5116,9 +5116,7 @@
   "A long name shrinks to fit the card. Use the arrow keys to nudge a selected field.": "長い名前はカードに収まるよう縮小されます。選択したフィールドは矢印キーで少しずつ動かせます。",
   "Worth": "金額",
   "Receipt": "領収書",
-  "Each item, the total and how it was paid": "各商品、合計、支払い方法",
   "Sent to the buyer when a gift voucher is bought in your online shop, with the gift card attached": "オンラインショップでギフトバウチャーが購入されたときに、ギフトカードを添付して購入者に送信されます",
-  "The voucher and receipt · filled in by Clarity": "バウチャーと領収書 · Clarityが自動入力",
   "Pays for {item} at today's price": "{item}を本日の価格で支払います",
   "For {item}, which is not on this sale. It can be spent as money.": "{item}用ですが、この販売には含まれていません。金額として使用できます。",
   "{amount} goes to the client's account credit": "{amount}はクライアントのクレジット残高に入ります",
@@ -5274,11 +5272,16 @@
   "The email a buyer gets when they buy a gift voucher in your online shop, and the gift card attached to it. A voucher can have its own card and wording instead, set under Create or Edit Vouchers.": "オンラインショップでギフト券を購入した購入者に届くメールと、添付されるギフトカード。ギフト券ごとに独自のカードと文面を「ギフト券の作成・編集」で設定することもできます。",
   "One message per thing that happens to a booking, and the wording is yours. Anything you leave alone keeps Clarity's wording, so a message you never open still reads well. The gift voucher email and card are under Billing › Vouchers › Templates.": "予約に起きる出来事ごとに1通のメッセージ。文面はあなたのものです。手を付けない部分は Clarity の文面のままなので、開かないメッセージも読みやすいままです。ギフト券のメールとカードは「請求 › ギフト券 › テンプレート」にあります。",
   "Edit the standard gift card and email (Vouchers › Templates)": "標準のギフトカードとメールを編集（ギフト券 › テンプレート）",
-  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes, the receipt and the gift card are filled in per order.": "これは標準のギフトカードとメールです。ギフト券ごとに独自のものを「請求 › ギフト券 › ギフト券の作成・編集」で設定できます。コード、領収書、ギフトカードは注文ごとに入力されます。",
   "Could not upload that file. Check your connection and try again.": "ファイルをアップロードできませんでした。接続を確認して、もう一度お試しください。",
   "Digital download (files emailed to the buyer)": "デジタルダウンロード（ファイルを購入者にメールで送信）",
   "Files the buyer gets": "購入者が受け取るファイル",
   "Upload file": "ファイルをアップロード",
   "The buyer is emailed these files with their receipt, with a private link to download them again. Uploading a new file of the same kind replaces the old one.": "購入者には、これらのファイルが領収書と一緒にメールで届き、再ダウンロード用の専用リンクも送られます。同じ種類の新しいファイルをアップロードすると、古いファイルと置き換わります。",
-  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "PDFやEPUBなど、販売する形式をそれぞれアップロードしてください。ファイルを追加するとストアに表示されます。"
+  "Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.": "PDFやEPUBなど、販売する形式をそれぞれアップロードしてください。ファイルを追加するとストアに表示されます。",
+  "receipt": "領収書",
+  "Could not load this receipt.": "この領収書を読み込めませんでした。",
+  "Print": "印刷",
+  "The voucher · filled in by Clarity": "ギフト券 · Clarity が入力",
+  "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "これは標準のギフトカードとメールです。ギフト券ごとに専用のものを設定することもでき、請求 › ギフト券 › ギフト券の作成・編集 で編集する際に設定します。コードとギフトカードは注文ごとに入力されます。購入者の領収書は別のメールで送信されます。",
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "空欄の行には標準のギフト券メールが使われます。{fields} を使用できます。コードは自動で追加され、領収書は別のメールで送信されます。"
 }
