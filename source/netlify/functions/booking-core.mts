@@ -8399,6 +8399,7 @@ function bookerPaymentFor(appointment: Record<string, any>, service: Record<stri
  *
  *   action "start"  -- the Stripe page to pay at (or `paid` if it already is).
  *   action "status" -- whether it has been paid yet, for the screen to tick over.
+ *                      Sent with the checkout's id, Stripe itself is asked.
  */
 export async function handlePublicBookingPayRequest(req: Request) {
   try {
@@ -8436,7 +8437,16 @@ export async function handlePublicBookingPayRequest(req: Request) {
       return json({ ok: true, ...(await billing.bookingPackageOrderStatus(accountId, cleanString(body?.orderId, "", 160), appointment.id)) });
     }
     if (body?.action === "status") {
-      return json({ ok: true, paid: await billing.bookerPaymentPaid(accountId, { bookingId: appointment.id, share: payment.share }) });
+      const paid = () => billing.bookerPaymentPaid(accountId, { bookingId: appointment.id, share: payment.share });
+      if (await paid()) return json({ ok: true, paid: true });
+      // Nothing recorded yet: ask Stripe about the page's own checkout rather
+      // than wait for the webhook, and record it if it was paid.
+      const checkoutId = cleanString(body?.checkoutId, "", 220);
+      if (!checkoutId) return json({ ok: true, paid: false });
+      await billing.confirmBookerCheckout(accountId, checkoutId, appointment.id).catch((error) =>
+        console.error("public_booking_pay:confirm_failed", accountId, appointment.id, error),
+      );
+      return json({ ok: true, paid: await paid() });
     }
     if (!catalogue.onlinePayments) {
       throw Object.assign(new Error("Card payments are not set up for this business. You can pay on the day."), { status: 409 });

@@ -1,6 +1,6 @@
 /**
  * Paying for a lesson online: nothing is invoiced until Stripe says it was
- * paid, then the webhook writes the invoice already marked paid. A player's
+ * paid, then the invoice is written already marked paid. A player's
  * share is an invoice of its own and the booker is asked only for the rest; an
  * invoice paid through its Stripe link is marked paid by the webhook.
  */
@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkBookingLinks, ensureBookerPayment, settleInvoiceCheckoutFromWebhook, settleLessonCheckoutFromWebhook } from "../billing-api.mts";
+import { checkBookingLinks, ensureBookerPayment, settleInvoiceCheckoutFromWebhook, settleLessonCheckout } from "../billing-api.mts";
 
 type Call = { url: string; method: string; body: string };
 type Route = (call: Call) => unknown;
@@ -134,6 +134,7 @@ test("a lesson paid online is invoiced only now, already paid, against its booki
     ["settings", "GET", () => []],
     ["billing_booking_invoice_links", "GET", () => []],
     ["billing_booking_invoice_links", "POST", () => null],
+    ["calendar_items", "GET", () => []],
     ["billing_invoices", "GET", (call) => {
       if (call.url.includes("reference=eq.")) return [];
       if (call.url.includes("select=customer_name")) return [{ customer_name: "Sam Hale" }];
@@ -147,7 +148,7 @@ test("a lesson paid online is invoiced only now, already paid, against its booki
     ["people", "GET", () => []],
   ]);
   try {
-    const result = await settleLessonCheckoutFromWebhook("acct-1", lessonSession());
+    const result = await settleLessonCheckout("acct-1", lessonSession());
     assert.equal(result?.paid, 160);
     const invoice = JSON.parse(posts.billing_invoices[0])[0];
     assert.equal(invoice.reference, "pi_1");
@@ -165,7 +166,7 @@ test("a lesson paid online is invoiced only now, already paid, against its booki
 test("a lesson payment Stripe delivers twice is invoiced once", async () => {
   const stub = stubSupabase([["billing_invoices", "GET", () => [{ id: "inv-paid" }]]]);
   try {
-    assert.deepEqual(await settleLessonCheckoutFromWebhook("acct-1", lessonSession()), { invoice: "inv-paid", alreadySettled: "paid" });
+    assert.deepEqual(await settleLessonCheckout("acct-1", lessonSession()), { invoice: "inv-paid", alreadySettled: "paid" });
     assert.equal(stub.calls.filter((call) => call.method !== "GET").length, 0);
   } finally {
     stub.restore();
@@ -175,9 +176,9 @@ test("a lesson payment Stripe delivers twice is invoiced once", async () => {
 test("an unpaid lesson checkout, or one for another business, writes nothing", async () => {
   const stub = stubSupabase([]);
   try {
-    assert.deepEqual(await settleLessonCheckoutFromWebhook("acct-1", lessonSession({ payment_status: "unpaid" })), { ignored: "not_paid", booking: "appt-1" });
-    assert.equal(await settleLessonCheckoutFromWebhook("acct-2", lessonSession()), null);
-    assert.equal(await settleLessonCheckoutFromWebhook("acct-1", { payment_status: "paid", metadata: { invoice_id: "inv-1", account_id: "acct-1" } }), null);
+    assert.deepEqual(await settleLessonCheckout("acct-1", lessonSession({ payment_status: "unpaid" })), { ignored: "not_paid", booking: "appt-1" });
+    assert.equal(await settleLessonCheckout("acct-2", lessonSession()), null);
+    assert.equal(await settleLessonCheckout("acct-1", { payment_status: "paid", metadata: { invoice_id: "inv-1", account_id: "acct-1" } }), null);
     assert.equal(stub.calls.length, 0);
   } finally {
     stub.restore();

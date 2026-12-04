@@ -1318,6 +1318,7 @@ export async function bookingLinkOwners(accountId: string, bookingIds: string[])
       bookingId: String(row.booking_id ?? ""),
       invoiceId,
       invoiceNumber: invoice?.invoiceNumber || "",
+      status: invoice?.status || "",
       // Only a status we actually read back counts as void. An invoice we
       // could not resolve is left alone: dropping a link on a failed lookup
       // would quietly un-invoice a lesson that is still billed.
@@ -1823,7 +1824,8 @@ export async function checkBookingLinks(accountId: string, bookingIds: string[])
   const links = Object.fromEntries(
     owners
       .filter((owner) => !owner.voided)
-      .map((owner) => [owner.bookingId, { invoiceId: owner.invoiceId, invoiceNumber: owner.invoiceNumber }]),
+      // paid: the lesson card says Paid or Unpaid off this, not just "invoiced".
+      .map((owner) => [owner.bookingId, { invoiceId: owner.invoiceId, invoiceNumber: owner.invoiceNumber, paid: owner.status === "paid" }]),
   );
   // What each custom group's invited players are invoiced for, so the booker
   // is asked only for the rest.
@@ -3117,10 +3119,15 @@ async function liveGroupShareInvoices(accountId: string, sourceFilter: string) {
 //
 // Nothing is invoiced until the money is in. Pressing Pay -- the booker on the
 // booking page, or an invited player on their invite page -- opens a Stripe
-// checkout for the amount, and the invoice is written by the webhook when
-// Stripe says it was paid, already marked paid (settleLessonCheckoutFromWebhook).
+// checkout for the amount, and the invoice is written once Stripe says it was
+// paid, already marked paid (settleLessonCheckout).
 // A checkout someone walks away from leaves nothing behind: no unpaid invoice
 // in Billing, and no lesson held off the coach's own invoice.
+//
+// Three things can notice the payment, and whichever gets there first writes
+// the invoice: Stripe's webhook, the booking page's own poll
+// (confirmBookerCheckout), and the sweep that asks Stripe what was paid
+// (sweepPaidCheckouts). A payment is never left resting on the webhook alone.
 
 type LessonPaymentInput = {
   kind: "booking" | "group_share";
@@ -3184,21 +3191,23 @@ async function startLessonCheckout(
     },
     ...urls,
   });
-  return session.url;
+  return { payUrl: session.url, checkoutId: session.sessionId };
 }
 
 /**
  * A lesson paid through startLessonCheckout: its invoice, written now and
  * marked paid. Anything else returns null for the next handler to look at.
  *
- * Stripe delivers at least once, so the payment's own id is the invoice's
- * reference and a redelivery finds it. An invoice the coach raised for just
+ * Called more than once for the same payment (see above), so the payment's own
+ * id is the invoice's reference and a repeat finds it; two at the same moment
+ * are settled by the unique index on that reference, which lets only one
+ * write the invoice. An invoice the coach raised for just
  * this lesson while the booker was at Stripe is the one it pays. Where the
  * lesson already sits on another invoice (a month's lessons, or a payment made
  * twice), the money is still recorded, on a line of its own with a note, so
  * the coach can see it and sort out the other invoice.
  */
-export async function settleLessonCheckoutFromWebhook(accountId: string, session: Record<string, unknown>) {
+export async function settleLessonCheckout(accountId: string, session: Record<string, unknown>) {
   const metadata = (session?.metadata || {}) as Record<string, string>;
   const kind = metadata.lesson_payment;
   if ((kind !== "booking" && kind !== "group_share") || metadata.account_id !== accountId) return null;
@@ -3206,9 +3215,10 @@ export async function settleLessonCheckoutFromWebhook(accountId: string, session
   if (session.payment_status !== "paid") return { ignored: "not_paid", booking: bookingId };
   const reference = cleanString(session.payment_intent || session.id, "", 160);
   const amountPaid = round2((Number(session.amount_total) || 0) / 100);
-  const [recorded] = (await supabase("billing_invoices", {
+  const recordedInvoice = async () => ((await supabase("billing_invoices", {
     query: `select=id&account_id=eq.${encodeFilter(accountId)}&reference=eq.${encodeFilter(reference)}&limit=1`,
-  })) as Array<Record<string, unknown>>;
+  })) as Array<Record<string, unknown>>)[0];
+  const recorded = await recordedInvoice();
   if (recorded) return { invoice: String(recorded.id), alreadySettled: "paid" };
 
   const input: LessonPaymentInput = {
@@ -3235,21 +3245,45 @@ export async function settleLessonCheckoutFromWebhook(accountId: string, session
     (line) => line.sourceType === item.sourceType && line.sourceId === item.sourceId,
   );
   let invoiceId = "";
-  if (standing && onlyThis && standing.status !== "paid" && standing.status !== "void") {
-    await supabase("billing_invoices", {
-      method: "PATCH",
-      query: `id=eq.${encodeFilter(standing.id)}&account_id=eq.${encodeFilter(accountId)}`,
-      body: { reference, updated_at: nowIso() },
-      prefer: "return=minimal",
-    });
-    invoiceId = standing.id;
-  } else {
+  try {
+    if (standing && onlyThis && standing.status !== "paid" && standing.status !== "void") {
+      await supabase("billing_invoices", {
+        method: "PATCH",
+        query: `id=eq.${encodeFilter(standing.id)}&account_id=eq.${encodeFilter(accountId)}`,
+        body: { reference, updated_at: nowIso() },
+        prefer: "return=minimal",
+      });
+      invoiceId = standing.id;
+    } else {
+      invoiceId = await writeLessonPaymentInvoice();
+    }
+  } catch (error) {
+    // Another caller wrote this payment's invoice in the same moment.
+    const winner = (error as { status?: number; supabaseStatus?: number })?.status === 409 || (error as { supabaseStatus?: number })?.supabaseStatus === 409
+      ? await recordedInvoice()
+      : null;
+    if (!winner) throw error;
+    return { invoice: String(winner.id), alreadySettled: "paid" };
+  }
+  await updateInvoiceStatus(accountId, invoiceId, { status: "paid", amountPaid });
+  if (kind === "group_share") await tellBookerAShareIsPaid(accountId, invoiceId);
+  return { invoice: invoiceId, paid: amountPaid };
+
+  async function writeLessonPaymentInvoice() {
     const clash = standing
       ? `Paid online, but this lesson is also on invoice ${standing.invoiceNumber}. Take it off that one, or refund this payment.`
       : "";
+    // Filed under the booking's own client, so it shows on their profile. The
+    // email alone can belong to two people (a parent booking for a child).
+    const [booking] = kind === "booking"
+      ? ((await supabase("calendar_items", {
+          query: `select=person_id&account_id=eq.${encodeFilter(accountId)}&id=eq.${encodeFilter(bookingId)}&limit=1`,
+        })) as Array<Record<string, unknown>>)
+      : [];
     const invoice = await createInvoice(accountId, {
       autoNumber: true,
       status: "sent",
+      customerId: cleanString(booking?.person_id, "", 160),
       customerName: input.name || input.email,
       customerEmail: input.email,
       dueDate: serviceDate,
@@ -3262,12 +3296,88 @@ export async function settleLessonCheckoutFromWebhook(accountId: string, session
       items: [clash ? { ...item, sourceType: "manual", sourceId: "" } : item],
     });
     if (!invoice) throw Object.assign(new Error("The invoice could not be written."), { status: 500 });
-    invoiceId = invoice.id;
-    if (clash) console.error("billing_api:lesson_paid_twice", accountId, bookingId, standing?.id, invoiceId);
+    if (clash) console.error("billing_api:lesson_paid_twice", accountId, bookingId, standing?.id, invoice.id);
+    return invoice.id;
   }
-  await updateInvoiceStatus(accountId, invoiceId, { status: "paid", amountPaid });
-  if (kind === "group_share") await tellBookerAShareIsPaid(accountId, invoiceId);
-  return { invoice: invoiceId, paid: amountPaid };
+}
+
+/**
+ * The booking page asking whether its own checkout was paid. Stripe is asked
+ * directly, so the page ticks over to Paid -- and the invoice is written --
+ * without waiting on the webhook. Only answers for this booking's checkout.
+ */
+export async function confirmBookerCheckout(accountId: string, checkoutId: string, bookingId: string) {
+  if (!/^cs_[A-Za-z0-9_]{8,200}$/.test(checkoutId)) return;
+  const session = (await stripeRequest(accountId, `checkout/sessions/${checkoutId}`)) as Record<string, unknown>;
+  if ((session?.metadata as Record<string, string> | undefined)?.booking_id !== bookingId) return;
+  await settleLessonCheckout(accountId, session);
+}
+
+// How far back the sweep asks Stripe. Every run covers the last few days; a
+// few times a day it goes back much further, which is what picks up a payment
+// from before a fault was fixed.
+const CHECKOUT_SWEEP_RECENT_MS = 3 * 24 * 60 * 60 * 1000;
+const CHECKOUT_SWEEP_DEEP_MS = 60 * 24 * 60 * 60 * 1000;
+
+/**
+ * The safety net under lessons and invoices paid online.
+ *
+ * Asks Stripe, for every business taking cards, which checkouts were paid, and
+ * settles any lesson payment or invoice pay link Clarity has not recorded.
+ * Settling is the webhook's own code and safe to repeat, so a payment the
+ * webhook did record is found already done. Till and shop sales are not here:
+ * they have a pending sale to start from (sweepPendingPosCheckouts).
+ */
+export async function sweepPaidCheckouts(options: { budgetMs: number; deep: boolean }) {
+  const startedAt = Date.now();
+  const since = Math.floor((startedAt - (options.deep ? CHECKOUT_SWEEP_DEEP_MS : CHECKOUT_SWEEP_RECENT_MS)) / 1000);
+  const connections = (await supabase("settings", {
+    query: `select=account_id,value&key=eq.${encodeFilter(STRIPE_CONNECTION_SETTING)}`,
+  })) as Array<{ account_id?: unknown; value?: unknown }>;
+  const result = { businesses: 0, checked: 0, settled: [] as string[], failed: [] as string[] };
+  // A different business first each run, so one with a long list cannot starve the rest.
+  const offset = connections.length ? Math.floor(startedAt / 600_000) % connections.length : 0;
+  for (const connection of [...connections.slice(offset), ...connections.slice(0, offset)]) {
+    const accountId = String(connection.account_id ?? "");
+    let credential;
+    try {
+      credential = resolveStripeCredential(connection.value);
+    } catch {
+      continue;
+    }
+    result.businesses += 1;
+    let startingAfter = "";
+    for (let page = 0; page < 20; page += 1) {
+      if (Date.now() - startedAt > options.budgetMs) return result;
+      const params = new URLSearchParams({ status: "complete", limit: "100", "created[gte]": String(since) });
+      if (startingAfter) params.set("starting_after", startingAfter);
+      let list: { data?: Array<Record<string, unknown>>; has_more?: boolean };
+      try {
+        list = await stripeRequestWith(credential, "checkout/sessions", { params });
+      } catch (error) {
+        console.error("checkout_sweep:list_failed", accountId, error instanceof Error ? error.message : error);
+        break;
+      }
+      const sessions = list.data || [];
+      for (const session of sessions) {
+        const metadata = (session.metadata || {}) as Record<string, string>;
+        if (metadata.account_id !== accountId || (!metadata.invoice_id && !metadata.lesson_payment)) continue;
+        if (Date.now() - startedAt > options.budgetMs) return result;
+        result.checked += 1;
+        try {
+          const settled =
+            (await settleInvoiceCheckoutFromWebhook(accountId, session)) || (await settleLessonCheckout(accountId, session));
+          if (settled && "paid" in settled) result.settled.push(`${accountId}:${settled.invoice}`);
+        } catch (error) {
+          result.failed.push(`${accountId}:${String(session.id ?? "")}`);
+          console.error("checkout_sweep:settle_failed", accountId, session.id, error instanceof Error ? error.message : error);
+        }
+      }
+      if (!list.has_more || !sessions.length) break;
+      startingAfter = String(sessions[sessions.length - 1].id ?? "");
+    }
+  }
+  return result;
 }
 
 /**
@@ -3280,7 +3390,7 @@ export async function startGroupShareCheckout(
   returnUrl: string,
 ) {
   if ((await groupShareInvoiceStatus(accountId, input.bookingId, input.attendeeId)) === "paid") return { paid: true, payUrl: "" };
-  const payUrl = await startLessonCheckout(accountId, { ...input, kind: "group_share" }, { successUrl: returnUrl, cancelUrl: returnUrl });
+  const { payUrl } = await startLessonCheckout(accountId, { ...input, kind: "group_share" }, { successUrl: returnUrl, cancelUrl: returnUrl });
   return { paid: false, payUrl };
 }
 
@@ -3328,8 +3438,9 @@ async function bookerInvoice(accountId: string, payment: Pick<BookerPayment, "bo
 }
 
 /**
- * Where the booker pays: a Stripe checkout for this booking, or `paid` when it
- * already is. The invoice is written only once Stripe says it was paid. An
+ * Where the booker pays: a Stripe checkout for this booking (with its id, for
+ * the page to ask after), or `paid` when it already is. The invoice is written
+ * only once Stripe says it was paid. An
  * invoice the coach raised for just this lesson is paid through its own link
  * instead. Throws when card payments are not set up -- the page only offers
  * Pay now when they are, so that is a real error, not a fallback.
@@ -3355,10 +3466,10 @@ export async function ensureBookerPayment(accountId: string, payment: BookerPaym
       throw Object.assign(new Error("This lesson is already on an invoice from your coach. Pay it from that invoice, or on the day."), { status: 409 });
     }
     if ((await groupShareInvoiceStatus(accountId, payment.bookingId, "booker")) === "paid") return { paid: true, payUrl: "" };
-    return { paid: false, payUrl: await checkout("group_share") };
+    return { paid: false, ...(await checkout("group_share")) };
   }
   const invoice = await bookerInvoice(accountId, payment);
-  if (!invoice) return { paid: false, payUrl: await checkout("booking") };
+  if (!invoice) return { paid: false, ...(await checkout("booking")) };
   if (invoice.status === "paid") return { paid: true, payUrl: "" };
   // An invoice the coach raised that covers more than this lesson (a month's
   // lessons, say) is theirs to send. Paying it from here would pay for the rest.

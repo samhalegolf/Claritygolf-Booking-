@@ -506,7 +506,7 @@ import {
 import { useWorkspaceSync } from "./modules/workspace/useWorkspaceSync";
 import { AuthStatus } from "./modules/auth/authStatus";
 import { useClients } from "./modules/clients/useClients";
-import { InvoicedBookingLink } from "./modules/clients/clientProfileModel";
+import { invoicedBookingBadge, InvoicedBookingLink } from "./modules/clients/clientProfileModel";
 import {
   BundlesList,
   IssuedPassesPanel,
@@ -10133,11 +10133,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
 
   useEffect(() => {
     if (authStatus !== "authenticated" || !billingWorkspaceEnabled) return;
-    void fetchInvoicedBookingIds(completedAppointments.map((item) => item.id));
-    // Only re-check when the set of completed bookings changes; invoice
-    // creation also refreshes this map directly after a successful pull.
+    void fetchInvoicedBookingIds(payableAppointmentIds);
+    // Every lesson that could be paid, not only completed ones: a lesson the
+    // booker paid for online is on a paid invoice before it has happened.
+    // Only re-checked when that set changes; invoice creation also refreshes
+    // this map directly after a successful pull.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authStatus, billingWorkspaceEnabled, completedAppointments.map((item) => item.id).join(",")]);
+  }, [authStatus, billingWorkspaceEnabled, payableAppointmentIds.join(",")]);
 
   // Same idea for counter sales: which bookings were paid at the till. Separate
   // call so a POS failure can never break the invoice pull list. Runs over
@@ -11123,7 +11125,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     }
     // Re-read the markers: the conflict is the server telling us our picture of
     // what is invoiced is out of date.
-    void fetchInvoicedBookingIds(completedAppointments.map((item) => item.id));
+    void fetchInvoicedBookingIds(payableAppointmentIds);
     setConflictRetryMode(mode);
     setBookingConflict({
       message: String(data.message || t("Some of these lessons are already on another invoice.")),
@@ -11297,7 +11299,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   : t("{number} published and emailed.", { number }),
       });
       void fetchRecentInvoices();
-      void fetchInvoicedBookingIds(completedAppointments.map((item) => item.id));
+      void fetchInvoicedBookingIds(payableAppointmentIds);
     } catch (error) {
       // The replacement never landed, so the original must not be left void -
       // that would drop the money off the books entirely. Put its status (and
@@ -11309,7 +11311,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           reviseSource.status === "paid" ? { amountPaid: reviseSource.amountPaid } : {},
         ).catch(() => {});
         void fetchRecentInvoices();
-        void fetchInvoicedBookingIds(completedAppointments.map((item) => item.id));
+        void fetchInvoicedBookingIds(payableAppointmentIds);
       }
       setToast({ message: error instanceof Error ? error.message : t("Could not save invoice.") });
     } finally {
@@ -11508,7 +11510,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       }
       resetInvoiceDraft();
       void fetchRecentInvoices();
-      void fetchInvoicedBookingIds(completedAppointments.map((item) => item.id));
+      void fetchInvoicedBookingIds(payableAppointmentIds);
     } catch (error) {
       setToast({ message: error instanceof Error ? error.message : t("Could not delete invoice.") });
     }
@@ -14200,6 +14202,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       : Number(selected?.calculatedPrice ?? 0);
   // The counter sale that settled this lesson, if there is one.
   const selectedPosPayment = selected ? posPaidBookings[selected.id] : undefined;
+  // The invoice it is on, if any: one the booker paid online is already paid.
+  const selectedInvoiceLink = selected ? invoicedBookingIds[selected.id] : undefined;
 
   const selectedAppointmentDetails = selected ? (
     <>
@@ -14332,7 +14336,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       </div>
 
       <div className="service-summary">
-        <span>{selectedPosPayment ? t("Paid") : t("Price")}</span>
+        <span>{selectedPosPayment || selectedInvoiceLink?.paid ? t("Paid") : t("Price")}</span>
         <strong>
           {selectedPosPayment
             ? formatMoney(selectedPosPayment.amount, selectedPosPayment.currency)
@@ -14346,6 +14350,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           <p className="pos-paid-line">
             {selectedPosPayment.paymentMethodName} - {selectedPosPayment.receiptNumber}
           </p>
+        )}
+        {/* On an invoice: say which, and whether it has been paid. */}
+        {!selectedPosPayment && selectedInvoiceLink && (
+          <p className="pos-paid-line">{invoicedBookingBadge(selectedInvoiceLink).label}</p>
         )}
         <p>{selectedService?.description ?? selected.note}</p>
       </div>
@@ -14579,6 +14587,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               title={`${selectedPosPayment.paymentMethodName} - ${selectedPosPayment.receiptNumber}`}
             >
               <Check size={16} />{t("Paid {amount}", { amount: formatMoney(selectedPosPayment.amount, selectedPosPayment.currency) })}</span>
+          ) : selectedInvoiceLink?.paid ? (
+            // Paid on its invoice -- online by the booker, or an invoice since
+            // settled. Checkout here would take the money twice.
+            <span className="booking-paid-marker" title={invoicedBookingBadge(selectedInvoiceLink).label}>
+              <Check size={16} />{t("Paid")}</span>
           ) : (
             <button
               className="primary-button booking-checkout-button"

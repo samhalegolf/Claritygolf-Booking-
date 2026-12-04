@@ -306,7 +306,7 @@ export default function PublicBookingApp({ customer, onBookingComplete, accountI
       if (data.paid) { tab?.close(); return { choice: "now", paid: true }; }
       // No tab (a pop-up blocker): the confirmed screen offers a plain link instead.
       if (tab) tab.location.href = String(data.payUrl || "");
-      return { choice: "now", payUrl: String(data.payUrl || "") };
+      return { choice: "now", payUrl: String(data.payUrl || ""), checkoutId: String(data.checkoutId || "") };
     } catch (cause) {
       tab?.close();
       return { choice: "now", error: cause instanceof Error ? cause.message : t("Payment could not be started. You can pay on the day.") };
