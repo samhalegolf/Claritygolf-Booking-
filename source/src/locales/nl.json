@@ -4858,7 +4858,6 @@
   "Tall": "Hoog",
   "Picture": "Afbeelding",
   "Add a second button": "Tweede knop toevoegen",
-  "Blank lines start new paragraphs.": "Lege regels beginnen nieuwe alinea’s.",
   "Alignment": "Uitlijning",
   "Columns": "Kolommen",
   "Caption": "Bijschrift",
@@ -5283,5 +5282,9 @@
   "Print": "Afdrukken",
   "The voucher · filled in by Clarity": "De voucher · ingevuld door Clarity",
   "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Dit is je standaard cadeaukaart en e-mail. Een voucher kan in plaats daarvan een eigen versie hebben, ingesteld waar hij wordt bewerkt onder Facturatie › Vouchers › Vouchers maken of bewerken. De codes en de cadeaukaart worden per bestelling ingevuld. De bon van de koper komt in een aparte e-mail.",
-  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Een lege regel gebruikt je standaard e-mail voor cadeaubonnen. Je kunt {fields} gebruiken. De codes worden voor je toegevoegd en de bon komt in een aparte e-mail."
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Een lege regel gebruikt je standaard e-mail voor cadeaubonnen. Je kunt {fields} gebruiken. De codes worden voor je toegevoegd en de bon komt in een aparte e-mail.",
+  "Blank lines start new paragraphs. For a link, choose some words and press Add link.": "Lege regels beginnen een nieuwe alinea. Voor een link selecteer je een paar woorden en druk je op Link toevoegen.",
+  "Link to": "Link naar",
+  "Link the chosen words": "Gekozen woorden linken",
+  "Add link": "Link toevoegen"
 }

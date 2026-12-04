@@ -4858,7 +4858,6 @@
   "Tall": "Hög",
   "Picture": "Bild",
   "Add a second button": "Lägg till en andra knapp",
-  "Blank lines start new paragraphs.": "Tomma rader börjar nya stycken.",
   "Alignment": "Justering",
   "Columns": "Kolumner",
   "Caption": "Bildtext",
@@ -5283,5 +5282,9 @@
   "Print": "Skriv ut",
   "The voucher · filled in by Clarity": "Presentkortet · fylls i av Clarity",
   "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Det här är ditt standardpresentkort och standardmejl. Ett presentkort kan ha egna i stället, som anges där det redigeras under Fakturering › Presentkort › Skapa eller redigera presentkort. Koderna och presentkortet fylls i per beställning. Köparens kvitto skickas i ett separat mejl.",
-  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "En rad som lämnas tom använder ditt standardmejl för presentkort. Du kan använda {fields}. Koderna läggs till åt dig och kvittot skickas i ett separat mejl."
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "En rad som lämnas tom använder ditt standardmejl för presentkort. Du kan använda {fields}. Koderna läggs till åt dig och kvittot skickas i ett separat mejl.",
+  "Blank lines start new paragraphs. For a link, choose some words and press Add link.": "Tomma rader börjar nya stycken. För en länk markerar du några ord och trycker på Lägg till länk.",
+  "Link to": "Länk till",
+  "Link the chosen words": "Länka de valda orden",
+  "Add link": "Lägg till länk"
 }

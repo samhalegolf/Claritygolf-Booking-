@@ -4858,7 +4858,6 @@
   "Tall": "高い",
   "Picture": "写真",
   "Add a second button": "2つ目のボタンを追加",
-  "Blank lines start new paragraphs.": "空行で新しい段落になります。",
   "Alignment": "配置",
   "Columns": "列数",
   "Caption": "キャプション",
@@ -5283,5 +5282,9 @@
   "Print": "印刷",
   "The voucher · filled in by Clarity": "ギフト券 · Clarity が入力",
   "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "これは標準のギフトカードとメールです。ギフト券ごとに専用のものを設定することもでき、請求 › ギフト券 › ギフト券の作成・編集 で編集する際に設定します。コードとギフトカードは注文ごとに入力されます。購入者の領収書は別のメールで送信されます。",
-  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "空欄の行には標準のギフト券メールが使われます。{fields} を使用できます。コードは自動で追加され、領収書は別のメールで送信されます。"
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "空欄の行には標準のギフト券メールが使われます。{fields} を使用できます。コードは自動で追加され、領収書は別のメールで送信されます。",
+  "Blank lines start new paragraphs. For a link, choose some words and press Add link.": "空行で新しい段落になります。リンクを付けるには、文字を選んで「リンクを追加」を押してください。",
+  "Link to": "リンク先",
+  "Link the chosen words": "選んだ文字にリンクを付ける",
+  "Add link": "リンクを追加"
 }

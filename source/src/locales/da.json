@@ -4858,7 +4858,6 @@
   "Tall": "Høj",
   "Picture": "Billede",
   "Add a second button": "Tilføj endnu en knap",
-  "Blank lines start new paragraphs.": "Tomme linjer starter nye afsnit.",
   "Alignment": "Justering",
   "Columns": "Kolonner",
   "Caption": "Billedtekst",
@@ -5283,5 +5282,9 @@
   "Print": "Udskriv",
   "The voucher · filled in by Clarity": "Gavekortet · udfyldes af Clarity",
   "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Dette er dit standardgavekort og din standardmail. Et gavekort kan have sit eget i stedet, som angives der, hvor det redigeres under Fakturering › Gavekort › Opret eller rediger gavekort. Koderne og gavekortet udfyldes for hver ordre. Køberens kvittering sendes i en separat e-mail.",
-  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "En linje, der står tom, bruger din standardmail for gavekort. Du kan bruge {fields}. Koderne tilføjes for dig, og kvitteringen sendes i en separat e-mail."
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "En linje, der står tom, bruger din standardmail for gavekort. Du kan bruge {fields}. Koderne tilføjes for dig, og kvitteringen sendes i en separat e-mail.",
+  "Blank lines start new paragraphs. For a link, choose some words and press Add link.": "Tomme linjer starter nye afsnit. For at lave et link skal du markere nogle ord og trykke på Tilføj link.",
+  "Link to": "Link til",
+  "Link the chosen words": "Link de valgte ord",
+  "Add link": "Tilføj link"
 }

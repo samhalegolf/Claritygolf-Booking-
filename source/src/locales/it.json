@@ -4858,7 +4858,6 @@
   "Tall": "Alta",
   "Picture": "Immagine",
   "Add a second button": "Aggiungi un secondo pulsante",
-  "Blank lines start new paragraphs.": "Le righe vuote iniziano nuovi paragrafi.",
   "Alignment": "Allineamento",
   "Columns": "Colonne",
   "Caption": "Didascalia",
@@ -5283,5 +5282,9 @@
   "Print": "Stampa",
   "The voucher · filled in by Clarity": "Il buono · compilato da Clarity",
   "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Questa è la tua carta regalo e la tua email standard. Un buono può averne di proprie, impostate dove viene modificato in Fatturazione › Buoni › Crea o modifica buoni. I codici e la carta regalo vengono compilati per ogni ordine. La ricevuta dell'acquirente arriva in un'email separata.",
-  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Una riga lasciata vuota usa la tua email standard per i buoni regalo. Puoi usare {fields}. I codici vengono aggiunti per te e la ricevuta arriva in un'email separata."
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Una riga lasciata vuota usa la tua email standard per i buoni regalo. Puoi usare {fields}. I codici vengono aggiunti per te e la ricevuta arriva in un'email separata.",
+  "Blank lines start new paragraphs. For a link, choose some words and press Add link.": "Le righe vuote iniziano nuovi paragrafi. Per un link, seleziona alcune parole e premi Aggiungi link.",
+  "Link to": "Link a",
+  "Link the chosen words": "Collega le parole scelte",
+  "Add link": "Aggiungi link"
 }

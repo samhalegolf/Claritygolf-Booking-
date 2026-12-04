@@ -4858,7 +4858,6 @@
   "Tall": "Høy",
   "Picture": "Bilde",
   "Add a second button": "Legg til en knapp til",
-  "Blank lines start new paragraphs.": "Tomme linjer starter nye avsnitt.",
   "Alignment": "Justering",
   "Columns": "Kolonner",
   "Caption": "Bildetekst",
@@ -5283,5 +5282,9 @@
   "Print": "Skriv ut",
   "The voucher · filled in by Clarity": "Gavekortet · fylles ut av Clarity",
   "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Dette er standard gavekort og e-post. Et gavekort kan ha sitt eget i stedet, som angis der det redigeres under Fakturering › Gavekort › Opprett eller rediger gavekort. Kodene og gavekortet fylles ut per bestilling. Kjøperens kvittering sendes i en egen e-post.",
-  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "En linje som står tom, bruker standard e-post for gavekort. Du kan bruke {fields}. Kodene legges til for deg, og kvitteringen sendes i en egen e-post."
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "En linje som står tom, bruker standard e-post for gavekort. Du kan bruke {fields}. Kodene legges til for deg, og kvitteringen sendes i en egen e-post.",
+  "Blank lines start new paragraphs. For a link, choose some words and press Add link.": "Tomme linjer starter nye avsnitt. For å lage en lenke, marker noen ord og trykk Legg til lenke.",
+  "Link to": "Lenke til",
+  "Link the chosen words": "Lenk de valgte ordene",
+  "Add link": "Legg til lenke"
 }

@@ -4858,7 +4858,6 @@
   "Tall": "Korkea",
   "Picture": "Kuva",
   "Add a second button": "Lisää toinen painike",
-  "Blank lines start new paragraphs.": "Tyhjät rivit aloittavat uuden kappaleen.",
   "Alignment": "Tasaus",
   "Columns": "Sarakkeet",
   "Caption": "Kuvateksti",
@@ -5283,5 +5282,9 @@
   "Print": "Tulosta",
   "The voucher · filled in by Clarity": "Lahjakortti · Clarity täyttää",
   "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Tämä on vakiolahjakorttisi ja -sähköpostisi. Lahjakortilla voi olla omansa, joka asetetaan sen muokkauksessa kohdassa Laskutus › Lahjakortit › Luo tai muokkaa lahjakortteja. Koodit ja lahjakortti täytetään tilauskohtaisesti. Ostajan kuitti lähetetään erillisessä sähköpostissa.",
-  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Tyhjäksi jätetty rivi käyttää vakiolahjakorttisähköpostiasi. Voit käyttää kenttiä {fields}. Koodit lisätään puolestasi, ja kuitti lähetetään erillisessä sähköpostissa."
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Tyhjäksi jätetty rivi käyttää vakiolahjakorttisähköpostiasi. Voit käyttää kenttiä {fields}. Koodit lisätään puolestasi, ja kuitti lähetetään erillisessä sähköpostissa.",
+  "Blank lines start new paragraphs. For a link, choose some words and press Add link.": "Tyhjät rivit aloittavat uuden kappaleen. Tee linkki valitsemalla sanoja ja painamalla Lisää linkki.",
+  "Link to": "Linkki kohteeseen",
+  "Link the chosen words": "Linkitä valitut sanat",
+  "Add link": "Lisää linkki"
 }

@@ -4858,7 +4858,6 @@
   "Tall": "Alta",
   "Picture": "Imagem",
   "Add a second button": "Adicionar um segundo botão",
-  "Blank lines start new paragraphs.": "Linhas em branco iniciam novos parágrafos.",
   "Alignment": "Alinhamento",
   "Columns": "Colunas",
   "Caption": "Legenda",
@@ -5283,5 +5282,9 @@
   "Print": "Imprimir",
   "The voucher · filled in by Clarity": "O vale · preenchido pelo Clarity",
   "This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.": "Este é o seu cartão-presente e e-mail padrão. Um vale pode ter os seus próprios, definidos onde é editado em Faturação › Vales › Criar ou editar vales. Os códigos e o cartão-presente são preenchidos por encomenda. O recibo do comprador segue num e-mail separado.",
-  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Uma linha em branco usa o seu e-mail padrão de vale-presente. Pode usar {fields}. Os códigos são adicionados por si e o recibo segue num e-mail separado."
+  "A line left blank uses your standard gift voucher email. You can use {fields}. The codes are added for you, and the receipt goes in a separate email.": "Uma linha em branco usa o seu e-mail padrão de vale-presente. Pode usar {fields}. Os códigos são adicionados por si e o recibo segue num e-mail separado.",
+  "Blank lines start new paragraphs. For a link, choose some words and press Add link.": "Linhas em branco começam novos parágrafos. Para um link, selecione algumas palavras e toque em Adicionar link.",
+  "Link to": "Link para",
+  "Link the chosen words": "Ligar as palavras escolhidas",
+  "Add link": "Adicionar link"
 }
