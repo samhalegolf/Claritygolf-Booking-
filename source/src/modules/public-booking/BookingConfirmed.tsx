@@ -19,7 +19,7 @@ export type ConfirmedGroup = { payment: "booker" | "split"; total: number; atten
  * already settled; with `error`, the payment could not be started and the
  * booker is told, with the Pay button there to try again.
  */
-export type ConfirmedPayment = { choice: "now" | "day"; payUrl?: string; paid?: boolean; error?: string };
+export type ConfirmedPayment = { choice: "now" | "day"; payUrl?: string; checkoutId?: string; paid?: boolean; error?: string };
 export type ConfirmedBooking = {
   appointmentId: string;
   /** What the screen acts with. Empty if the server could not issue one: then there is nothing to send with. */
@@ -83,6 +83,8 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
   );
   const [payError, setPayError] = useState(booking.payment?.error ?? "");
   const [payUrl, setPayUrl] = useState(booking.payment?.payUrl ?? "");
+  // The Stripe checkout this screen opened, so the server can ask Stripe about it.
+  const checkoutId = useRef(booking.payment?.checkoutId ?? "");
   const polling = useRef<number | null>(null);
 
   const post = async (path: string, body: Record<string, unknown>) => {
@@ -165,7 +167,7 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
     try {
       const data = packageOrder
         ? await post("/api/public-booking-pay", { action: "package-status", orderId: packageOrder.orderId })
-        : await post("/api/public-booking-pay", { action: "status" });
+        : await post("/api/public-booking-pay", { action: "status", checkoutId: checkoutId.current });
       if (data.paid) {
         if (packageOrder) {
           setPackageLeft(typeof data.creditsLeft === "number" ? data.creditsLeft : null);
@@ -201,6 +203,7 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
       // the screen offers a plain link to it instead -- a tapped link opens.
       if (tab) tab.location.href = data.payUrl;
       setPayUrl(data.payUrl);
+      checkoutId.current = String(data.checkoutId || "");
       setPackageOrder(null);
       setPayState("waiting");
     } catch (cause) {

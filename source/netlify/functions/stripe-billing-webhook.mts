@@ -7,7 +7,7 @@ import { getDatabase } from "./_shared/database.mts";
 import {
   refundPosSaleFromStripeCharge,
   settleInvoiceCheckoutFromWebhook,
-  settleLessonCheckoutFromWebhook,
+  settleLessonCheckout,
   settlePosCheckoutFromWebhook,
   settleTerminalPaymentFromWebhook,
 } from "./billing-api.mts";
@@ -187,7 +187,7 @@ async function handleEvent(event: Record<string, any>, object: Record<string, an
       // its own id in the session's metadata.
       return (
         (await settleInvoiceCheckoutFromWebhook(accountId, object)) ||
-        (await settleLessonCheckoutFromWebhook(accountId, object)) ||
+        (await settleLessonCheckout(accountId, object)) ||
         (await settlePosCheckoutFromWebhook(accountId, object)) ||
         { ignored: "not_an_invoice_or_sale" }
       );
