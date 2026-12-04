@@ -3418,6 +3418,12 @@ export type BookerPayment = {
   day: unknown;
 };
 
+/** Whether a sale has paid for this booking: at the till, or online with a gift voucher. */
+async function bookingPaidBySale(accountId: string, bookingId: string) {
+  if (!bookingId) return false;
+  return Boolean((await posBookingPayments(accountId, [bookingId])).payments[bookingId]);
+}
+
 /** Whether a pass credit has paid for this booking (and not been given back). */
 async function bookingPaidByPass(accountId: string, bookingId: string, options: { includeReversed?: boolean } = {}) {
   if (!bookingId) return false;
@@ -3448,7 +3454,11 @@ async function bookerInvoice(accountId: string, payment: Pick<BookerPayment, "bo
 export async function ensureBookerPayment(accountId: string, payment: BookerPayment, origin: string) {
   // A package credit already paid for it (bought from this same screen). Not
   // for a share: a pass settling a group lesson says nothing about the booker's share.
-  if (!payment.share && (await bookingPaidByPass(accountId, payment.bookingId))) return { paid: true, payUrl: "" };
+  // Or a sale has: a voucher used from this screen, or the till. Not for a
+  // share, for the same reason.
+  if (!payment.share && ((await bookingPaidByPass(accountId, payment.bookingId)) || (await bookingPaidBySale(accountId, payment.bookingId)))) {
+    return { paid: true, payUrl: "" };
+  }
   const amount = round2(Number(payment.amount) || 0);
   if (!payment.bookingId || amount <= 0) {
     throw Object.assign(new Error("There is nothing to pay online for this booking."), { status: 400 });
@@ -3492,9 +3502,196 @@ export async function groupShareInvoiceStatus(accountId: string, bookingId: stri
 
 /** Whether the booker's invoice for this booking has been paid. */
 export async function bookerPaymentPaid(accountId: string, payment: Pick<BookerPayment, "bookingId" | "share">) {
-  if (!payment.share && (await bookingPaidByPass(accountId, payment.bookingId))) return true;
+  if (!payment.share && ((await bookingPaidByPass(accountId, payment.bookingId)) || (await bookingPaidBySale(accountId, payment.bookingId)))) return true;
   const invoice = await bookerInvoice(accountId, payment);
   return invoice?.status === "paid";
+}
+
+// --- The booker paying with a gift voucher ------------------------------------
+//
+// From the booking page, with the code on their voucher. A voucher is spent
+// the way the till spends one: as a sale for the lesson, so the balance, the
+// takings and a refund all work as they do at the counter
+// (_shared/voucher-redemption.mts decides what it pays).
+//
+//   it covers the lesson  -> a sale paid by Coupon, there and then.
+//   it covers part        -> the voucher's part is held on a pending sale and
+//     a Stripe page takes the rest. Paid, the sale settles like any online
+//     order; walked away from, the sale is voided and the value goes back on
+//     the voucher (voidPendingOnlineSales).
+//
+// Not for a share of a split group: a sale on the booking says the whole
+// lesson is paid.
+
+export type BookerVoucherPayment = BookerPayment & { serviceId: string; personId: string };
+
+const LESSON_ON_COACH_INVOICE = "This lesson is already on an invoice from your coach. Pay it from that invoice, or on the day.";
+
+/** Whether this booking is already paid. Throws where a voucher cannot be used on it at all. */
+async function bookerVoucherAlreadyPaid(accountId: string, payment: BookerVoucherPayment) {
+  if (payment.share) {
+    throw Object.assign(new Error("A gift voucher can't pay a share of a split lesson online. Bring it on the day."), { status: 400, code: "VOUCHER_NOT_FOR_SHARE" });
+  }
+  if (await bookerPaymentPaid(accountId, payment)) return true;
+  if (await bookerInvoice(accountId, payment)) throw Object.assign(new Error(LESSON_ON_COACH_INVOICE), { status: 409 });
+  return false;
+}
+
+/** Whether a card can take what a voucher leaves: Clarity Pay, as the shop needs. */
+async function cardCanPayRest(accountId: string) {
+  const [connection, methods] = await Promise.all([accountStripeConnection(accountId), listPaymentMethodRows(accountId)]);
+  const method = methods.find((entry) => entry.kind === "clarity_pay" && entry.active);
+  return stripeCredentialStatus(connection).features.portal && method ? method.id : "";
+}
+
+/** The voucher behind a typed code, and what it would pay of this lesson. Spends nothing. */
+async function readBookerVoucher(accountId: string, payment: BookerVoucherPayment, code: string) {
+  const unknown = () => Object.assign(new Error("That voucher code wasn't recognised. Check it and try again."), { status: 404, code: "VOUCHER_NOT_FOUND" });
+  if (!normaliseCouponCode(code)) throw Object.assign(new Error("Enter the code on your voucher."), { status: 400, code: "VOUCHER_CODE_REQUIRED" });
+  const { coupon } = await lookupCoupon(accountId, code).catch((error) => {
+    throw (error as { status?: number })?.status === 404 ? unknown() : error;
+  });
+  // A client's account credit has a code too, but it is not a voucher to type in.
+  if (coupon.kind !== "voucher") throw unknown();
+  if (!coupon.spendable) {
+    throw Object.assign(
+      new Error(coupon.expired ? "That voucher has expired." : coupon.status !== "active" ? "That voucher is no longer valid." : "That voucher has already been used."),
+      { status: 409, code: "VOUCHER_UNAVAILABLE" },
+    );
+  }
+  const { total } = await lessonPaymentLine(accountId, { ...payment, kind: "booking", attendeeId: "" });
+  if (total <= 0) throw Object.assign(new Error("There is nothing to pay online for this booking."), { status: 400 });
+  const redemption = voucherRedemption(coupon, voucherSaleLines([], { serviceId: payment.serviceId, saleTotal: total }), total, {
+    hasClient: canHoldCredit(payment.personId),
+  });
+  if (redemption.pays <= 0) throw Object.assign(new Error("That voucher can't be used for this lesson."), { status: 409, code: "VOUCHER_UNAVAILABLE" });
+  return { coupon, total, redemption };
+}
+
+/**
+ * What the booker's voucher would do, for the screen to show before anything
+ * is spent: what it pays, what is left for a card, and whether a card can
+ * take that here.
+ */
+export async function bookerVoucherQuote(accountId: string, payment: BookerVoucherPayment, code: string) {
+  if (await bookerVoucherAlreadyPaid(accountId, payment)) return { paid: true as const };
+  const { coupon, total, redemption } = await readBookerVoucher(accountId, payment, code);
+  const rest = round2(total - redemption.pays);
+  return {
+    paid: false as const,
+    voucher: {
+      code: coupon.code,
+      pays: redemption.pays,
+      rest,
+      // The voucher is for this lesson, and pays for it whatever the lesson costs today.
+      coversLesson: redemption.coversItem,
+      // What stays on an amount voucher afterwards.
+      left: round2(coupon.remainingValue - redemption.takes),
+      cardForRest: rest > 0 ? Boolean(await cardCanPayRest(accountId)) : false,
+    },
+  };
+}
+
+/**
+ * Pay for the booking with the voucher: `paid` when it covered the lesson,
+ * else the Stripe page for the rest and the order to ask after.
+ */
+export async function payBookingWithVoucher(accountId: string, payment: BookerVoucherPayment, code: string, origin: string) {
+  // An earlier try the booker left on Stripe's page: closed first, so its
+  // voucher value is back and that page can no longer be paid.
+  await releaseBookerVoucherOrders(accountId, payment.bookingId);
+  if (await bookerVoucherAlreadyPaid(accountId, payment)) return { paid: true, payUrl: "" };
+  const { coupon, total, redemption } = await readBookerVoucher(accountId, payment, code);
+  const covered = redemption.pays >= total;
+  const methods = await listPaymentMethodRows(accountId);
+  const methodId = covered
+    ? methods.find((entry) => entry.kind === "coupon" && entry.active)?.id || ""
+    : await cardCanPayRest(accountId);
+  if (!methodId) {
+    throw Object.assign(
+      new Error(covered
+        ? "Vouchers can't be used online for this business right now. Bring it on the day."
+        : "This voucher doesn't cover the whole lesson, and the rest can't be paid by card here. Bring it on the day."),
+      { status: 409, code: "VOUCHER_NEEDS_CARD" },
+    );
+  }
+  // createPosTransaction reserves the voucher before the sale exists, and
+  // works out what it pays again from the stored voucher.
+  const { transaction } = await createPosTransaction(
+    accountId,
+    {
+      amount: total,
+      listedAmount: total,
+      description: payment.description,
+      paymentMethodId: methodId,
+      customerId: payment.personId,
+      customerName: payment.name,
+      customerEmail: payment.email,
+      bookingId: payment.bookingId,
+      serviceId: payment.serviceId,
+      couponId: coupon.id,
+    },
+    { online: {} },
+  );
+  if (transaction.status === "paid") {
+    if (payment.email) {
+      await sendPosReceipt(accountId, transaction.id, payment.email, `booking-voucher-${transaction.id}`).catch((error) =>
+        console.error("billing_api:booking_voucher_receipt_failed", accountId, transaction.id, error),
+      );
+    }
+    return { paid: true, payUrl: "" };
+  }
+  let session;
+  try {
+    const branding = await resolveInvoiceBranding(accountId);
+    session = await createStripeCheckoutSessionWith(await stripeFor(accountId), {
+      // What the voucher left: its slice is already on the sale.
+      amount: (await posCardDueCentsFor(accountId, transaction.id)) / 100,
+      currency: transaction.currency,
+      productName: `${payment.description} - ${branding.businessName}`.slice(0, 250),
+      productDescription: "",
+      customerEmail: payment.email,
+      clientReferenceId: transaction.id,
+      metadata: { pos_transaction_id: transaction.id, account_id: accountId, receipt_number: transaction.receiptNumber },
+      successUrl: `${origin}/?pay=success`,
+      cancelUrl: `${origin}/?pay=cancel`,
+      expiresInMinutes: ONLINE_CHECKOUT_MINUTES,
+    });
+  } catch (error) {
+    await voidPendingOnlineSales(accountId, `id=eq.${encodeFilter(transaction.id)}`).catch(() => null);
+    throw error;
+  }
+  await supabase("billing_pos_transactions", {
+    method: "PATCH",
+    query: `id=eq.${encodeFilter(transaction.id)}&account_id=eq.${encodeFilter(accountId)}`,
+    body: { stripe_session_id: session.sessionId, updated_at: nowIso() },
+    prefer: "return=minimal",
+  });
+  return { paid: false, payUrl: session.url, orderId: transaction.id };
+}
+
+/** Close this booking's unpaid voucher orders: their Stripe pages, and the voucher value they held. One paid in the meantime is settled instead. */
+async function releaseBookerVoucherOrders(accountId: string, bookingId: string) {
+  const rows = (await supabase("billing_pos_transactions", {
+    query:
+      `select=*&account_id=eq.${encodeFilter(accountId)}&source=eq.online&status=eq.pending` +
+      `&booking_id=eq.${encodeFilter(bookingId)}&coupon_id=not.is.null`,
+  })) as Array<Record<string, unknown>>;
+  for (const row of rows) {
+    if ((await releasePosCheckout(accountId, row)).state === "succeeded") continue;
+    await voidPendingOnlineSales(accountId, `id=eq.${encodeFilter(String(row.id ?? ""))}`);
+  }
+}
+
+/**
+ * The booking page asking after its voucher order: settled if Stripe says the
+ * rest was paid, voided (and the voucher given back) if its page closed
+ * unpaid. Only answers for an order made for this booking.
+ */
+export async function confirmBookerVoucherOrder(accountId: string, orderId: string, bookingId: string) {
+  const row = await onlineOrderRow(accountId, orderId);
+  if (!row || cleanString(row.booking_id, "", 160) !== bookingId) return { closed: false };
+  return { closed: (await confirmOnlineOrder(accountId, orderId)).status === "void" };
 }
 
 /** How much of each lesson is covered by its players' own share invoices, keyed by booking id. */
@@ -7256,20 +7453,33 @@ async function writeOnlineShop(accountId: string, body: Record<string, unknown>)
  *
  * Their Checkout pages closed an hour after they opened, so Stripe can no
  * longer take money for them, and a pending sale that will never be paid only
- * clutters the sales list. Nothing was reserved for a pending online sale --
- * no stock, no voucher value, no credit -- so voiding is just the status.
+ * clutters the sales list. No stock or credit is reserved for a pending online
+ * sale; a voucher part-paying a lesson is, and is given back.
  * Runs whenever somebody starts a new order, which is when the clutter grows.
  */
 async function voidAbandonedOnlineOrders(accountId: string) {
   const before = new Date(Date.now() - ONLINE_ORDER_ABANDONED_AFTER_MS).toISOString();
-  await supabase("billing_pos_transactions", {
+  await voidPendingOnlineSales(accountId, `created_at=lt.${encodeFilter(before)}`);
+}
+
+/**
+ * Void the pending online sales matching `filter` (a PostgREST condition).
+ * Only ones still pending, so a sale paid in the same moment stays paid. A
+ * lesson paid part by voucher is the one online sale that holds something
+ * while pending: its voucher value goes back here.
+ */
+async function voidPendingOnlineSales(accountId: string, filter: string) {
+  const rows = (await supabase("billing_pos_transactions", {
     method: "PATCH",
-    query:
-      `account_id=eq.${encodeFilter(accountId)}&source=eq.online&status=eq.pending` +
-      `&created_at=lt.${encodeFilter(before)}`,
+    query: `account_id=eq.${encodeFilter(accountId)}&source=eq.online&status=eq.pending&${filter}`,
     body: { status: "void", updated_at: nowIso() },
-    prefer: "return=minimal",
-  });
+    prefer: "return=representation",
+  })) as Array<Record<string, unknown>>;
+  for (const row of rows) {
+    await syncPosCoupon(accountId, row, "void").catch((error) =>
+      console.error("billing_api:online_void_voucher_restore_failed", accountId, row.id, error),
+    );
+  }
 }
 
 /** Start an order: a pending sale, and the Stripe page that pays for it. */
@@ -7324,7 +7534,7 @@ export async function startOnlineOrder(
   let session;
   try {
     session = await createStripeCheckoutSessionWith(await stripeFor(accountId), {
-      // The whole sale: an online order has no voucher or credit paying part of it.
+      // The whole sale: a shop order has no voucher or credit paying part of it.
       amount: transaction.amount,
       currency: transaction.currency,
       productName: order.lines.length === 1 ? `${orderLineName(order.lines[0])} - ${branding.businessName}` : `${mt("Order from {businessName}", { businessName: branding.businessName })}`,
@@ -7343,12 +7553,7 @@ export async function startOnlineOrder(
   } catch (error) {
     // No page to pay on means no order. Voided rather than left pending, so the
     // sales list does not show a sale nobody could have paid.
-    await supabase("billing_pos_transactions", {
-      method: "PATCH",
-      query: `id=eq.${encodeFilter(transaction.id)}&account_id=eq.${encodeFilter(accountId)}&status=eq.pending`,
-      body: { status: "void", updated_at: nowIso() },
-      prefer: "return=minimal",
-    }).catch(() => null);
+    await voidPendingOnlineSales(accountId, `id=eq.${encodeFilter(transaction.id)}`).catch(() => null);
     throw error;
   }
   await supabase("billing_pos_transactions", {
@@ -7445,9 +7650,12 @@ async function settleOnlineOrder(accountId: string, row: Record<string, unknown>
     await emailOnlineOrder(accountId, id).catch((error) =>
       console.error("billing_api:online_order_email_failed", accountId, id, error),
     );
-    await emailOrderToBusiness(accountId, id).catch((error) =>
-      console.error("billing_api:online_order_business_email_failed", accountId, id, error),
-    );
+    // The shop's "new order" email is not for a lesson paid from the booking page.
+    if (!cleanString(row.booking_id, "", 160)) {
+      await emailOrderToBusiness(accountId, id).catch((error) =>
+        console.error("billing_api:online_order_business_email_failed", accountId, id, error),
+      );
+    }
   }
   return settled;
 }
@@ -7523,12 +7731,7 @@ export async function startBookingPackageOrder(
       expiresInMinutes: ONLINE_CHECKOUT_MINUTES,
     });
   } catch (error) {
-    await supabase("billing_pos_transactions", {
-      method: "PATCH",
-      query: `id=eq.${encodeFilter(transaction.id)}&account_id=eq.${encodeFilter(accountId)}&status=eq.pending`,
-      body: { status: "void", updated_at: nowIso() },
-      prefer: "return=minimal",
-    }).catch(() => null);
+    await voidPendingOnlineSales(accountId, `id=eq.${encodeFilter(transaction.id)}`).catch(() => null);
     throw error;
   }
   await supabase("billing_pos_transactions", {
@@ -7835,12 +8038,7 @@ export async function cancelOnlineOrder(accountId: string, orderId: unknown) {
   if (sessionId && (await retrieveStripeCheckoutSession(accountId, sessionId)).paid) {
     return confirmOnlineOrder(accountId, row.id);
   }
-  await supabase("billing_pos_transactions", {
-    method: "PATCH",
-    query: `id=eq.${encodeFilter(String(row.id ?? ""))}&account_id=eq.${encodeFilter(accountId)}&status=eq.pending`,
-    body: { status: "void", updated_at: nowIso() },
-    prefer: "return=minimal",
-  });
+  await voidPendingOnlineSales(accountId, `id=eq.${encodeFilter(String(row.id ?? ""))}`);
   return { ok: true };
 }
 
@@ -8030,6 +8228,32 @@ async function emailOnlineOrder(accountId: string, id: string) {
   if (!result.sent) console.error("billing_api:online_order_email_not_sent", accountId, id, result.reason);
 }
 
+/** The business's public booking page, or "" when it has no address to give. */
+async function bookingPageUrl(accountId: string) {
+  const [configured, slug] = await Promise.all([
+    readSettingValue(accountId, "accountBookingUrl"),
+    readSettingValue(accountId, "accountCalendarSlug"),
+  ]);
+  try {
+    const url = new URL(cleanUrl(configured || env("CLARITY_BOOKING_URL") || "https://book.claritygolf.app", ""));
+    // The booking page finds its business from the first path segment; an
+    // older address at the host root is given it (as rescheduleUrlFor does).
+    const calendarSlug = cleanString(slug, accountId, 120).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+    if ((url.pathname === "/" || !url.pathname) && calendarSlug) url.pathname = `/${calendarSlug}`;
+    return url.toString();
+  } catch {
+    return "";
+  }
+}
+
+/** A voucher's Book now link: the booking page, which reads the code and offers to pay with it. */
+function voucherBookingUrl(bookingUrl: string, code: string) {
+  if (!bookingUrl) return "";
+  const url = new URL(bookingUrl);
+  url.searchParams.set("voucher", code);
+  return url.toString();
+}
+
 /**
  * The gift voucher email, in the coach's words: the codes, who they are for,
  * the buyer's message and the gift card. No prices beyond what the voucher
@@ -8047,8 +8271,11 @@ async function emailGiftVouchers(
   const gift = await giftVoucherEmail(accountId, row, coupons, branding);
   const recipient = cleanString(row.gift_recipient_name, "", 140);
   const message = cleanString(row.gift_message, "", 500);
+  const bookingUrl = await bookingPageUrl(accountId);
   const voucherLines = coupons.map((coupon) => ({
     code: mt("Gift voucher code: {code}", { code: coupon.code }),
+    // The booking page with the code already in hand, so booking with it pays for the lesson.
+    bookUrl: voucherBookingUrl(bookingUrl, coupon.code),
     // What it is for, when it is for a lesson or product, and its value only
     // when the voucher shows it: the email is often forwarded as the gift.
     covers: coupon.coversItemName ? mt("Redeemable for {item}", { item: coupon.coversItemName }) : "",
@@ -8061,7 +8288,7 @@ async function emailGiftVouchers(
     "",
     gift.body,
     "",
-    ...voucherLines.flatMap((line) => [line.code, line.covers, line.worth].filter(Boolean)),
+    ...voucherLines.flatMap((line) => [line.code, line.covers, line.worth, line.bookUrl ? `${mt("Book now")}: ${line.bookUrl}` : ""].filter(Boolean)),
     recipient ? mt("For {name}", { name: recipient }) : "",
     message ? `"${message}"` : "",
     attachedLine,
@@ -8083,6 +8310,9 @@ async function emailGiftVouchers(
           (line.worth ? `<p style="margin:4px 0 0;color:#5b6068">${escapeHtml(line.worth)}</p>` : "") +
           (recipient ? `<p style="margin:4px 0 0">${escapeHtml(mt("For {name}", { name: recipient }))}</p>` : "") +
           (message ? `<p style="margin:8px 0 0;font-style:italic">${escapeHtml(message)}</p>` : "") +
+          (line.bookUrl
+            ? `<p style="margin:12px 0 0"><a href="${escapeHtml(line.bookUrl)}" style="display:inline-block;background:#07100a;color:#ffffff;padding:9px 16px;text-decoration:none;border-radius:7px;font-weight:700">${escapeHtml(mt("Book now"))}</a></p>`
+            : "") +
           `</div>`,
       )
       .join("") +

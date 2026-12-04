@@ -206,6 +206,8 @@ export default function PublicShop() {
                     <span>{order.recipientName ? t("Gift voucher for {name}", { name: order.recipientName }) : t("Gift voucher")}</span>
                     <strong>{voucher.code}</strong>
                     <small>{t("Worth {amount}", { amount: money(voucher.value, account) })}</small>
+                    {/* The booking page with the code in hand: booking with it pays for the lesson. */}
+                    <a className="booking-login-trigger" href={`${bookingHref}${bookingHref.includes("?") ? "&" : "?"}voucher=${encodeURIComponent(voucher.code)}`}>{t("Book now")}</a>
                   </div>
                 ))}
                 {order.downloads.length ? (

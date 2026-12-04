@@ -3060,6 +3060,20 @@
   cursor: pointer;
 }
 
+/* A gift voucher code, above the confirm button: optional, like paying now. */
+.booking-voucher-code {
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  margin: 12px 0 2px;
+  border: 1px solid var(--booking-border, var(--c-border));
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--booking-input, var(--c-surface));
+  color: var(--booking-text, var(--c-text));
+  font: inherit;
+}
+
 .booking-pay-now input {
   width: 16px;
   height: 16px;
