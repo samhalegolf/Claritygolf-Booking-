@@ -198,6 +198,8 @@ export default function PublicBookingApp({ customer, onBookingComplete, accountI
   // Pay now (by card online) or on the day, chosen before confirming: paying
   // now goes straight to the payment once the booking is made.
   const [payChoice, setPayChoice] = useState<ConfirmedPayment["choice"]>("day");
+  // A gift voucher to pay with: typed here, or carried in by a voucher's Book now link.
+  const [voucherCode, setVoucherCode] = useState(() => new URLSearchParams(window.location.search).get("voucher")?.trim().slice(0, 40) ?? "");
   // The booking just made, for the confirmation screen to act on.
   const [confirmed, setConfirmed] = useState<ConfirmedBooking | null>(null);
   const [submitState, setSubmitState] = useState<"idle" | "saving" | "done" | "error">("idle");
@@ -274,6 +276,9 @@ export default function PublicBookingApp({ customer, onBookingComplete, accountI
     : customGroup ? (groupPayment === "split" ? bookerSplitShare(groupTotalNow, groupSizeNow) : groupPayment === "booker" ? groupTotalNow : 0)
     : Number(service.price) || 0;
   const payChoiceOffered = catalogue.onlinePayments && amountDueNow > 0;
+  // A voucher pays a whole lesson, not a share of a split one.
+  const voucherOffered = amountDueNow > 0 && !(customGroup && groupPayment === "split");
+  const payingWithVoucher = voucherOffered && Boolean(voucherCode.trim());
   const dueLabelNow = service && !customGroup ? price(service, catalogue.account) : quotedMoney(amountDueNow, catalogue.account);
   const canSubmit = Boolean(service && (videoReview || slot) && form.firstName.trim() && form.lastName.trim() && form.email.trim() && (!customGroup || (namedAttendees.length + 1 >= customGroupMinParticipants(groupModel(service)) && groupPayment !== "")));
   // The coaches the player can choose between: only where there is a choice,
@@ -313,6 +318,30 @@ export default function PublicBookingApp({ customer, onBookingComplete, accountI
     }
   }
 
+  // The booking is made; now the voucher it was booked with. One that covers
+  // the lesson is used there and then, so the confirmed screen says Paid.
+  // Anything else -- some left for a card, a code that is not recognised -- is
+  // handed to that screen to show, with nothing spent. Never throws.
+  async function useVoucher(appointmentId: string, token: string): Promise<ConfirmedPayment> {
+    const code = voucherCode.trim();
+    if (!token) return { choice: "voucher", voucherCode: code };
+    const post = async (body: Record<string, unknown>) => {
+      const response = await apiFetch(api("/api/public-booking-pay"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ booking: appointmentId, token, ...body }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.ok === false) throw new Error(data.message || t("Something went wrong. Please try again."));
+      return data;
+    };
+    try {
+      const quote = await post({ action: "voucher", voucherCode: code });
+      if (quote.paid) return { choice: "voucher", voucherCode: code, paid: true };
+      if (quote.voucher.rest > 0) return { choice: "voucher", voucherCode: code, voucher: quote.voucher };
+      const paid = await post({ action: "start", voucherCode: code });
+      return { choice: "voucher", voucherCode: code, voucher: quote.voucher, paid: paid.paid === true };
+    } catch (cause) {
+      return { choice: "voucher", voucherCode: code, error: cause instanceof Error ? cause.message : t("Something went wrong. Please try again.") };
+    }
+  }
+
   async function submit() {
     if (!service || !canSubmit) return;
     if (!videoReview && !slot) return;
@@ -320,7 +349,7 @@ export default function PublicBookingApp({ customer, onBookingComplete, accountI
     // Paying now: Stripe opens in a tab of its own, opened inside this tap (a
     // pop-up opened after the booking round trip is blocked) and pointed at
     // the payment once the booking exists and the server has it.
-    const payTab = payChoiceOffered && payChoice === "now" ? window.open("", "_blank") : null;
+    const payTab = payChoiceOffered && payChoice === "now" && !payingWithVoucher ? window.open("", "_blank") : null;
     try {
       const response = await apiFetch(api("/api/public-booking"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceId: service.id, ...(videoReview || !slot ? {} : { week: slot.week, day: slot.day, start: slot.start, coachId: slot.coachId, locationId: slot.locationId, ...(coachId ? { coachChosen: true } : {}) }), duration: service.duration, ...form, ...(market.capabilities.handedness ? { handedness } : {}), notes: notes.trim() || undefined, attendees: customGroup ? namedAttendees.map((attendee) => ({ name: attendee.name.trim(), ...(market.capabilities.handedness ? { handedness: attendee.handedness } : {}) })) : undefined, ...(customGroup ? { groupPayment } : {}), ...(!customer && !forSomeoneElse && (remembered || rememberMe) ? { remember: true, rememberToken: remembered?.token } : {}) }) });
       const data = await response.json().catch(() => ({}));
@@ -332,7 +361,8 @@ export default function PublicBookingApp({ customer, onBookingComplete, accountI
       const group = data.group && Array.isArray(data.group.attendees) ? (data.group as ConfirmedGroup) : null;
       const groupSize = group ? group.attendees.length + 1 : 1;
       const token = typeof data.bookingToken === "string" ? data.bookingToken : "";
-      const payment: ConfirmedPayment | null = !payChoiceOffered ? null
+      const payment: ConfirmedPayment | null = payingWithVoucher ? await useVoucher(String(data.appointment.id), token)
+        : !payChoiceOffered ? null
         : payChoice === "now" ? await startPayment(String(data.appointment.id), token, payTab)
         : { choice: "day" };
       setConfirmed({
@@ -377,7 +407,7 @@ export default function PublicBookingApp({ customer, onBookingComplete, accountI
   const shopBusiness = publicBookingRoute().business;
   const shopHref = catalogue.shopLinked && shopBusiness && !customer ? publicShopHref(shopBusiness) : "";
   if (catalogueState === "ready" && !market.capabilities.publicBooking) return <BookingFrame brand={catalogue.brand}><main className={`public-booking booking-theme-${theme}`}><div className="booking-brand"><strong>{brandName}</strong></div><div className="booking-card booking-confirmation"><h1>{t("This booking page is not available.")}</h1></div></main></BookingFrame>;
-  const bookAnother = () => { setSubmitState("idle"); setConfirmed(null); setSlot(null); setNotes(""); setGroupPayment(""); setPayChoice("day"); setAttendees(blankAttendees(service)); };
+  const bookAnother = () => { setSubmitState("idle"); setConfirmed(null); setSlot(null); setNotes(""); setGroupPayment(""); setPayChoice("day"); setVoucherCode(""); setAttendees(blankAttendees(service)); };
   if (submitState === "done" && confirmed) return <BookingFrame brand={catalogue.brand}><main className={`public-booking booking-theme-${theme}`}><div className="booking-brand"><strong>{brandName}</strong></div>{videoReview ? <p className="booking-confirmed-help">{t("Send your swing from the {customerSingular} portal whenever you are ready — your {staffSingular} works to the turnaround from there.", { customerSingular: terms.customerSingular.toLowerCase(), staffSingular: terms.staffSingular.toLowerCase() })}</p> : null}<BookingConfirmed account={catalogue.account} api={api} booking={confirmed} onBookAnother={bookAnother} onlinePayments={catalogue.onlinePayments} /></main></BookingFrame>;
 
   return <BookingFrame brand={catalogue.brand}><main className={`public-booking booking-theme-${theme}`}>
@@ -386,7 +416,7 @@ export default function PublicBookingApp({ customer, onBookingComplete, accountI
     <div className="booking-columns booking-progressive-flow">
       <section className="booking-progressive-section is-open"><div className="booking-progressive-title"><span className="booking-progressive-title-label">1. {terms.serviceSingular}</span><span className="booking-progressive-title-state">{catalogueState === "loading" ? loadingLabel() : service ? changeButton(() => chooseService("")) : t("In progress")}</span></div><div className="booking-progressive-body"><div className="service-picker">{catalogueState === "missing" ? <p role="alert">{t("This booking page is not available. The link may be out of date: ask the business for its current booking link.")}</p> : catalogueState === "error" ? <p role="alert">{t("Booking is unavailable. Please try again shortly.")}</p> : catalogueState === "loading" ? <Loading what={t("{serviceSingular} types", { serviceSingular: terms.serviceSingular.toLowerCase() })} /> : services.length ? (service ? [service] : services).map((candidate) => <button className={candidate.id === serviceId ? "selected-service" : ""} key={candidate.id} onClick={() => chooseService(candidate.id === serviceId ? "" : candidate.id)} type="button"><strong>{candidate.name}</strong><em>{t("{duration} minutes @ {candidate}", { duration: candidate.duration, candidate: price(candidate, catalogue.account) })}</em>{candidate.description ? <small>{candidate.description}</small> : null}{candidate.lessonNote || candidate.location ? <small>{candidate.lessonNote || candidate.location}</small> : null}</button>) : <p>{t("No public {serviceSingular} types are active.", { serviceSingular: terms.serviceSingular.toLowerCase() })}</p>}</div></div></section>
       <section className={`booking-progressive-section ${service ? "is-open" : ""}`}><div className="booking-progressive-title"><span className="booking-progressive-title-label">{videoReview ? t("2. Turnaround") : t("2. Date & Time")}</span><span className="booking-progressive-title-state">{!service ? t("Locked") : videoReview ? t("No time needed") : slot ? changeButton(() => setSlot(null)) : slotsState === "loading" ? loadingLabel() : t("In progress")}</span></div>{service && videoReview ? <div className="booking-progressive-body"><div className="booking-review-turnaround"><p>{t("Send your swing from the player portal once you have booked. There is no appointment to attend.")}</p><p><strong>{t("Back with you by {label}", { label: reviewDueDate(service).label })}</strong>{" "}{reviewDueDate(service).days === 1 ? t("— within 1 day.") : t("— within {days} days.", { days: reviewDueDate(service).days })}</p></div></div> : service && slot ? <div className="booking-progressive-body"><WeekSlots week={week} slots={[slot]} dayLabel={(day) => dateFor(week, day).toLocaleDateString(readerLocale(), { weekday: "long", month: "short", day: "numeric" })} slotLabel={(candidate) => time(candidate.start)} isSelected={() => true} onSelect={() => setSlot(null)} emptyLabel="" />{slotCoach ? <p className="booking-slot-coach">{t("With {name}", { name: slotCoach.name })}</p> : null}</div> : service ? <div className="booking-progressive-body">{coachChoices.length > 1 ? <fieldset className="booking-handedness booking-coach-picker"><legend>{t("Who would you like?")}</legend><div className="booking-handedness-options" role="radiogroup" aria-label={terms.staffSingular}><button aria-checked={!coachId} className={!coachId ? "selected-handedness" : ""} onClick={() => chooseCoach("")} role="radio" type="button">{t("Anyone available")}</button>{coachChoices.map((coach) => <button aria-checked={coachId === coach.id} className={coachId === coach.id ? "selected-handedness" : ""} key={coach.id} onClick={() => chooseCoach(coach.id)} role="radio" type="button">{coach.name}</button>)}</div></fieldset> : null}<div className="booking-week-controls"><button onClick={() => { setWeek((value) => value - 1); setSlot(null); }} type="button"><ArrowLeft size={15} /><span>{t("Previous week")}</span></button><strong>{weekLabel}</strong><button onClick={() => { setWeek((value) => value + 1); setSlot(null); }} type="button"><span>{t("Next week")}</span><ArrowRight size={15} /></button></div><WeekSlots week={week} placeholder={slotsState === "loading" ? <Loading what={t("available times")} /> : slotsState === "error" ? <p role="alert">{t("Available times could not be loaded.")}</p> : null} slots={availableSlots} dayLabel={(day) => dateFor(week, day).toLocaleDateString(readerLocale(), { weekday: "long", month: "short", day: "numeric" })} slotLabel={(candidate) => `${time(candidate.start)}${candidate.remainingSpots ? t(" · {remainingSpots} spots left", { remainingSpots: candidate.remainingSpots }) : ""}`} isSelected={(candidate) => slot?.week === candidate.week && slot?.day === candidate.day && slot?.start === candidate.start} onSelect={(candidate) => { setSlot(candidate); setError((current) => (current === NO_BAY_FOR_SWING ? "" : current)); }} emptyLabel={t("No public times available this week.")} /></div> : null}</section>
-      <section className={`booking-progressive-section ${readyForDetails ? "is-open" : ""}`}><div className="booking-progressive-title"><span className="booking-progressive-title-label">{t("3. Your Information")}</span><span className="booking-progressive-title-state">{readyForDetails ? t("In progress") : t("Locked")}</span></div>{readyForDetails ? <div className="booking-progressive-body">{customGroup && service ? <><GroupAttendees account={catalogue.account} askHandedness={askHandedness} attendees={attendees} booker={bookerDetails} bookerSwing={askHandedness ? <SwingToggle label={t("Which way you swing")} onChange={setHandedness} value={handedness} /> : null} groupPayment={groupPayment} onChange={setAttendees} onGroupPayment={setGroupPayment} service={service} /><div className="booking-form">{notesBox}</div></> : <div className="booking-form">{bookerDetails}{swingChoice}{notesBox}</div>}{payChoiceOffered ? <label className="booking-pay-now"><input checked={payChoice === "now"} onChange={(event) => setPayChoice(event.target.checked ? "now" : "day")} type="checkbox" /><span>{t("Pay now by card ({amount})", { amount: dueLabelNow })}</span></label> : null}{error ? <p className="email-status failed" role="alert"><X size={17} />{error}</p> : null}<button className="primary-button confirm-booking" disabled={!canSubmit || submitState === "saving"} onClick={() => void submit()} type="button">{submitState === "saving" ? t("Confirming…") : payChoiceOffered && payChoice === "now" ? t("Confirm & pay {amount}", { amount: dueLabelNow }) : t("Confirm booking")}</button></div> : null}</section>
+      <section className={`booking-progressive-section ${readyForDetails ? "is-open" : ""}`}><div className="booking-progressive-title"><span className="booking-progressive-title-label">{t("3. Your Information")}</span><span className="booking-progressive-title-state">{readyForDetails ? t("In progress") : t("Locked")}</span></div>{readyForDetails ? <div className="booking-progressive-body">{customGroup && service ? <><GroupAttendees account={catalogue.account} askHandedness={askHandedness} attendees={attendees} booker={bookerDetails} bookerSwing={askHandedness ? <SwingToggle label={t("Which way you swing")} onChange={setHandedness} value={handedness} /> : null} groupPayment={groupPayment} onChange={setAttendees} onGroupPayment={setGroupPayment} service={service} /><div className="booking-form">{notesBox}</div></> : <div className="booking-form">{bookerDetails}{swingChoice}{notesBox}</div>}{voucherOffered ? <input aria-label={t("Gift voucher code (optional)")} autoCapitalize="characters" autoComplete="off" className="booking-voucher-code" maxLength={40} onChange={(event) => setVoucherCode(event.target.value)} placeholder={t("Gift voucher code (optional)")} value={voucherCode} /> : null}{payChoiceOffered && !payingWithVoucher ? <label className="booking-pay-now"><input checked={payChoice === "now"} onChange={(event) => setPayChoice(event.target.checked ? "now" : "day")} type="checkbox" /><span>{t("Pay now by card ({amount})", { amount: dueLabelNow })}</span></label> : null}{error ? <p className="email-status failed" role="alert"><X size={17} />{error}</p> : null}<button className="primary-button confirm-booking" disabled={!canSubmit || submitState === "saving"} onClick={() => void submit()} type="button">{submitState === "saving" ? t("Confirming…") : payingWithVoucher ? t("Confirm & use voucher") : payChoiceOffered && payChoice === "now" ? t("Confirm & pay {amount}", { amount: dueLabelNow }) : t("Confirm booking")}</button></div> : null}</section>
     </div>
   </main></BookingFrame>;
 }

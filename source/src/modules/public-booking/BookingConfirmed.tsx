@@ -17,9 +17,13 @@ export type ConfirmedGroup = { payment: "booker" | "split"; total: number; atten
  * How the booker chose to pay before confirming. "now" with a payUrl is a
  * Stripe page already open for this booking; with `paid`, Stripe said it was
  * already settled; with `error`, the payment could not be started and the
- * booker is told, with the Pay button there to try again.
+ * booker is told, with the Pay button there to try again. "voucher" carries
+ * the gift voucher code they booked with: `voucher` is what it pays, when the
+ * server has said, and `paid` means it covered the lesson and has been used.
  */
-export type ConfirmedPayment = { choice: "now" | "day"; payUrl?: string; checkoutId?: string; paid?: boolean; error?: string };
+export type ConfirmedPayment = { choice: "now" | "day" | "voucher"; payUrl?: string; checkoutId?: string; paid?: boolean; error?: string; voucherCode?: string; voucher?: VoucherQuote };
+/** What a gift voucher would pay of this lesson, before it is used. */
+export type VoucherQuote = { code: string; pays: number; rest: number; coversLesson: boolean; left: number; cardForRest: boolean };
 export type ConfirmedBooking = {
   appointmentId: string;
   /** What the screen acts with. Empty if the server could not issue one: then there is nothing to send with. */
@@ -69,7 +73,7 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
   // link is shown to copy by hand, and the booker says when it has gone.
   const [manualLink, setManualLink] = useState<{ id: string; text: string } | null>(null);
 
-  // "now", "day", or "pkg:<package id>".
+  // "now", "day", "voucher", or "pkg:<package id>".
   const [payChoice, setPayChoice] = useState<string>(booking.payment?.choice ?? "");
   const [offers, setOffers] = useState<PackageOffer[]>([]);
   // The package order in flight, once Pay with a package is pressed, and what it left.
@@ -86,6 +90,13 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
   // The Stripe checkout this screen opened, so the server can ask Stripe about it.
   const checkoutId = useRef(booking.payment?.checkoutId ?? "");
   const polling = useRef<number | null>(null);
+  // Paying with a gift voucher: the code as typed, what the server says it
+  // pays, and the order to ask after when a card is paying the rest.
+  const [voucherCode, setVoucherCode] = useState(booking.payment?.voucherCode ?? "");
+  const [voucher, setVoucher] = useState<VoucherQuote | null>(booking.payment?.voucher ?? null);
+  const [voucherChecking, setVoucherChecking] = useState(false);
+  const [paidWithVoucher, setPaidWithVoucher] = useState(booking.payment?.choice === "voucher" && booking.payment.paid === true);
+  const voucherOrderId = useRef("");
 
   const post = async (path: string, body: Record<string, unknown>) => {
     const response = await apiFetch(api(path), {
@@ -167,7 +178,16 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
     try {
       const data = packageOrder
         ? await post("/api/public-booking-pay", { action: "package-status", orderId: packageOrder.orderId })
-        : await post("/api/public-booking-pay", { action: "status", checkoutId: checkoutId.current });
+        : await post("/api/public-booking-pay", { action: "status", checkoutId: checkoutId.current, orderId: voucherOrderId.current });
+      // The card page for the rest closed unpaid: the voucher is untouched again.
+      if (!data.paid && data.closed) {
+        voucherOrderId.current = "";
+        setPaidWithVoucher(false);
+        setPayState("idle");
+        setPayUrl("");
+        setPayError(t("The payment page closed before it was paid. Your voucher hasn't been used."));
+        return;
+      }
       if (data.paid) {
         if (packageOrder) {
           setPackageLeft(typeof data.creditsLeft === "number" ? data.creditsLeft : null);
@@ -204,11 +224,54 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
       if (tab) tab.location.href = data.payUrl;
       setPayUrl(data.payUrl);
       checkoutId.current = String(data.checkoutId || "");
+      voucherOrderId.current = "";
       setPackageOrder(null);
       setPayState("waiting");
     } catch (cause) {
       tab?.close();
       setPayState("idle");
+      setPayError(cause instanceof Error ? cause.message : t("Payment could not be started. You can pay on the day."));
+    }
+  }
+
+  // What the typed code would pay. Nothing is spent until Pay is pressed.
+  async function checkVoucher() {
+    if (voucherChecking || !voucherCode.trim()) return;
+    setPayError(""); setVoucherChecking(true);
+    try {
+      const data = await post("/api/public-booking-pay", { action: "voucher", voucherCode: voucherCode.trim() });
+      if (data.paid) setPayState("paid");
+      else setVoucher(data.voucher as VoucherQuote);
+    } catch (cause) {
+      setVoucher(null);
+      setPayError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
+    } finally {
+      setVoucherChecking(false);
+    }
+  }
+
+  // Pay with the voucher. One that covers the lesson is done there and then;
+  // otherwise the Stripe tab opens for the rest, as payNow does.
+  async function payWithVoucher(quote: VoucherQuote) {
+    if (payState === "starting") return;
+    setPayError(""); setPayState("starting");
+    const tab = quote.rest > 0 ? window.open("", "_blank") : null;
+    try {
+      const data = await post("/api/public-booking-pay", { action: "start", voucherCode: quote.code });
+      setPaidWithVoucher(true);
+      if (data.paid) { tab?.close(); setPayState("paid"); return; }
+      if (tab) tab.location.href = data.payUrl;
+      setPayUrl(data.payUrl);
+      voucherOrderId.current = String(data.orderId || "");
+      checkoutId.current = "";
+      setPackageOrder(null);
+      setPayState("waiting");
+    } catch (cause) {
+      tab?.close();
+      setPayState("idle");
+      setPaidWithVoucher(false);
+      // The voucher may have changed since it was checked: ask again before another try.
+      setVoucher(null);
       setPayError(cause instanceof Error ? cause.message : t("Payment could not be started. You can pay on the day."));
     }
   }
@@ -251,6 +314,12 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
     return () => { cancelled = true; };
   }, [booking.appointmentId]);
 
+  // Booked with a voucher code that has not been checked yet (it did not cover
+  // the lesson outright, or the check failed): say what it pays.
+  useEffect(() => {
+    if (booking.token && booking.payment?.choice === "voucher" && !booking.payment.paid && !booking.payment.voucher && !booking.payment.error) void checkVoucher();
+  }, [booking.appointmentId]);
+
   useEffect(() => {
     const onFocus = () => { if (payState === "waiting") void checkPaid(); };
     window.addEventListener("focus", onFocus);
@@ -263,13 +332,16 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
   const dueLabel = group ? money(booking.amountDue, account) : booking.priceLabel || money(booking.amountDue, account);
   const chosenOffer = offers.find((offer) => payChoice === `pkg:${offer.serviceId}`) || null;
   const paidWithPackage = payState === "paid" && packageOrder !== null;
+  // A voucher pays a whole lesson, not a share of a split one.
+  const voucherOffered = !split;
+  const voucherPaidAll = paidWithVoucher && (!voucher || voucher.rest <= 0);
   // While a Stripe page is open for one choice, the others stay put: the open
   // page is what will be paid, and the screen must keep describing it.
   const choiceLocked = payState === "starting" || payState === "waiting";
   const bookerSub = paidWithPackage
     ? packageCovered ? t("Paid with your new package") : t("Package bought")
     : payState === "paid"
-    ? t("Paid {amount}", { amount: dueLabel })
+    ? voucherPaidAll ? t("Paid with your gift voucher") : t("Paid {amount}", { amount: dueLabel })
     : payChoice === "day"
       ? t("Paying {amount} on the day", { amount: dueLabel })
       : booking.booker.email;
@@ -345,11 +417,11 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
             : <p className="booking-paid" role="status"><Check size={18} /><span className="booking-person-text"><strong>{t("Package bought")}</strong><small>{t("Your coach will put it towards this lesson.")}</small></span></p>}
           <button className="primary-button" onClick={onBookAnother} type="button">{t("Book your next lesson")}</button>
         </div>
-        : payState === "paid" ? <p className="booking-paid" role="status"><Check size={18} /><strong>{t("Paid {amount}", { amount: dueLabel })}</strong><small>{t("Receipt emailed")}</small></p>
-        : onlinePayments && canAct ? <div className="booking-pay-options" role="radiogroup" aria-label={t("How do you want to pay?")}>
-          <button aria-checked={payChoice === "now"} className={payChoice === "now" ? "is-chosen" : ""} disabled={choiceLocked && payChoice !== "now"} onClick={() => setPayChoice("now")} role="radio" type="button">
+        : payState === "paid" ? <p className="booking-paid" role="status"><Check size={18} /><strong>{voucherPaidAll ? t("Paid with your gift voucher") : t("Paid {amount}", { amount: dueLabel })}</strong><small>{t("Receipt emailed")}</small></p>
+        : canAct && (onlinePayments || voucherOffered) ? <div className="booking-pay-options" role="radiogroup" aria-label={t("How do you want to pay?")}>
+          {onlinePayments ? <button aria-checked={payChoice === "now"} className={payChoice === "now" ? "is-chosen" : ""} disabled={choiceLocked && payChoice !== "now"} onClick={() => setPayChoice("now")} role="radio" type="button">
             <span><strong>{offers.length ? t("Pay for this lesson") : t("Pay now")}</strong><small>{t("By card online")}</small></span><em>{dueLabel}</em>
-          </button>
+          </button> : null}
           {offers.map((offer) => {
             const chosen = payChoice === `pkg:${offer.serviceId}`;
             const perLesson = Math.round((offer.price / offer.credits) * 100) / 100;
@@ -369,11 +441,23 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
               </span> : null}
             </button>;
           })}
+          {voucherOffered ? <button aria-checked={payChoice === "voucher"} className={payChoice === "voucher" ? "is-chosen" : ""} disabled={choiceLocked && payChoice !== "voucher"} onClick={() => setPayChoice("voucher")} role="radio" type="button">
+            <span><strong>{t("Use a gift voucher")}</strong><small>{t("Enter the code on your voucher")}</small></span>
+          </button> : null}
+          {payChoice === "voucher" && !choiceLocked ? <div className="booking-person-email">
+            <input aria-label={t("Gift voucher code")} autoCapitalize="characters" autoComplete="off" onChange={(event) => { setVoucherCode(event.target.value); setVoucher(null); }} onKeyDown={(event) => { if (event.key === "Enter") void checkVoucher(); }} placeholder={t("Gift voucher code")} value={voucherCode} />
+            {voucher ? null : <button className="primary-button" disabled={!voucherCode.trim() || voucherChecking} onClick={() => void checkVoucher()} type="button">{voucherChecking ? t("Checking…") : t("Apply")}</button>}
+          </div> : null}
+          {payChoice === "voucher" && voucher ? <p className="booking-confirmed-help" role="status">{voucher.rest <= 0
+            ? voucher.coversLesson || voucher.left <= 0 ? t("Your voucher covers this lesson.") : t("Your voucher covers this lesson, with {left} left on it.", { left: money(voucher.left, account) })
+            : voucher.cardForRest ? t("Your voucher pays {amount}. The remaining {rest} is paid by card.", { amount: money(voucher.pays, account), rest: money(voucher.rest, account) })
+            : t("Your voucher pays {amount} of this lesson. Bring it on the day and pay the remaining {rest} then.", { amount: money(voucher.pays, account), rest: money(voucher.rest, account) })}</p> : null}
           <button aria-checked={payChoice === "day"} className={payChoice === "day" ? "is-chosen" : ""} disabled={choiceLocked} onClick={() => setPayChoice("day")} role="radio" type="button">
             <span><strong>{t("Pay on the day")}</strong><small>{t("Pay at the lesson")}</small></span>
           </button>
-          {(payChoice === "now" || chosenOffer) && payState === "waiting" && payUrl
+          {(payChoice === "now" || payChoice === "voucher" || chosenOffer) && payState === "waiting" && payUrl
             ? <a className="primary-button" href={payUrl} rel="noopener" target="_blank">{t("Open payment again")}</a>
+            : payChoice === "voucher" && voucher && (voucher.rest <= 0 || voucher.cardForRest) ? <button className="primary-button" disabled={payState === "starting"} onClick={() => void payWithVoucher(voucher)} type="button">{payState === "starting" ? (voucher.rest > 0 ? t("Opening payment…") : t("Paying…")) : voucher.rest > 0 ? t("Use voucher & pay {amount}", { amount: money(voucher.rest, account) }) : t("Pay with voucher")}</button>
             : payChoice === "now" ? <button className="primary-button" disabled={payState === "starting"} onClick={() => void payNow()} type="button">{payState === "starting" ? t("Opening payment…") : t("Pay {amount}", { amount: dueLabel })}</button>
             : chosenOffer ? <button className="primary-button" disabled={payState === "starting"} onClick={() => void payWithPackage(chosenOffer)} type="button">{payState === "starting" ? t("Opening payment…") : t("Buy package · {amount}", { amount: money(chosenOffer.price, account) })}</button> : null}
           {payState === "waiting" ? <p className="booking-confirmed-help" role="status">{t("Finish paying in the tab that opened. This updates once it's through.")}</p> : null}

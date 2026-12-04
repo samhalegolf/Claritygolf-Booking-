@@ -121,6 +121,7 @@ const catalog: Record<string, string> = {
   "Paid from account credit": "Maksettu hyvityssaldolla",
   "Pay invoice {number}": "Maksa lasku {number}",
   "Pay my share": "Maksa osuuteni",
+  "Book now": "Varaa nyt",
   "Pay online: {url}": "Maksa verkossa: {url}",
   "Paying ahead": "Ennakkomaksu",
   "Paying ahead is optional. To pay before the lesson:": "Ennakkomaksu on vapaaehtoinen. Näin maksat ennen tuntia:",

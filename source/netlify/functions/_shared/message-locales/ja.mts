@@ -121,6 +121,7 @@ const catalog: Record<string, string> = {
   "Paid from account credit": "クレジット残高でお支払い済み",
   "Pay invoice {number}": "請求書 {number} を支払う",
   "Pay my share": "自分の分を支払う",
+  "Book now": "今すぐ予約",
   "Pay online: {url}": "オンラインでのお支払い：{url}",
   "Paying ahead": "事前のお支払い",
   "Paying ahead is optional. To pay before the lesson:": "事前のお支払いは任意です。レッスン前にお支払いいただく場合：",

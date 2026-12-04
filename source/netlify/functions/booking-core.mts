@@ -8349,6 +8349,8 @@ function bookerPaymentFor(appointment: Record<string, any>, service: Record<stri
  *   action "start"  -- the Stripe page to pay at (or `paid` if it already is).
  *   action "status" -- whether it has been paid yet, for the screen to tick over.
  *                      Sent with the checkout's id, Stripe itself is asked.
+ *   action "voucher" -- what the gift voucher code sent with it would pay.
+ *                      "start" sent with a voucherCode pays with it.
  */
 export async function handlePublicBookingPayRequest(req: Request) {
   try {
@@ -8391,17 +8393,23 @@ export async function handlePublicBookingPayRequest(req: Request) {
       // Nothing recorded yet: ask Stripe about the page's own checkout rather
       // than wait for the webhook, and record it if it was paid.
       const checkoutId = cleanString(body?.checkoutId, "", 220);
+      // A voucher that left some for a card: its order, rather than a checkout.
+      const orderId = cleanString(body?.orderId, "", 160);
+      if (orderId) {
+        const order = await billing.confirmBookerVoucherOrder(accountId, orderId, appointment.id).catch((error) => {
+          console.error("public_booking_pay:voucher_confirm_failed", accountId, appointment.id, error);
+          return { closed: false };
+        });
+        return json({ ok: true, paid: await paid(), closed: order.closed });
+      }
       if (!checkoutId) return json({ ok: true, paid: false });
       await billing.confirmBookerCheckout(accountId, checkoutId, appointment.id).catch((error) =>
         console.error("public_booking_pay:confirm_failed", accountId, appointment.id, error),
       );
       return json({ ok: true, paid: await paid() });
     }
-    if (!catalogue.onlinePayments) {
-      throw Object.assign(new Error("Card payments are not set up for this business. You can pay on the day."), { status: 409 });
-    }
     const origin = cleanUrl(catalogue.account?.bookingUrl, "") || new URL(req.url).origin;
-    const result = await billing.ensureBookerPayment(accountId, {
+    const bookerPayment = {
       bookingId: appointment.id,
       share: payment.share,
       amount: payment.amount,
@@ -8410,7 +8418,28 @@ export async function handlePublicBookingPayRequest(req: Request) {
       description: payment.description,
       week: appointment.week,
       day: appointment.day,
-    }, origin);
+    };
+    // Paying with a gift voucher. "voucher" only says what the code would pay;
+    // "start" with a code spends it. A voucher that covers the lesson needs no
+    // card, so this comes before the card check.
+    const voucherCode = cleanString(body?.voucherCode, "", 60);
+    if (body?.action === "voucher" || voucherCode) {
+      const voucherPayment = {
+        ...bookerPayment,
+        serviceId: cleanString(appointment.serviceId, "", 160),
+        personId: cleanString(appointment.personId, "", 160),
+      };
+      return json({
+        ok: true,
+        ...(body?.action === "voucher"
+          ? await billing.bookerVoucherQuote(accountId, voucherPayment, voucherCode)
+          : await billing.payBookingWithVoucher(accountId, voucherPayment, voucherCode, origin)),
+      });
+    }
+    if (!catalogue.onlinePayments) {
+      throw Object.assign(new Error("Card payments are not set up for this business. You can pay on the day."), { status: 409 });
+    }
+    const result = await billing.ensureBookerPayment(accountId, bookerPayment, origin);
     return json({ ok: true, ...result });
   } catch (error) {
     console.error("public_booking_pay:failed", error);
