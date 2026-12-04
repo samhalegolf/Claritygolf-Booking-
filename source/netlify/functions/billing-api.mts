@@ -43,7 +43,7 @@ import {
 } from "./_shared/passes.mts";
 import type { ReservedPassPayment } from "./_shared/passes.mts";
 import type { PassSource, PassTemplate } from "./_shared/passes.mts";
-import { deliverEmail } from "./_shared/email-delivery.mts";
+import { deliverEmail, type EmailAttachment } from "./_shared/email-delivery.mts";
 import {
   GIFT_CARD_SETTING,
   GIFT_EMAIL_FIELDS,
@@ -57,10 +57,13 @@ import { buildGiftCardPdf } from "./_shared/gift-card-pdf.mts";
 import { fillMergeFields, parseNotificationTemplates, type GiftVoucherMergeField } from "./_shared/notification-templates.mts";
 import { notificationTemplateText } from "./_shared/notification-template-text.mts";
 import { siteMediaPathFromUrl } from "./_shared/site/media.mts";
+import { MAX_EMAIL_ATTACHMENT_BYTES, cleanShopFiles, shopFileFormat, type ShopFile } from "./_shared/shop-file-rules.mts";
+import { signedShopFileUrl, startShopFileUpload, sweepUnusedShopFiles, verifyShopFiles } from "./_shared/shop-files.mts";
 import { canHoldCredit, voucherRedemption, voucherSaleLines } from "./_shared/voucher-redemption.mts";
 import { currencyForAccountSettings, localeForCountry } from "./_shared/locale.mts";
 import { cleanMessageLanguage, messageText } from "./_shared/message-language.mts";
 import { taxDefaultsForCountry } from "./_shared/region.mts";
+import { receiptHtml, receiptPage, receiptTax, receiptText, type ReceiptModel } from "./_shared/pos-receipt.mts";
 import {
   createStripeCheckoutSession as createStripeCheckoutSessionWith,
   applicationFeeCents,
@@ -244,7 +247,7 @@ async function parseBody(req: Request) {
 // by the plain product save - otherwise two tills editing a product at the same
 // time would each write back the level they happened to load.
 
-function cleanProductPayload(raw: Record<string, unknown>) {
+function cleanProductPayload(raw: Record<string, unknown>, accountId: string) {
   return {
     name: cleanString(raw?.name, "", 140),
     // Only products live in this table. A service or package arriving here
@@ -261,7 +264,10 @@ function cleanProductPayload(raw: Record<string, unknown>) {
     sku: cleanString(raw?.sku, "", 60) || null,
     cost_price: round2(cleanNumber(raw?.costPrice, 0, { min: 0 })),
     // Off for a fitting fee or a gift voucher: sold, but never on a shelf.
-    track_stock: raw?.trackStock !== false,
+    // A download has no shelf to run out of: counting it would list an ebook
+    // as sold out the moment it went on sale with nothing "in stock".
+    track_stock:
+      raw?.trackStock !== false && !(raw?.sellOnline === true && raw?.isVoucher !== true && cleanFulfilment(raw?.fulfilment) === "download"),
     low_stock_threshold: Math.round(cleanNumber(raw?.lowStockThreshold, 0, { min: 0, max: 1e6 })),
     // Selling one of these issues a coupon rather than just taking money.
     is_voucher: raw?.isVoucher === true,
@@ -288,12 +294,14 @@ function cleanProductPayload(raw: Record<string, unknown>) {
     })(),
     fulfilment: cleanFulfilment(raw?.fulfilment),
     image_url: cleanHttpsUrl(raw?.imageUrl),
-    download_url: cleanHttpsUrl(raw?.downloadUrl),
+    // What a download hands over. Kept whatever the fulfilment says, so trying
+    // "posted" on the form and coming back does not lose the uploads.
+    download_files: cleanShopFiles(raw?.downloadFiles, accountId),
     variants: JSON.stringify(cleanVariants(raw?.variants)),
   };
 }
 
-/** An https address or nothing: a picture or a download the shop hands to strangers. */
+/** An https address or nothing: a picture the shop shows to strangers. */
 function cleanHttpsUrl(value: unknown): string {
   const text = cleanString(value, "", 600);
   try {
@@ -332,7 +340,7 @@ function productRowToApi(row: Record<string, unknown>) {
     sellOnline: row.sell_online === true,
     fulfilment: cleanFulfilment(row.fulfilment),
     imageUrl: String(row.image_url || ""),
-    downloadUrl: String(row.download_url || ""),
+    downloadFiles: cleanShopFiles(row.download_files, String(row.account_id ?? "")),
     variants: cleanVariants(row.variants),
     giftCardDesign: cleanOwnGiftCardDesign(row.gift_card_design),
     giftEmail: cleanGiftEmailWording(row.gift_email),
@@ -615,14 +623,41 @@ async function getProductRow(accountId: string, id: string) {
   return rows.length ? (rows[0] as Record<string, unknown>) : null;
 }
 
+/** The files every product of a business hands over, by product id. */
+async function productDownloadFiles(accountId: string) {
+  const rows = (await supabase("billing_products_services", {
+    query: `select=id,download_files&account_id=eq.${encodeFilter(accountId)}&download_files=neq.${encodeURIComponent("[]")}`,
+  })) as Array<Record<string, unknown>>;
+  return new Map(rows.map((row) => [String(row.id), cleanShopFiles(row.download_files, accountId)]));
+}
+
+/**
+ * A product form's files, checked against storage before the row is written,
+ * and the business's unused uploads cleared away after it. A business that
+ * sells no downloads never touches storage here.
+ */
+async function productFilesForSave(accountId: string, productId: string, files: ShopFile[]) {
+  const saved = await productDownloadFiles(accountId);
+  if (!files.length && !saved.size) return { files, sweep: async () => 0 };
+  const verified = await verifyShopFiles(files, saved.get(productId) || []);
+  saved.set(productId, verified);
+  return {
+    files: verified,
+    sweep: () => sweepUnusedShopFiles(accountId, [...saved.values()].flat().map((file) => file.path)),
+  };
+}
+
 async function createProduct(accountId: string, body: Record<string, unknown>) {
-  const clean = cleanProductPayload(body);
+  const clean = cleanProductPayload(body, accountId);
   if (!clean.name) throw Object.assign(new Error("Product name is required."), { status: 400 });
+  const id = randomUUID();
+  const downloads = await productFilesForSave(accountId, id, clean.download_files);
+  clean.download_files = downloads.files;
   // Opening stock is allowed here because nothing else can have touched the row
   // yet. Every later change goes through adjustProductStock().
   const openingStock = clean.track_stock ? Math.round(cleanNumber(body?.stockLevel, 0, { min: -1e6, max: 1e6 })) : 0;
   const row = {
-    id: randomUUID(),
+    id,
     account_id: accountId,
     ...clean,
     stock_level: openingStock,
@@ -646,8 +681,10 @@ async function createProduct(accountId: string, body: Record<string, unknown>) {
 }
 
 async function updateProduct(accountId: string, id: string, body: Record<string, unknown>) {
-  const clean = cleanProductPayload(body);
+  const clean = cleanProductPayload(body, accountId);
   if (!clean.name) throw Object.assign(new Error("Product name is required."), { status: 400 });
+  const downloads = await productFilesForSave(accountId, id, clean.download_files);
+  clean.download_files = downloads.files;
   // Note the absence of stock_level: a product save must not be able to undo a
   // sale that landed while the form was open.
   const patch = { ...clean, updated_at: nowIso() };
@@ -663,6 +700,7 @@ async function updateProduct(accountId: string, id: string, body: Record<string,
     rethrowProductConflict(error, clean.sku);
   }
   if (!rows.length) throw Object.assign(new Error("Product not found."), { status: 404 });
+  await downloads.sweep();
   return { product: productRowToApi(rows[0]) };
 }
 
@@ -1280,6 +1318,7 @@ export async function bookingLinkOwners(accountId: string, bookingIds: string[])
       bookingId: String(row.booking_id ?? ""),
       invoiceId,
       invoiceNumber: invoice?.invoiceNumber || "",
+      status: invoice?.status || "",
       // Only a status we actually read back counts as void. An invoice we
       // could not resolve is left alone: dropping a link on a failed lookup
       // would quietly un-invoice a lesson that is still billed.
@@ -1785,7 +1824,8 @@ export async function checkBookingLinks(accountId: string, bookingIds: string[])
   const links = Object.fromEntries(
     owners
       .filter((owner) => !owner.voided)
-      .map((owner) => [owner.bookingId, { invoiceId: owner.invoiceId, invoiceNumber: owner.invoiceNumber }]),
+      // paid: the lesson card says Paid or Unpaid off this, not just "invoiced".
+      .map((owner) => [owner.bookingId, { invoiceId: owner.invoiceId, invoiceNumber: owner.invoiceNumber, paid: owner.status === "paid" }]),
   );
   // What each custom group's invited players are invoiced for, so the booker
   // is asked only for the rest.
@@ -2301,6 +2341,8 @@ type InvoiceBranding = {
   fromName: string;
   currency: string;
   taxName: string;
+  // Percent. What a till sale's tax is worked out at when a line has no rate of its own.
+  taxRate: number;
   taxNumber: string;
   bankAccount: string;
   businessAddress: string;
@@ -2352,6 +2394,7 @@ async function resolveInvoiceBranding(accountId: string): Promise<InvoiceBrandin
     fromName: cleanString(map.notificationFromName, "", 140) || coachName || businessName,
     currency: currencyForAccountSettings(invoice.currency, map.accountCountry),
     taxName: cleanText(invoice.taxName, taxDefaultsForCountry(map.accountCountry).taxName, 40),
+    taxRate: cleanNumber(invoice.taxRate, taxDefaultsForCountry(map.accountCountry).taxRate, { min: 0, max: 100 }),
     taxNumber: cleanString(invoice.taxNumber, "", 60),
     bankAccount: cleanString(invoice.bankAccount, "", 120),
     businessAddress: cleanString(invoice.businessAddress, "", 300),
@@ -3076,10 +3119,15 @@ async function liveGroupShareInvoices(accountId: string, sourceFilter: string) {
 //
 // Nothing is invoiced until the money is in. Pressing Pay -- the booker on the
 // booking page, or an invited player on their invite page -- opens a Stripe
-// checkout for the amount, and the invoice is written by the webhook when
-// Stripe says it was paid, already marked paid (settleLessonCheckoutFromWebhook).
+// checkout for the amount, and the invoice is written once Stripe says it was
+// paid, already marked paid (settleLessonCheckout).
 // A checkout someone walks away from leaves nothing behind: no unpaid invoice
 // in Billing, and no lesson held off the coach's own invoice.
+//
+// Three things can notice the payment, and whichever gets there first writes
+// the invoice: Stripe's webhook, the booking page's own poll
+// (confirmBookerCheckout), and the sweep that asks Stripe what was paid
+// (sweepPaidCheckouts). A payment is never left resting on the webhook alone.
 
 type LessonPaymentInput = {
   kind: "booking" | "group_share";
@@ -3143,21 +3191,23 @@ async function startLessonCheckout(
     },
     ...urls,
   });
-  return session.url;
+  return { payUrl: session.url, checkoutId: session.sessionId };
 }
 
 /**
  * A lesson paid through startLessonCheckout: its invoice, written now and
  * marked paid. Anything else returns null for the next handler to look at.
  *
- * Stripe delivers at least once, so the payment's own id is the invoice's
- * reference and a redelivery finds it. An invoice the coach raised for just
+ * Called more than once for the same payment (see above), so the payment's own
+ * id is the invoice's reference and a repeat finds it; two at the same moment
+ * are settled by the unique index on that reference, which lets only one
+ * write the invoice. An invoice the coach raised for just
  * this lesson while the booker was at Stripe is the one it pays. Where the
  * lesson already sits on another invoice (a month's lessons, or a payment made
  * twice), the money is still recorded, on a line of its own with a note, so
  * the coach can see it and sort out the other invoice.
  */
-export async function settleLessonCheckoutFromWebhook(accountId: string, session: Record<string, unknown>) {
+export async function settleLessonCheckout(accountId: string, session: Record<string, unknown>) {
   const metadata = (session?.metadata || {}) as Record<string, string>;
   const kind = metadata.lesson_payment;
   if ((kind !== "booking" && kind !== "group_share") || metadata.account_id !== accountId) return null;
@@ -3165,9 +3215,10 @@ export async function settleLessonCheckoutFromWebhook(accountId: string, session
   if (session.payment_status !== "paid") return { ignored: "not_paid", booking: bookingId };
   const reference = cleanString(session.payment_intent || session.id, "", 160);
   const amountPaid = round2((Number(session.amount_total) || 0) / 100);
-  const [recorded] = (await supabase("billing_invoices", {
+  const recordedInvoice = async () => ((await supabase("billing_invoices", {
     query: `select=id&account_id=eq.${encodeFilter(accountId)}&reference=eq.${encodeFilter(reference)}&limit=1`,
-  })) as Array<Record<string, unknown>>;
+  })) as Array<Record<string, unknown>>)[0];
+  const recorded = await recordedInvoice();
   if (recorded) return { invoice: String(recorded.id), alreadySettled: "paid" };
 
   const input: LessonPaymentInput = {
@@ -3194,21 +3245,45 @@ export async function settleLessonCheckoutFromWebhook(accountId: string, session
     (line) => line.sourceType === item.sourceType && line.sourceId === item.sourceId,
   );
   let invoiceId = "";
-  if (standing && onlyThis && standing.status !== "paid" && standing.status !== "void") {
-    await supabase("billing_invoices", {
-      method: "PATCH",
-      query: `id=eq.${encodeFilter(standing.id)}&account_id=eq.${encodeFilter(accountId)}`,
-      body: { reference, updated_at: nowIso() },
-      prefer: "return=minimal",
-    });
-    invoiceId = standing.id;
-  } else {
+  try {
+    if (standing && onlyThis && standing.status !== "paid" && standing.status !== "void") {
+      await supabase("billing_invoices", {
+        method: "PATCH",
+        query: `id=eq.${encodeFilter(standing.id)}&account_id=eq.${encodeFilter(accountId)}`,
+        body: { reference, updated_at: nowIso() },
+        prefer: "return=minimal",
+      });
+      invoiceId = standing.id;
+    } else {
+      invoiceId = await writeLessonPaymentInvoice();
+    }
+  } catch (error) {
+    // Another caller wrote this payment's invoice in the same moment.
+    const winner = (error as { status?: number; supabaseStatus?: number })?.status === 409 || (error as { supabaseStatus?: number })?.supabaseStatus === 409
+      ? await recordedInvoice()
+      : null;
+    if (!winner) throw error;
+    return { invoice: String(winner.id), alreadySettled: "paid" };
+  }
+  await updateInvoiceStatus(accountId, invoiceId, { status: "paid", amountPaid });
+  if (kind === "group_share") await tellBookerAShareIsPaid(accountId, invoiceId);
+  return { invoice: invoiceId, paid: amountPaid };
+
+  async function writeLessonPaymentInvoice() {
     const clash = standing
       ? `Paid online, but this lesson is also on invoice ${standing.invoiceNumber}. Take it off that one, or refund this payment.`
       : "";
+    // Filed under the booking's own client, so it shows on their profile. The
+    // email alone can belong to two people (a parent booking for a child).
+    const [booking] = kind === "booking"
+      ? ((await supabase("calendar_items", {
+          query: `select=person_id&account_id=eq.${encodeFilter(accountId)}&id=eq.${encodeFilter(bookingId)}&limit=1`,
+        })) as Array<Record<string, unknown>>)
+      : [];
     const invoice = await createInvoice(accountId, {
       autoNumber: true,
       status: "sent",
+      customerId: cleanString(booking?.person_id, "", 160),
       customerName: input.name || input.email,
       customerEmail: input.email,
       dueDate: serviceDate,
@@ -3221,12 +3296,88 @@ export async function settleLessonCheckoutFromWebhook(accountId: string, session
       items: [clash ? { ...item, sourceType: "manual", sourceId: "" } : item],
     });
     if (!invoice) throw Object.assign(new Error("The invoice could not be written."), { status: 500 });
-    invoiceId = invoice.id;
-    if (clash) console.error("billing_api:lesson_paid_twice", accountId, bookingId, standing?.id, invoiceId);
+    if (clash) console.error("billing_api:lesson_paid_twice", accountId, bookingId, standing?.id, invoice.id);
+    return invoice.id;
   }
-  await updateInvoiceStatus(accountId, invoiceId, { status: "paid", amountPaid });
-  if (kind === "group_share") await tellBookerAShareIsPaid(accountId, invoiceId);
-  return { invoice: invoiceId, paid: amountPaid };
+}
+
+/**
+ * The booking page asking whether its own checkout was paid. Stripe is asked
+ * directly, so the page ticks over to Paid -- and the invoice is written --
+ * without waiting on the webhook. Only answers for this booking's checkout.
+ */
+export async function confirmBookerCheckout(accountId: string, checkoutId: string, bookingId: string) {
+  if (!/^cs_[A-Za-z0-9_]{8,200}$/.test(checkoutId)) return;
+  const session = (await stripeRequest(accountId, `checkout/sessions/${checkoutId}`)) as Record<string, unknown>;
+  if ((session?.metadata as Record<string, string> | undefined)?.booking_id !== bookingId) return;
+  await settleLessonCheckout(accountId, session);
+}
+
+// How far back the sweep asks Stripe. Every run covers the last few days; a
+// few times a day it goes back much further, which is what picks up a payment
+// from before a fault was fixed.
+const CHECKOUT_SWEEP_RECENT_MS = 3 * 24 * 60 * 60 * 1000;
+const CHECKOUT_SWEEP_DEEP_MS = 60 * 24 * 60 * 60 * 1000;
+
+/**
+ * The safety net under lessons and invoices paid online.
+ *
+ * Asks Stripe, for every business taking cards, which checkouts were paid, and
+ * settles any lesson payment or invoice pay link Clarity has not recorded.
+ * Settling is the webhook's own code and safe to repeat, so a payment the
+ * webhook did record is found already done. Till and shop sales are not here:
+ * they have a pending sale to start from (sweepPendingPosCheckouts).
+ */
+export async function sweepPaidCheckouts(options: { budgetMs: number; deep: boolean }) {
+  const startedAt = Date.now();
+  const since = Math.floor((startedAt - (options.deep ? CHECKOUT_SWEEP_DEEP_MS : CHECKOUT_SWEEP_RECENT_MS)) / 1000);
+  const connections = (await supabase("settings", {
+    query: `select=account_id,value&key=eq.${encodeFilter(STRIPE_CONNECTION_SETTING)}`,
+  })) as Array<{ account_id?: unknown; value?: unknown }>;
+  const result = { businesses: 0, checked: 0, settled: [] as string[], failed: [] as string[] };
+  // A different business first each run, so one with a long list cannot starve the rest.
+  const offset = connections.length ? Math.floor(startedAt / 600_000) % connections.length : 0;
+  for (const connection of [...connections.slice(offset), ...connections.slice(0, offset)]) {
+    const accountId = String(connection.account_id ?? "");
+    let credential;
+    try {
+      credential = resolveStripeCredential(connection.value);
+    } catch {
+      continue;
+    }
+    result.businesses += 1;
+    let startingAfter = "";
+    for (let page = 0; page < 20; page += 1) {
+      if (Date.now() - startedAt > options.budgetMs) return result;
+      const params = new URLSearchParams({ status: "complete", limit: "100", "created[gte]": String(since) });
+      if (startingAfter) params.set("starting_after", startingAfter);
+      let list: { data?: Array<Record<string, unknown>>; has_more?: boolean };
+      try {
+        list = await stripeRequestWith(credential, "checkout/sessions", { params });
+      } catch (error) {
+        console.error("checkout_sweep:list_failed", accountId, error instanceof Error ? error.message : error);
+        break;
+      }
+      const sessions = list.data || [];
+      for (const session of sessions) {
+        const metadata = (session.metadata || {}) as Record<string, string>;
+        if (metadata.account_id !== accountId || (!metadata.invoice_id && !metadata.lesson_payment)) continue;
+        if (Date.now() - startedAt > options.budgetMs) return result;
+        result.checked += 1;
+        try {
+          const settled =
+            (await settleInvoiceCheckoutFromWebhook(accountId, session)) || (await settleLessonCheckout(accountId, session));
+          if (settled && "paid" in settled) result.settled.push(`${accountId}:${settled.invoice}`);
+        } catch (error) {
+          result.failed.push(`${accountId}:${String(session.id ?? "")}`);
+          console.error("checkout_sweep:settle_failed", accountId, session.id, error instanceof Error ? error.message : error);
+        }
+      }
+      if (!list.has_more || !sessions.length) break;
+      startingAfter = String(sessions[sessions.length - 1].id ?? "");
+    }
+  }
+  return result;
 }
 
 /**
@@ -3239,7 +3390,7 @@ export async function startGroupShareCheckout(
   returnUrl: string,
 ) {
   if ((await groupShareInvoiceStatus(accountId, input.bookingId, input.attendeeId)) === "paid") return { paid: true, payUrl: "" };
-  const payUrl = await startLessonCheckout(accountId, { ...input, kind: "group_share" }, { successUrl: returnUrl, cancelUrl: returnUrl });
+  const { payUrl } = await startLessonCheckout(accountId, { ...input, kind: "group_share" }, { successUrl: returnUrl, cancelUrl: returnUrl });
   return { paid: false, payUrl };
 }
 
@@ -3287,8 +3438,9 @@ async function bookerInvoice(accountId: string, payment: Pick<BookerPayment, "bo
 }
 
 /**
- * Where the booker pays: a Stripe checkout for this booking, or `paid` when it
- * already is. The invoice is written only once Stripe says it was paid. An
+ * Where the booker pays: a Stripe checkout for this booking (with its id, for
+ * the page to ask after), or `paid` when it already is. The invoice is written
+ * only once Stripe says it was paid. An
  * invoice the coach raised for just this lesson is paid through its own link
  * instead. Throws when card payments are not set up -- the page only offers
  * Pay now when they are, so that is a real error, not a fallback.
@@ -3314,10 +3466,10 @@ export async function ensureBookerPayment(accountId: string, payment: BookerPaym
       throw Object.assign(new Error("This lesson is already on an invoice from your coach. Pay it from that invoice, or on the day."), { status: 409 });
     }
     if ((await groupShareInvoiceStatus(accountId, payment.bookingId, "booker")) === "paid") return { paid: true, payUrl: "" };
-    return { paid: false, payUrl: await checkout("group_share") };
+    return { paid: false, ...(await checkout("group_share")) };
   }
   const invoice = await bookerInvoice(accountId, payment);
-  if (!invoice) return { paid: false, payUrl: await checkout("booking") };
+  if (!invoice) return { paid: false, ...(await checkout("booking")) };
   if (invoice.status === "paid") return { paid: true, payUrl: "" };
   // An invoice the coach raised that covers more than this lesson (a month's
   // lessons, say) is theirs to send. Paying it from here would pay for the rest.
@@ -3924,6 +4076,8 @@ function posItemRowToApi(row: Record<string, unknown>) {
     quantity: Number(row.quantity) || 0,
     unitPrice: Number(row.unit_price) || 0,
     lineTotal: Number(row.line_total) || 0,
+    // Percent, as sold. null on a lesson line: the business's own rate applies.
+    taxRate: row.tax_rate === null || row.tax_rate === undefined ? null : Number(row.tax_rate) || 0,
   };
 }
 
@@ -3978,7 +4132,7 @@ async function resolvePosItems(accountId: string, raw: unknown) {
   // A basket can mix a glove with a lesson, and the two are stored in different
   // places, so each id is looked up against the source its prefix names.
   const productIds = ids.filter((id) => !id.startsWith(LESSON_ITEM_PREFIX));
-  const byId = new Map<string, { name: string; price: number; sku: string; trackStock: boolean; isVoucher: boolean }>();
+  const byId = new Map<string, { name: string; price: number; sku: string; trackStock: boolean; isVoucher: boolean; taxRate: number | null }>();
 
   if (productIds.length) {
     const list = productIds.map((id) => `"${id.replace(/"/g, "")}"`).join(",");
@@ -3992,6 +4146,7 @@ async function resolvePosItems(accountId: string, raw: unknown) {
         sku: String(row.sku ?? ""),
         trackStock: row.track_stock === true,
         isVoucher: row.is_voucher === true,
+        taxRate: Number(row.tax_rate) || 0,
       });
     }
   }
@@ -4001,7 +4156,8 @@ async function resolvePosItems(accountId: string, raw: unknown) {
     for (const item of await lessonTypeItems(accountId, taxRate)) {
       // A lesson has no shelf and issues no voucher, so nothing here can move
       // stock or mint a coupon.
-      byId.set(item.id, { name: item.name, price: item.price, sku: "", trackStock: false, isVoucher: false });
+      // No rate of its own either: a lesson is taxed at the business's rate.
+      byId.set(item.id, { name: item.name, price: item.price, sku: "", trackStock: false, isVoucher: false, taxRate: null });
     }
   }
 
@@ -4015,6 +4171,7 @@ async function resolvePosItems(accountId: string, raw: unknown) {
       sku: product.sku,
       trackStock: product.trackStock,
       isVoucher: product.isVoucher,
+      taxRate: product.taxRate,
       quantity: line.quantity,
       unitPrice,
       lineTotal: round2(unitPrice * line.quantity),
@@ -4039,6 +4196,7 @@ async function insertPosItems(accountId: string, transactionId: string, items: R
       quantity: item.quantity,
       unit_price: item.unitPrice,
       line_total: item.lineTotal,
+      tax_rate: item.taxRate,
       created_at: nowIso(),
     })),
   });
@@ -4801,107 +4959,202 @@ export async function updatePosTransactionStatus(accountId: string, id: string, 
   return { transaction: refreshed, issuedPasses };
 }
 
-// The till's receipt, by email. A POS sale has never had one: the receipt
-// number was on screen and nowhere else, so a customer who bought a pass had
-// nothing to show for it but the pass. No PDF -- an invoice is a document
-// someone files, a receipt is a line in an inbox.
-//
-// When the till typed the address in because the client had none, it is also
-// written to their profile -- but only into an empty field. A receipt going to
-// a different address than the one on file is a one-off, not a correction.
-export async function emailPosReceipt(accountId: string, id: string, body: Record<string, unknown>) {
+// --- Receipts ----------------------------------------------------------------
+// Every sale has one receipt, built in one place (_shared/pos-receipt.mts) and
+// read three ways: emailed to the customer, opened from Transactions, and
+// printed from there. No PDF -- an invoice is a document someone files, a
+// receipt is a line in an inbox or a slip of paper.
+
+/** A sale as its receipt reads: the business, the lines, the tax in the total and how it was paid. */
+async function buildPosReceipt(accountId: string, id: string) {
   const transaction = await getPosTransaction(accountId, id);
   if (!transaction) throw Object.assign(new Error("Transaction not found."), { status: 404 });
-  const to = cleanString(body?.email, "", 180).toLowerCase() || cleanString(transaction.customerEmail, "", 180);
-  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-    throw Object.assign(new Error("Enter a valid email address."), { status: 400, code: "MISSING_RECIPIENT" });
-  }
-
   const branding = await resolveInvoiceBranding(accountId);
-  const currency = transaction.currency || "NZD";
-  const couponAmount = round2(Number(transaction.couponAmount) || 0);
-  const paidOnMethod = round2(Math.max(0, transaction.amount - couponAmount));
-  const paidAt = new Date(transaction.paidAt || transaction.createdAt || Date.now());
   const mt = messageText(branding.messageLanguage);
+  const currency = transaction.currency || "NZD";
+  const money = (amount: number) => formatMoney(amount, currency);
+  // A pass settles a lesson with no money moving: the sale is stored at 0 with
+  // the lesson's value beside it. The receipt shows the value and the pass
+  // that covered it; its tax was on the receipt the pass was bought on.
+  const settledByPass = transaction.paymentMethodKind === "pass";
+  const total = round2(settledByPass ? Number(transaction.listedAmount) || 0 : transaction.amount);
+  const shipping = round2(Number(transaction.shippingAmount) || 0);
+  const couponAmount = round2(Number(transaction.couponAmount) || 0);
+  const paidOnMethod = round2(Math.max(0, total - couponAmount));
+  const paidAt = new Date(transaction.paidAt || transaction.createdAt || Date.now());
   // English keeps the long-standing en-NZ date; another language dates the
   // receipt in its own words, in the business's regional order.
   const dateLocale = branding.messageLanguage === "en" ? "en-NZ" : localeForCountry(branding.country || "NZ", branding.messageLanguage);
-  const dateLabel = Number.isFinite(paidAt.getTime())
-    ? paidAt.toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" })
-    : "";
 
-  const itemLines = transaction.items.length
+  const lines = transaction.items.length
     ? transaction.items.map((item) => ({
-        label: item.quantity > 1 ? `${item.name} x${item.quantity}` : item.name,
-        amount: item.lineTotal,
+        name: item.name,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        lineTotal: item.lineTotal,
+        taxRate: item.taxRate,
       }))
-    : [{ label: transaction.description, amount: transaction.amount }];
+    : [{ name: transaction.description, quantity: 1, unitPrice: round2(total - shipping), lineTotal: round2(total - shipping), taxRate: null }];
   // Account credit is spent the way a voucher is, but the receipt says which.
   const fromCredit =
     couponAmount > 0 && transaction.couponId ? (await couponRowById(accountId, transaction.couponId))?.kind === "credit" : false;
-  const paymentLines = [
+  const payments = [
     couponAmount > 0 ? { label: fromCredit ? mt("Paid from account credit") : mt("Paid by gift voucher"), amount: couponAmount } : null,
     transaction.paymentMethodKind === "coupon" || (couponAmount > 0 && paidOnMethod <= 0)
       ? null
       : {
-          label: transaction.paymentMethodName
-            ? mt("Paid by {method}", { method: transaction.paymentMethodName })
-            : mt("Paid by card"),
+          // An online order is paid on Stripe's page, whatever the method is called here.
+          label:
+            transaction.paymentMethodName && transaction.source !== "online"
+              ? mt("Paid by {method}", { method: transaction.paymentMethodName })
+              : mt("Paid by card"),
           amount: paidOnMethod,
         },
-  ].filter(Boolean) as Array<{ label: string; amount: number }>;
-  const pending = transaction.status === "pending";
+  ].filter(Boolean) as ReceiptModel["payments"];
 
-  const subject = mt("Receipt {number} from {businessName}", {
-    number: transaction.receiptNumber,
-    businessName: branding.businessName,
-  });
+  const model: ReceiptModel = {
+    business: {
+      name: branding.businessName,
+      address: branding.businessAddress,
+      email: branding.contactEmail,
+      taxName: branding.taxName,
+      taxNumber: branding.taxNumber,
+    },
+    receiptNumber: transaction.receiptNumber,
+    dateLabel: Number.isFinite(paidAt.getTime())
+      ? paidAt.toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" })
+      : "",
+    customerName: transaction.customerName,
+    lines,
+    shipping,
+    total,
+    tax: settledByPass
+      ? { groups: [], taxTotal: 0, discount: 0 }
+      : receiptTax({ amount: total, shipping, lines, defaultRate: branding.taxRate }),
+    payments,
+    status: ["pending", "refunded", "void"].includes(transaction.status) ? (transaction.status as ReceiptModel["status"]) : "paid",
+  };
+  return { transaction, branding, mt, money, model };
+}
+
+/** The receipt as a page of its own, for the coach to read and print. */
+async function posReceiptView(accountId: string, id: string) {
+  const { transaction, mt, money, model } = await buildPosReceipt(accountId, id);
+  return {
+    receiptNumber: transaction.receiptNumber,
+    customerEmail: transaction.customerEmail,
+    html: receiptPage(transaction.receiptNumber, receiptHtml(model, mt, money)),
+  };
+}
+
+/**
+ * Email a sale's receipt. For a paid online order it is also where the buyer
+ * gets what the order handed over that is not a voucher: their files, a word
+ * about a package, and where anything posted is going. Vouchers go in an email
+ * of their own (emailGiftVouchers), because that one is often forwarded as the
+ * gift and a receipt has no business travelling with it.
+ */
+async function sendPosReceipt(accountId: string, id: string, to: string, idempotencyKey: string) {
+  const { transaction, branding, mt, money, model } = await buildPosReceipt(accountId, id);
+  const online = transaction.source === "online" && transaction.status === "paid";
+  const packages = online
+    ? transaction.items.filter((item) => item.productId.startsWith(LESSON_ITEM_PREFIX)).map((item) => mt("{item} is on your account.", { item: item.name }))
+    : [];
+  const address = online ? cleanString(transaction.shippingAddress, "", 600) : "";
+  // The links are to this site, which checks the order and passes the buyer on
+  // to the file, so they work for as long as the order stands.
+  const origin = cleanUrl(env("URL") || "", "https://claritygolf.app").replace(/\/$/, "");
+  const downloads = online
+    ? (await onlineOrderDownloads(accountId, id)).map((download) => ({ ...download, url: `${origin}${download.url}` }))
+    : [];
+  // Small enough to travel with the email, the files are attached as well.
+  // The mail provider fetches each one itself from an address that lasts an
+  // hour, so an ebook never passes through this function's memory.
+  const attachFiles = downloads.length > 0 && downloads.reduce((sum, download) => sum + download.file.bytes, 0) <= MAX_EMAIL_ATTACHMENT_BYTES;
+  const fileAttachments: EmailAttachment[] = attachFiles
+    ? await Promise.all(downloads.map(async (download) => ({ filename: download.file.name, path: await signedShopFileUrl(download.file, 60 * 60) }))).catch(
+        (error) => {
+          // The links still deliver; an email without attachments beats no email.
+          console.error("billing_api:receipt_attachments_failed", accountId, id, error);
+          return [];
+        },
+      )
+    : [];
+  const downloadsHeading = fileAttachments.length
+    ? mt("Your files are attached. You can also download them here at any time:")
+    : mt("Your downloads:");
+
   const greeting = transaction.customerName ? mt("Hi {name},", { name: transaction.customerName }) : mt("Hi there,");
-  const plain = [
+  const intro = mt("Thanks for your purchase. Here is your receipt.");
+  const text = [
     greeting,
     "",
-    mt("Thanks for your purchase. Here is your receipt."),
+    intro,
     "",
-    dateLabel
-      ? mt("Receipt: {number} - {date}", { number: transaction.receiptNumber, date: dateLabel })
-      : mt("Receipt: {number}", { number: transaction.receiptNumber }),
-    ...itemLines.map((line) => `${line.label}: ${formatMoney(line.amount, currency)}`),
-    mt("Total: {amount}", { amount: formatMoney(transaction.amount, currency) }),
-    ...paymentLines.map((line) => `${line.label}: ${formatMoney(line.amount, currency)}`),
-    pending ? mt("Status: payment still owed") : "",
+    ...receiptText(model, mt, money),
+    "",
+    ...packages,
+    ...(downloads.length ? ["", downloadsHeading, ...downloads.map((download) => `${download.name}: ${download.url}`)] : []),
+    "",
+    address ? `${mt("We will post it to:")}\n${address}` : "",
     "",
     mt("Thanks,"),
     branding.businessName,
   ]
     .filter((line, index, all) => line !== "" || all[index - 1] !== "")
     .join("\n");
-
-  const row = (label: string, amount: string, bold = false) =>
-    `<tr><td style="padding:4px 0;${bold ? "font-weight:600;" : ""}">${escapeHtml(label)}</td>` +
-    `<td style="padding:4px 0;text-align:right;${bold ? "font-weight:600;" : ""}">${escapeHtml(amount)}</td></tr>`;
   const html =
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1c1f;max-width:480px">` +
     `<p style="margin:0 0 8px">${escapeHtml(greeting)}</p>` +
-    `<p style="margin:0 0 16px">${escapeHtml(mt("Thanks for your purchase. Here is your receipt."))}</p>` +
-    `<p style="margin:0 0 8px;color:#5b6068">${escapeHtml(transaction.receiptNumber)}${dateLabel ? ` &middot; ${escapeHtml(dateLabel)}` : ""}</p>` +
-    `<table style="width:100%;border-collapse:collapse;border-top:1px solid #d9dce1;border-bottom:1px solid #d9dce1">` +
-    itemLines.map((line) => row(line.label, formatMoney(line.amount, currency))).join("") +
-    row(mt("Total"), formatMoney(transaction.amount, currency), true) +
-    paymentLines.map((line) => row(line.label, formatMoney(line.amount, currency))).join("") +
-    `</table>` +
-    (pending ? `<p style="margin:12px 0 0">${escapeHtml(mt("Payment for this sale is still owed."))}</p>` : "") +
+    `<p style="margin:0 0 16px">${escapeHtml(intro)}</p>` +
+    receiptHtml(model, mt, money) +
+    packages.map((line) => `<p style="margin:16px 0 0">${escapeHtml(line)}</p>`).join("") +
+    (downloads.length
+      ? `<p style="margin:16px 0 8px">${escapeHtml(downloadsHeading)}</p><ul style="margin:0;padding-left:20px">` +
+        downloads.map((download) => `<li><a href="${escapeHtml(download.url)}">${escapeHtml(download.name)}</a></li>`).join("") +
+        `</ul>`
+      : "") +
+    (address ? `<p style="margin:16px 0 0;white-space:pre-line">${escapeHtml(mt("We will post it to:"))}\n${escapeHtml(address)}</p>` : "") +
     `<p style="margin:16px 0 0">${escapeHtml(mt("Thanks,"))}<br/>${escapeHtml(branding.businessName)}</p>` +
     `</div>`;
 
-  const result = await deliverEmail({
-    accountId,
-    to,
-    subject,
-    text: plain,
-    html,
-    replyTo: branding.contactEmail || undefined,
-    idempotencyKey: `pos-receipt-${id}-${to}-${Date.now()}`,
-  });
+  const send = (attachments: EmailAttachment[], key: string) =>
+    deliverEmail({
+      accountId,
+      to,
+      subject: mt("Receipt {number} from {businessName}", { number: transaction.receiptNumber, businessName: branding.businessName }),
+      text,
+      html,
+      replyTo: branding.contactEmail || undefined,
+      idempotencyKey: key,
+      attachments: attachments.length ? attachments : undefined,
+    });
+  let result = await send(fileAttachments, idempotencyKey);
+  // Refused with the files attached (too big for the provider after all, or it
+  // could not fetch one): the same email goes without them, and its links
+  // deliver. Under its own key, because the provider remembers the first try.
+  if (!result.sent && fileAttachments.length && String(result.reason || "").startsWith("resend_failed_")) {
+    console.error("billing_api:receipt_email_retry_without_files", accountId, id, result.reason, result.error);
+    result = await send([], `${idempotencyKey}-links`);
+  }
+  return { result, transaction };
+}
+
+// The receipt, sent because someone asked for it: the till's "Email a
+// receipt?" and Re-send on a sale in Transactions.
+//
+// When the till typed the address in because the client had none, it is also
+// written to their profile -- but only into an empty field. A receipt going to
+// a different address than the one on file is a one-off, not a correction.
+export async function emailPosReceipt(accountId: string, id: string, body: Record<string, unknown>) {
+  const onFile = await posTransactionRow(accountId, id);
+  if (!onFile) throw Object.assign(new Error("Transaction not found."), { status: 404 });
+  const to = cleanString(body?.email, "", 180).toLowerCase() || cleanString(onFile.customer_email, "", 180);
+  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    throw Object.assign(new Error("Enter a valid email address."), { status: 400, code: "MISSING_RECIPIENT" });
+  }
+
+  const { result, transaction } = await sendPosReceipt(accountId, id, to, `pos-receipt-${id}-${to}-${Date.now()}`);
   if (!result.sent) {
     if (result.reason === "missing_resend_key") {
       throw Object.assign(new Error("Email sending is not configured (missing RESEND_API_KEY)."), {
@@ -6230,7 +6483,7 @@ async function couponDetails(accountId: string, id: string, url: URL) {
     coupon.saleId ? posTransactionRow(accountId, coupon.saleId) : Promise.resolve(null),
     coupon.productId
       ? (supabase("billing_products_services", {
-          query: `select=gift_card_design&account_id=eq.${encodeFilter(accountId)}&id=eq.${encodeFilter(coupon.productId)}&limit=1`,
+          query: `select=name,gift_card_design&account_id=eq.${encodeFilter(accountId)}&id=eq.${encodeFilter(coupon.productId)}&limit=1`,
         }) as Promise<Array<Record<string, unknown>>>)
       : Promise.resolve([] as Array<Record<string, unknown>>),
     readSettingValue(accountId, GIFT_CARD_SETTING),
@@ -6261,7 +6514,7 @@ async function couponDetails(accountId: string, id: string, url: URL) {
       design,
       text: {
         name: coupon.issuedToName,
-        item: coupon.coversItemName,
+        item: giftCardItem(coupon, productRows[0]?.name),
         code: coupon.code,
         value: coupon.showsValue ? formatMoney(coupon.originalValue, coupon.currency) : "",
       },
@@ -6901,7 +7154,7 @@ async function readOnlineShop(accountId: string): Promise<OnlineShopState> {
     readServiceList(accountId),
     supabase("billing_products_services", {
       query:
-        `select=id,name,description,default_price,active,is_voucher,sell_online,fulfilment,image_url,variants,track_stock,stock_level,gift_card_design,voucher_item_id,voucher_shows_value` +
+        `select=id,name,description,default_price,active,is_voucher,sell_online,fulfilment,image_url,download_files,account_id,variants,track_stock,stock_level,gift_card_design,voucher_item_id,voucher_shows_value` +
         `&account_id=eq.${encodeFilter(accountId)}&sell_online=is.true`,
     }) as Promise<Array<Record<string, unknown>>>,
     resolveDefaultCurrency(accountId),
@@ -7377,23 +7630,69 @@ async function onlineOrderSummary(accountId: string, row: Record<string, unknown
     email: String(row.customer_email ?? ""),
     recipientName: String(row.gift_recipient_name ?? ""),
     vouchers: coupons.map((coupon) => ({ code: coupon.code, value: coupon.originalValue, currency: coupon.currency })),
-    downloads,
+    downloads: downloads.map((download) => ({ name: download.name, url: download.url })),
     shippingAddress: String(row.shipping_address ?? ""),
   };
 }
 
-/** The files a paid order's lines hand over: each downloadable product once, by name. */
+/** Where a paid order fetches one of its files: the link in the receipt, and on the return page. */
+function onlineOrderDownloadPath(orderId: string, productId: string, format: string) {
+  return `/api/public-shop/download?order=${encodeURIComponent(orderId)}&product=${encodeURIComponent(productId)}&format=${encodeURIComponent(format.toLowerCase())}`;
+}
+
+/**
+ * The files a paid order's lines hand over: every file of each downloadable
+ * product, once, named as "The Clarity Method (PDF)". The url is a path on
+ * this site that checks the order each time it is opened (see
+ * onlineOrderDownload), so it is the same in the email and on the page, and
+ * it goes on working when the coach uploads a corrected edition.
+ */
 async function onlineOrderDownloads(accountId: string, id: string) {
   const items = (await posItemsForTransactions(accountId, [id]))[id] || [];
   const productIds = [...new Set(items.map((item) => item.productId).filter((productId) => productId && !productId.startsWith(LESSON_ITEM_PREFIX)))];
-  if (!productIds.length) return [] as Array<{ name: string; url: string }>;
+  if (!productIds.length) return [] as Array<{ name: string; url: string; file: ShopFile }>;
   const list = productIds.map((productId) => `"${productId.replace(/"/g, "")}"`).join(",");
   const rows = (await supabase("billing_products_services", {
-    query: `select=id,name,fulfilment,download_url&account_id=eq.${encodeFilter(accountId)}&id=in.(${encodeURIComponent(list)})`,
+    query: `select=id,name,fulfilment,download_files&account_id=eq.${encodeFilter(accountId)}&id=in.(${encodeURIComponent(list)})`,
   })) as Array<Record<string, unknown>>;
   return rows
-    .filter((row) => cleanFulfilment(row.fulfilment) === "download" && String(row.download_url || ""))
-    .map((row) => ({ name: String(row.name || ""), url: String(row.download_url) }));
+    .filter((row) => cleanFulfilment(row.fulfilment) === "download")
+    .flatMap((row) =>
+      cleanShopFiles(row.download_files, accountId).map((file) => ({
+        name: `${String(row.name || "")} (${shopFileFormat(file.name)})`,
+        url: onlineOrderDownloadPath(id, String(row.id), shopFileFormat(file.name)),
+        file,
+      })),
+    );
+}
+
+/**
+ * A buyer opening a download link: the address to send them on to, which
+ * lasts a minute.
+ *
+ * The link carries the order id and nothing else to prove itself. That id is
+ * a random UUID only the buyer was ever given (it is in their return address
+ * and their receipt), which is the same trust the return page puts in it to
+ * show voucher codes. The order is read by that id alone, so the link does
+ * not depend on the business keeping its web address. A refunded or unpaid
+ * order hands over nothing.
+ */
+export async function onlineOrderDownload(orderId: unknown, productId: unknown, format: unknown) {
+  const notFound = () => Object.assign(new Error("That download was not found."), { status: 404, code: "DOWNLOAD_NOT_FOUND" });
+  const id = cleanString(orderId, "", 160);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound();
+  const rows = (await supabase("billing_pos_transactions", {
+    query: `select=id,account_id,status&id=eq.${encodeFilter(id)}&source=eq.online&limit=1`,
+  })) as Array<Record<string, unknown>>;
+  const order = rows[0];
+  if (!order) throw notFound();
+  if (order.status !== "paid") {
+    throw Object.assign(new Error("This order is not paid, so its downloads are not available."), { status: 403, code: "ORDER_NOT_PAID" });
+  }
+  const wanted = `${onlineOrderDownloadPath(id, cleanString(productId, "", 160), cleanString(format, "", 12))}`;
+  const download = (await onlineOrderDownloads(String(order.account_id ?? ""), id)).find((entry) => entry.url === wanted);
+  if (!download) throw notFound();
+  return signedShopFileUrl(download.file, 60);
 }
 
 /** The products of an order grouped by how they reach the buyer, for the two emails. */
@@ -7602,7 +7901,7 @@ async function giftVoucherEmail(
     productIds.length
       ? (supabase("billing_products_services", {
           query:
-            `select=id,gift_card_design,gift_email&account_id=eq.${encodeFilter(accountId)}` +
+            `select=id,name,gift_card_design,gift_email&account_id=eq.${encodeFilter(accountId)}` +
             `&id=in.(${encodeURIComponent(productIds.map((id) => `"${id.replace(/"/g, "")}"`).join(","))})`,
         }) as Promise<Array<Record<string, unknown>>>)
       : Promise.resolve([] as Array<Record<string, unknown>>),
@@ -7610,7 +7909,11 @@ async function giftVoucherEmail(
   const ownById = new Map(
     productRows.map((product) => [
       String(product.id ?? ""),
-      { design: cleanOwnGiftCardDesign(product.gift_card_design), email: cleanGiftEmailWording(product.gift_email) },
+      {
+        name: cleanString(product.name, "", 160),
+        design: cleanOwnGiftCardDesign(product.gift_card_design),
+        email: cleanGiftEmailWording(product.gift_email),
+      },
     ]),
   );
   const ownEmail = coupons.map((coupon) => ownById.get(coupon.productId)?.email).find(Boolean) || null;
@@ -7632,6 +7935,7 @@ async function giftVoucherEmail(
 
   // Vouchers on the same card share a PDF; a different card is a PDF of its own.
   const standard = parseGiftCardDesign(designValue);
+  const voucherNames = new Map([...ownById].map(([id, own]) => [id, own.name]));
   const byCard = new Map<string, { design: GiftCardDesign; coupons: typeof coupons }>();
   for (const coupon of coupons) {
     const design = ownById.get(coupon.productId)?.design || standard;
@@ -7643,7 +7947,7 @@ async function giftVoucherEmail(
   const attachments: Array<{ filename: string; content: string }> = [];
   for (const group of byCard.values()) {
     try {
-      const attachment = await giftCardAttachment(accountId, group.design, group.coupons);
+      const attachment = await giftCardAttachment(accountId, group.design, group.coupons, voucherNames);
       if (attachment) attachments.push(attachment);
     } catch (error) {
       // The codes are in the email. A card that cannot be made must not stop it.
@@ -7656,8 +7960,21 @@ async function giftVoucherEmail(
   };
 }
 
+/**
+ * What a voucher's card says it is for: the lesson or product it covers, or
+ * else the name of the voucher it was sold as ("1 Hour Golf Lesson").
+ */
+function giftCardItem(coupon: ReturnType<typeof couponRowToApi>, voucherName: unknown) {
+  return coupon.coversItemName || cleanString(voucherName, "", 160);
+}
+
 /** One gift card PDF, or null when the card has no artwork. */
-async function giftCardAttachment(accountId: string, design: GiftCardDesign, coupons: Array<ReturnType<typeof couponRowToApi>>) {
+async function giftCardAttachment(
+  accountId: string,
+  design: GiftCardDesign,
+  coupons: Array<ReturnType<typeof couponRowToApi>>,
+  voucherNames: Map<string, string>,
+) {
   if (!design.imageUrl || !coupons.length) return null;
   // Fetched only from this business's own folder in our bucket: the address is
   // stored by the coach's browser, and the server will not fetch anywhere else.
@@ -7672,7 +7989,7 @@ async function giftCardAttachment(accountId: string, design: GiftCardDesign, cou
     image,
     coupons.map((coupon) => ({
       name: coupon.issuedToName,
-      item: coupon.coversItemName,
+      item: giftCardItem(coupon, voucherNames.get(coupon.productId)),
       code: coupon.code,
       // A lesson voucher given as a gift may leave its price off the card.
       value: coupon.showsValue ? formatMoney(coupon.originalValue, coupon.currency) : "",
@@ -7694,32 +8011,42 @@ function paragraphsHtml(text: string, style: string) {
     .join("");
 }
 
-/** The buyer's receipt, with their voucher code or a word about their package. */
+/**
+ * What a paid online order sends its buyer: the receipt, and when the order
+ * has a voucher in it, the voucher in an email of its own. Both go to the
+ * address the buyer gave at checkout. One failing does not stop the other.
+ */
 async function emailOnlineOrder(accountId: string, id: string) {
   const row = await posTransactionRow(accountId, id);
   const to = cleanString(row?.customer_email, "", 180);
   if (!row || !to) return;
+  const coupons = await couponsForSale(accountId, id);
+  if (coupons.length) {
+    await emailGiftVouchers(accountId, row, coupons, to).catch((error) =>
+      console.error("billing_api:gift_voucher_email_failed", accountId, id, error),
+    );
+  }
+  const { result } = await sendPosReceipt(accountId, id, to, `online-order-${id}`);
+  if (!result.sent) console.error("billing_api:online_order_email_not_sent", accountId, id, result.reason);
+}
+
+/**
+ * The gift voucher email, in the coach's words: the codes, who they are for,
+ * the buyer's message and the gift card. No prices beyond what the voucher
+ * itself shows and no receipt -- this is the email that gets forwarded.
+ */
+async function emailGiftVouchers(
+  accountId: string,
+  row: Record<string, unknown>,
+  coupons: Array<ReturnType<typeof couponRowToApi>>,
+  to: string,
+) {
+  const id = String(row.id ?? "");
   const branding = await resolveInvoiceBranding(accountId);
   const mt = messageText(branding.messageLanguage);
-  const currency = String(row.currency || "NZD");
-  const items = (await posItemsForTransactions(accountId, [id]))[id] || [];
-  const coupons = await couponsForSale(accountId, id);
+  const gift = await giftVoucherEmail(accountId, row, coupons, branding);
   const recipient = cleanString(row.gift_recipient_name, "", 140);
   const message = cleanString(row.gift_message, "", 500);
-  const packages = items.filter((item) => item.productId.startsWith(LESSON_ITEM_PREFIX)).map((item) => item.name);
-  const downloads = await onlineOrderDownloads(accountId, id);
-  const shipping = Number(row.shipping_amount) || 0;
-  const address = cleanString(row.shipping_address, "", 600);
-  // An order with a voucher in it is the gift voucher email, in the coach's words.
-  const gift = coupons.length ? await giftVoucherEmail(accountId, row, coupons, branding) : null;
-
-  const greeting = row.customer_name ? mt("Hi {name},", { name: String(row.customer_name) }) : mt("Hi there,");
-  const intro = mt("Thanks for your purchase. Here is your receipt.");
-  const lines = items.map((item) => ({ label: item.quantity > 1 ? `${item.name} x${item.quantity}` : item.name, amount: formatMoney(item.lineTotal, currency) }));
-  if (shipping > 0) lines.push({ label: mt("Shipping"), amount: formatMoney(shipping, currency) });
-  const downloadLines = downloads.map((download) => `${download.name}: ${download.url}`);
-  const postedLine = address ? `${mt("We will post it to:")}\n${address}` : "";
-  const total = formatMoney(row.amount, currency);
   const voucherLines = coupons.map((coupon) => ({
     code: mt("Gift voucher code: {code}", { code: coupon.code }),
     // What it is for, when it is for a lesson or product, and its value only
@@ -7727,41 +8054,26 @@ async function emailOnlineOrder(accountId: string, id: string) {
     covers: coupon.coversItemName ? mt("Redeemable for {item}", { item: coupon.coversItemName }) : "",
     worth: coupon.showsValue ? mt("Worth {amount}", { amount: formatMoney(coupon.originalValue, coupon.currency) }) : "",
   }));
-  const attachedLine = gift?.attachments.length ? mt("Your gift card is attached, ready to print or pass on.") : "";
-  const packageLines = packages.map((name) => mt("{item} is on your account.", { item: name }));
+  const attachedLine = gift.attachments.length ? mt("Your gift card is attached, ready to print or pass on.") : "";
 
   const text = [
-    ...(gift ? [gift.heading, "", gift.body] : [greeting, "", intro]),
+    gift.heading,
+    "",
+    gift.body,
     "",
     ...voucherLines.flatMap((line) => [line.code, line.covers, line.worth].filter(Boolean)),
     recipient ? mt("For {name}", { name: recipient }) : "",
     message ? `"${message}"` : "",
     attachedLine,
     "",
-    mt("Receipt: {number}", { number: String(row.receipt_number ?? "") }),
-    ...lines.map((line) => `${line.label}: ${line.amount}`),
-    mt("Total: {amount}", { amount: total }),
-    mt("Paid by card"),
-    "",
-    ...packageLines,
-    ...(downloadLines.length ? ["", mt("Your downloads:"), ...downloadLines] : []),
-    postedLine ? "" : "",
-    postedLine,
-    "",
-    ...(gift ? [gift.signoff] : [mt("Thanks,"), branding.businessName]),
+    gift.signoff,
   ]
     .filter((line, index, all) => line !== "" || all[index - 1] !== "")
     .join("\n");
-
-  const row2 = (label: string, amount: string, bold = false) =>
-    `<tr><td style="padding:4px 0;${bold ? "font-weight:600;" : ""}">${escapeHtml(label)}</td>` +
-    `<td style="padding:4px 0;text-align:right;${bold ? "font-weight:600;" : ""}">${escapeHtml(amount)}</td></tr>`;
   const html =
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1c1f;max-width:480px">` +
-    (gift
-      ? `<h1 style="margin:0 0 12px;font-size:20px;line-height:1.3">${escapeHtml(gift.heading)}</h1>` +
-        paragraphsHtml(gift.body, "margin:0 0 16px")
-      : `<p style="margin:0 0 8px">${escapeHtml(greeting)}</p>` + `<p style="margin:0 0 16px">${escapeHtml(intro)}</p>`) +
+    `<h1 style="margin:0 0 12px;font-size:20px;line-height:1.3">${escapeHtml(gift.heading)}</h1>` +
+    paragraphsHtml(gift.body, "margin:0 0 16px") +
     voucherLines
       .map(
         (line) =>
@@ -7775,35 +8087,20 @@ async function emailOnlineOrder(accountId: string, id: string) {
       )
       .join("") +
     (attachedLine ? `<p style="margin:0 0 16px">${escapeHtml(attachedLine)}</p>` : "") +
-    packageLines.map((line) => `<p style="margin:0 0 16px">${escapeHtml(line)}</p>`).join("") +
-    (downloads.length
-      ? `<p style="margin:0 0 8px">${escapeHtml(mt("Your downloads:"))}</p><ul style="margin:0 0 16px;padding-left:20px">` +
-        downloads.map((download) => `<li><a href="${escapeHtml(download.url)}">${escapeHtml(download.name)}</a></li>`).join("") +
-        `</ul>`
-      : "") +
-    (address ? `<p style="margin:0 0 16px;white-space:pre-line">${escapeHtml(mt("We will post it to:"))}\n${escapeHtml(address)}</p>` : "") +
-    `<p style="margin:0 0 8px;color:#5b6068">${escapeHtml(String(row.receipt_number ?? ""))}</p>` +
-    `<table style="width:100%;border-collapse:collapse;border-top:1px solid #d9dce1;border-bottom:1px solid #d9dce1">` +
-    lines.map((line) => row2(line.label, line.amount)).join("") +
-    row2(mt("Total"), total, true) +
-    row2(mt("Paid by card"), total) +
-    `</table>` +
-    (gift
-      ? paragraphsHtml(gift.signoff, "margin:16px 0 0")
-      : `<p style="margin:16px 0 0">${escapeHtml(mt("Thanks,"))}<br/>${escapeHtml(branding.businessName)}</p>`) +
+    paragraphsHtml(gift.signoff, "margin:16px 0 0") +
     `</div>`;
 
   const result = await deliverEmail({
     accountId,
     to,
-    subject: gift?.subject || mt("Your purchase from {businessName}", { businessName: branding.businessName }),
+    subject: gift.subject,
     text,
     html,
     replyTo: branding.contactEmail || undefined,
-    idempotencyKey: `online-order-${id}`,
-    attachments: gift?.attachments.length ? gift.attachments : undefined,
+    idempotencyKey: `online-order-${id}-voucher`,
+    attachments: gift.attachments.length ? gift.attachments : undefined,
   });
-  if (!result.sent) console.error("billing_api:online_order_email_not_sent", accountId, id, result.reason);
+  if (!result.sent) console.error("billing_api:gift_voucher_email_not_sent", accountId, id, result.reason);
 }
 
 // --- Router ------------------------------------------------------------------
@@ -7822,6 +8119,8 @@ export default async function handler(req: Request) {
 
     if (action === "products" && req.method === "GET") return json(await listProducts(accountId));
     if (action === "products" && req.method === "POST") return json(await createProduct(accountId, await parseBody(req)));
+    // A digital product's file: where the browser sends its bytes. See _shared/shop-files.mts.
+    if (action === "product-files" && req.method === "POST") return json(await startShopFileUpload(accountId, await parseBody(req)));
     // Stock sub-actions come first: the generic products/:id handler below would
     // otherwise read "id/stock" as the id.
     if (action.startsWith("products/") && action.endsWith("/stock") && req.method === "POST") {
@@ -7957,6 +8256,9 @@ export default async function handler(req: Request) {
     if (action.startsWith("pos/transactions/") && action.endsWith("/checkout") && req.method === "POST") {
       const transactionId = action.slice("pos/transactions/".length, -"/checkout".length);
       return json(await createPosCheckout(accountId, transactionId, req));
+    }
+    if (action.startsWith("pos/transactions/") && action.endsWith("/receipt") && req.method === "GET") {
+      return json(await posReceiptView(accountId, action.slice("pos/transactions/".length, -"/receipt".length)));
     }
     if (action.startsWith("pos/transactions/") && action.endsWith("/receipt") && req.method === "POST") {
       const transactionId = action.slice("pos/transactions/".length, -"/receipt".length);

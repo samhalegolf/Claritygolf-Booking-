@@ -506,7 +506,7 @@ import {
 import { useWorkspaceSync } from "./modules/workspace/useWorkspaceSync";
 import { AuthStatus } from "./modules/auth/authStatus";
 import { useClients } from "./modules/clients/useClients";
-import { InvoicedBookingLink } from "./modules/clients/clientProfileModel";
+import { invoicedBookingBadge, InvoicedBookingLink } from "./modules/clients/clientProfileModel";
 import {
   BundlesList,
   IssuedPassesPanel,
@@ -639,6 +639,7 @@ const ClientsPanel = lazy(() =>
 const SellScreen = lazy(() => import("./modules/billing/SellScreen").then((module) => ({ default: module.SellScreen })));
 const ProductsPanel = lazy(() => import("./modules/billing/ProductsPanel").then((module) => ({ default: module.ProductsPanel })));
 const CouponsPanel = lazy(() => import("./modules/billing/CouponsPanel").then((module) => ({ default: module.CouponsPanel })));
+const ReceiptModal = lazy(() => import("./modules/billing/ReceiptModal").then((module) => ({ default: module.ReceiptModal })));
 const VoucherPreviewModal = lazy(() => import("./modules/billing/VoucherPreview").then((module) => ({ default: module.VoucherPreviewModal })));
 const BillingReportsPanel = lazy(() =>
   import("./modules/billing/BillingReportsPanel").then((module) => ({ default: module.BillingReportsPanel })),
@@ -1967,6 +1968,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [coupons, setCoupons] = useState<BillingCoupon[]>([]);
   // The voucher whose card is open over Transactions, from a code on a sale.
   const [voucherPreviewId, setVoucherPreviewId] = useState("");
+  // The sale whose receipt is open, from its number in Transaction History.
+  const [receiptSaleId, setReceiptSaleId] = useState("");
   const [couponsLoadState, setCouponsLoadState] = useState<"idle" | "loading" | "loaded" | "error">("idle");
   const [billingDataLoadState, setBillingDataLoadState] = useState<"idle" | "loading" | "loaded" | "error">("idle");
   const [activeInvoiceId, setActiveInvoiceId] = useState("");
@@ -9013,7 +9016,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             sellOnline: values.sellOnline,
             fulfilment: values.fulfilment,
             imageUrl: values.imageUrl.trim(),
-            downloadUrl: values.downloadUrl.trim(),
+            downloadFiles: values.downloadFiles,
             variants: values.variants,
             giftCardDesign: values.isVoucher ? values.giftCardDesign : null,
             giftEmail: values.isVoucher ? values.giftEmail : null,
@@ -9069,7 +9072,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           sellOnline: product.sellOnline === true,
           fulfilment: product.fulfilment || "collect",
           imageUrl: product.imageUrl || "",
-          downloadUrl: product.downloadUrl || "",
+          downloadFiles: product.downloadFiles || [],
           variants: product.variants || [],
           giftCardDesign: product.giftCardDesign || null,
           giftEmail: product.giftEmail || null,
@@ -10130,11 +10133,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
 
   useEffect(() => {
     if (authStatus !== "authenticated" || !billingWorkspaceEnabled) return;
-    void fetchInvoicedBookingIds(completedAppointments.map((item) => item.id));
-    // Only re-check when the set of completed bookings changes; invoice
-    // creation also refreshes this map directly after a successful pull.
+    void fetchInvoicedBookingIds(payableAppointmentIds);
+    // Every lesson that could be paid, not only completed ones: a lesson the
+    // booker paid for online is on a paid invoice before it has happened.
+    // Only re-checked when that set changes; invoice creation also refreshes
+    // this map directly after a successful pull.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authStatus, billingWorkspaceEnabled, completedAppointments.map((item) => item.id).join(",")]);
+  }, [authStatus, billingWorkspaceEnabled, payableAppointmentIds.join(",")]);
 
   // Same idea for counter sales: which bookings were paid at the till. Separate
   // call so a POS failure can never break the invoice pull list. Runs over
@@ -11120,7 +11125,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     }
     // Re-read the markers: the conflict is the server telling us our picture of
     // what is invoiced is out of date.
-    void fetchInvoicedBookingIds(completedAppointments.map((item) => item.id));
+    void fetchInvoicedBookingIds(payableAppointmentIds);
     setConflictRetryMode(mode);
     setBookingConflict({
       message: String(data.message || t("Some of these lessons are already on another invoice.")),
@@ -11294,7 +11299,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   : t("{number} published and emailed.", { number }),
       });
       void fetchRecentInvoices();
-      void fetchInvoicedBookingIds(completedAppointments.map((item) => item.id));
+      void fetchInvoicedBookingIds(payableAppointmentIds);
     } catch (error) {
       // The replacement never landed, so the original must not be left void -
       // that would drop the money off the books entirely. Put its status (and
@@ -11306,7 +11311,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           reviseSource.status === "paid" ? { amountPaid: reviseSource.amountPaid } : {},
         ).catch(() => {});
         void fetchRecentInvoices();
-        void fetchInvoicedBookingIds(completedAppointments.map((item) => item.id));
+        void fetchInvoicedBookingIds(payableAppointmentIds);
       }
       setToast({ message: error instanceof Error ? error.message : t("Could not save invoice.") });
     } finally {
@@ -11505,7 +11510,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       }
       resetInvoiceDraft();
       void fetchRecentInvoices();
-      void fetchInvoicedBookingIds(completedAppointments.map((item) => item.id));
+      void fetchInvoicedBookingIds(payableAppointmentIds);
     } catch (error) {
       setToast({ message: error instanceof Error ? error.message : t("Could not delete invoice.") });
     }
@@ -14197,6 +14202,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       : Number(selected?.calculatedPrice ?? 0);
   // The counter sale that settled this lesson, if there is one.
   const selectedPosPayment = selected ? posPaidBookings[selected.id] : undefined;
+  // The invoice it is on, if any: one the booker paid online is already paid.
+  const selectedInvoiceLink = selected ? invoicedBookingIds[selected.id] : undefined;
 
   const selectedAppointmentDetails = selected ? (
     <>
@@ -14329,7 +14336,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       </div>
 
       <div className="service-summary">
-        <span>{selectedPosPayment ? t("Paid") : t("Price")}</span>
+        <span>{selectedPosPayment || selectedInvoiceLink?.paid ? t("Paid") : t("Price")}</span>
         <strong>
           {selectedPosPayment
             ? formatMoney(selectedPosPayment.amount, selectedPosPayment.currency)
@@ -14343,6 +14350,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           <p className="pos-paid-line">
             {selectedPosPayment.paymentMethodName} - {selectedPosPayment.receiptNumber}
           </p>
+        )}
+        {/* On an invoice: say which, and whether it has been paid. */}
+        {!selectedPosPayment && selectedInvoiceLink && (
+          <p className="pos-paid-line">{invoicedBookingBadge(selectedInvoiceLink).label}</p>
         )}
         <p>{selectedService?.description ?? selected.note}</p>
       </div>
@@ -14576,6 +14587,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               title={`${selectedPosPayment.paymentMethodName} - ${selectedPosPayment.receiptNumber}`}
             >
               <Check size={16} />{t("Paid {amount}", { amount: formatMoney(selectedPosPayment.amount, selectedPosPayment.currency) })}</span>
+          ) : selectedInvoiceLink?.paid ? (
+            // Paid on its invoice -- online by the booker, or an invoice since
+            // settled. Checkout here would take the money twice.
+            <span className="booking-paid-marker" title={invoicedBookingBadge(selectedInvoiceLink).label}>
+              <Check size={16} />{t("Paid")}</span>
           ) : (
             <button
               className="primary-button booking-checkout-button"
@@ -17639,7 +17655,17 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                             </tr>
                           ) : (
                             <tr key={`sale-${row.sale.id}`}>
-                              <td>{row.sale.receiptNumber}</td>
+                              <td>
+                                {/* An Optix record is not a sale of ours: its
+                                    receipt is Optix's to give. */}
+                                {row.sale.source === "optix" ? (
+                                  row.sale.receiptNumber
+                                ) : (
+                                  <button className="link-button" onClick={() => setReceiptSaleId(row.sale.id)} type="button">
+                                    {row.sale.receiptNumber}
+                                  </button>
+                                )}
+                              </td>
                               <td>{transactionDateLabel(row.date)}</td>
                               <td>
                                 {row.sale.description}
@@ -17698,6 +17724,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                     </table>
                   )}
                 </article>
+                {receiptSaleId && (
+                  <Suspense fallback={null}>
+                    <ReceiptModal transactionId={receiptSaleId} onClose={() => setReceiptSaleId("")} />
+                  </Suspense>
+                )}
                 {voucherPreviewId && (
                   <Suspense fallback={null}>
                     <VoucherPreviewModal couponId={voucherPreviewId} formatMoney={formatMoney} onClose={() => setVoucherPreviewId("")} />

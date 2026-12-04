@@ -23,7 +23,7 @@ import {
   notificationsForPerson,
   PeopleUpdateResult,
 } from "./clientMatching";
-import type { InvoicedBookingLink } from "./clientProfileModel";
+import { invoicedBookingBadge, type InvoicedBookingLink } from "./clientProfileModel";
 import type { Person } from "./clientsModel";
 
 export type ClientProfileControllerInputs = {
@@ -175,7 +175,8 @@ export function useClientProfileController(app: ClientProfileControllerInputs) {
         label: paid.paymentMethodName ? t("Paid · {paymentMethodName}", { paymentMethodName: paid.paymentMethodName }) : t("Paid at the till"),
       };
     }
-    if (invoicedBookingIds[bookingId]) return { tone: "invoiced", label: t("On an invoice") };
+    const invoice = invoicedBookingIds[bookingId];
+    if (invoice) return invoicedBookingBadge(invoice);
     return null;
   }
 

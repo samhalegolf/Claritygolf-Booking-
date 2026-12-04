@@ -59,11 +59,22 @@ sells: packages are the lesson types marked sellable, vouchers are the
 products ticked as vouchers under Billing, and goods are the products
 ticked "Sell on your website" under Billing › Products. A product there
 gets a picture (uploaded to the site's bucket), how it reaches the buyer
-(collected, posted or downloaded), a download link, and options one per
-line ("Large = 45" prices an option on its own; the rest sell at the
+(collected, posted or downloaded), the files a download hands over, and
+options one per line ("Large = 45" prices an option on its own; the rest sell at the
 product's price). Stock, when the product counts it, is shared across its
 options and a product with none left shows as sold out rather than
 vanishing.
+
+A digital product (an ebook, say) is a product whose buyer downloads it.
+The coach uploads its files on the product, one per format (a PDF and an
+EPUB), up to 100 MB each, into the private `shop-downloads` bucket; it goes
+on the shelf once it has a file. A paid order is emailed the files with its
+receipt (attached when they total 15 MB or less) and always a link to each,
+`/api/public-shop/download?order=…`, which checks the order is still paid
+each time it is opened and passes the buyer to a one-minute signed address.
+So a link keeps working for as long as the order stands, hands over the
+current edition when the coach uploads a corrected one, and stops when the
+order is refunded. See `netlify/functions/_shared/shop-files.mts`.
 
 In "cards" mode the shelf is drawn in the site's own look and the order is
 a cart: the visitor adds things (the cart is kept in the browser, one per
@@ -77,10 +88,13 @@ once; the address is kept on the sale (Billing › Sales shows it) and the
 business is emailed the order to post or have ready. In "embed" mode
 Clarity's own shop page is framed instead.
 
-The buyer is emailed a receipt too. When the order has a voucher in it,
-that email is the "Gift voucher" template under Settings › Templates
-(subject, headline, message and sign-off are the coach's; the codes and
-receipt are filled in). Beside it is the gift card designer: the coach
+The buyer is emailed a receipt too, with the tax in the total, their
+download links and where anything posted is going. When the order has a
+voucher in it, the voucher goes in a second email of its own: the "Gift
+voucher" template under Settings › Templates (subject, headline, message
+and sign-off are the coach's; the codes are filled in). It carries no
+receipt, because it is the email that gets forwarded as the gift. Beside
+the template is the gift card designer: the coach
 uploads artwork (kept as JPEG or PNG, which is all a PDF takes) and drags
 the recipient's name, the code and the value onto it. Each order's cards
 are then made as one PDF, a page per voucher, and attached
@@ -427,7 +441,5 @@ next one and swaps it in without a reload; Back and Forward work.
 - A booking block in the preview is a labelled box rather than the live
   widget, so editing never books anything and the preview stays light.
 - Pictures pasted by address are used as given; only uploads are shrunk.
-- A download is a link the coach pastes (or a file hosted elsewhere), sent
-  in the receipt; the shop does not host files itself.
 - Instagram posts are added by hand. A live feed needs Instagram's app
   review and a connected account.

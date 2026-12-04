@@ -6397,6 +6397,34 @@
   gap: 8px;
 }
 
+/* A download's files: format, name, size, remove. */
+.product-download-files {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.product-download-files li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.product-download-files li span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-download-size {
+  color: var(--c-muted);
+  white-space: nowrap;
+}
+
 /* A product's or voucher's options: name, price, description, remove. */
 .product-variant-rows {
   display: grid;
@@ -8920,6 +8948,17 @@
   align-items: start;
 }
 
+/* Rail folded to its strip of icons: the sheet takes the row and grows, so a
+   line's description can be read without clicking into it. */
+.ip-grid.is-rail-hidden {
+  grid-template-columns: minmax(0, 1fr) 34px;
+  gap: 12px;
+}
+
+.ip-grid.is-rail-hidden .ip-paper {
+  max-width: 1040px;
+}
+
 /* The mat. --c-page against the shell's lighter ground gives the sheet
    something to lie on without inventing a colour for it. */
 .ip-mat {
@@ -9725,6 +9764,43 @@
 
 .ip-card-title {
   font-size: 15px;
+}
+
+.ip-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Folded: a strip of icons that follows the scroll. A card opened from it
+   lies over the edge of the mat rather than pushing the sheet narrow again. */
+.ip-rail.is-folded {
+  position: sticky;
+  top: 12px;
+  display: block;
+}
+
+.ip-rail-tools {
+  display: grid;
+  gap: 8px;
+}
+
+.ip-rail-tools .icon-button.is-active {
+  border-color: var(--c-accent);
+  background: var(--c-accent);
+  color: var(--c-accent-text);
+}
+
+.ip-rail.is-folded > .ip-card {
+  position: absolute;
+  top: 0;
+  right: 46px;
+  z-index: 5;
+  width: 328px;
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+  box-shadow: 0 8px 24px rgba(8, 18, 12, 0.14);
 }
 
 .ip-card-note {
@@ -19021,6 +19097,54 @@
   padding-left: 18px;
   color: var(--c-muted);
   font-size: 0.92rem;
+}
+
+/* --- A sale's receipt (ReceiptModal.tsx) --- */
+
+.receipt-modal {
+  width: min(560px, calc(100vw - 32px));
+}
+
+/* The receipt is a printed page and paints itself white, whatever the app's theme. */
+.receipt-modal-frame {
+  display: block;
+  width: 100%;
+  height: min(60vh, 560px);
+  margin: 12px 0;
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+}
+
+.receipt-modal-send {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.receipt-modal-send input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+}
+
+.receipt-modal-send button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.receipt-modal-sent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--c-success-text);
+  font-size: 13px;
 }
 
 /* --- A voucher in full (VoucherPreview.tsx) --- */
