@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkBookingLinks, ensureBookerPayment, settleInvoiceCheckoutFromWebhook, settleLessonCheckout } from "../billing-api.mts";
+import { bookerVoucherQuote, checkBookingLinks, ensureBookerPayment, settleInvoiceCheckoutFromWebhook, settleLessonCheckout } from "../billing-api.mts";
 
 type Call = { url: string; method: string; body: string };
 type Route = (call: Call) => unknown;
@@ -188,6 +188,7 @@ test("an unpaid lesson checkout, or one for another business, writes nothing", a
 test("a lesson the coach already put on a bigger invoice is not paid from the booking page", async () => {
   const stub = stubSupabase([
     ["pass_redemptions", "GET", () => []],
+    ["billing_pos_transactions", "GET", () => []],
     ["billing_booking_invoice_links", "GET", () => [{ booking_id: "appt-1", invoice_id: "inv-month" }]],
     ["billing_invoices", "GET", () => [{ id: "inv-month", invoice_number: "SHG-0200", status: "sent", total: 320, amount_paid: 0, currency: "NZD" }]],
     ["billing_invoice_items", "GET", () => [
@@ -236,6 +237,84 @@ test("a lesson a package credit already paid for is not charged again", async ()
     }, "https://book.example");
     assert.deepEqual(result, { paid: true, payUrl: "" });
     assert.equal(stub.calls.length, 1);
+  } finally {
+    stub.restore();
+  }
+});
+
+// --- Paying with a gift voucher from the booking page ---------------------------
+
+const lesson = { bookingId: "appt-1", share: false, amount: 100, name: "Sam", email: "sam@example.test", description: "Lesson", week: 0, day: 0 };
+const voucherLesson = { ...lesson, serviceId: "svc-1", personId: "person-1" };
+const voucherRow = (overrides: Record<string, unknown> = {}) => ({
+  id: "cpn-1", code: "CG-ABCD-EFGH", status: "active", kind: "voucher", original_value: 60, remaining_value: 60, currency: "NZD", ...overrides,
+});
+/** A booking nothing has paid for yet, with the account's vouchers. Tax-inclusive, so the lesson charges its price. */
+const unpaidBooking = (coupons: unknown[]): Array<[string, string, Route]> => [
+  ["pass_redemptions", "GET", () => []],
+  ["billing_pos_transactions", "GET", () => []],
+  ["billing_booking_invoice_links", "GET", () => []],
+  ["billing_coupons", "GET", () => coupons],
+  ["settings", "GET", () => [{ key: "accountInvoiceSettingsJson", value: JSON.stringify({ taxRate: 15, taxInclusive: true }) }]],
+  ["billing_payment_methods", "GET", () => [
+    { id: "pm-pass", name: "Pass", kind: "pass", active: true },
+    { id: "pm-coupon", name: "Coupon", kind: "coupon", active: true },
+  ]],
+];
+
+test("a lesson a sale already paid for is not charged again", async () => {
+  const stub = stubSupabase([
+    ["pass_redemptions", "GET", () => []],
+    ["billing_pos_transactions", "GET", () => [{ id: "sale-1", receipt_number: "R-1", booking_id: "appt-1", booking_ids: ["appt-1"], amount: 100, payment_method_kind: "coupon" }]],
+  ]);
+  try {
+    assert.deepEqual(await ensureBookerPayment("acct-1", lesson, "https://book.example"), { paid: true, payUrl: "" });
+  } finally {
+    stub.restore();
+  }
+});
+
+test("a voucher's quote says what it pays and what is left, typed any way, and spends nothing", async () => {
+  const stub = stubSupabase(unpaidBooking([voucherRow()]));
+  try {
+    const quote = await bookerVoucherQuote("acct-1", voucherLesson, "cg abcd-efgh");
+    // No card payments on this account, so the rest cannot be paid here.
+    assert.deepEqual(quote, { paid: false, voucher: { code: "CG-ABCD-EFGH", pays: 60, rest: 40, coversLesson: false, left: 0, cardForRest: false } });
+    assert.ok(stub.calls.every((call) => call.method === "GET"));
+  } finally {
+    stub.restore();
+  }
+});
+
+test("a voucher for the lesson covers it whatever the lesson costs today", async () => {
+  const stub = stubSupabase(unpaidBooking([voucherRow({ original_value: 80, remaining_value: 80, covers_item_id: "lesson:svc-1" })]));
+  try {
+    const quote = await bookerVoucherQuote("acct-1", voucherLesson, "CG-ABCD-EFGH");
+    assert.deepEqual(quote.voucher, { code: "CG-ABCD-EFGH", pays: 100, rest: 0, coversLesson: true, left: 0, cardForRest: false });
+  } finally {
+    stub.restore();
+  }
+});
+
+test("a code that is unknown, spent, or a client's account credit is refused", async () => {
+  const stub = stubSupabase(unpaidBooking([
+    voucherRow({ id: "cpn-2", code: "CG-SPNT-2222", remaining_value: 0 }),
+    voucherRow({ id: "cpn-3", code: "CG-CRDT-3333", kind: "credit" }),
+  ]));
+  try {
+    await assert.rejects(bookerVoucherQuote("acct-1", voucherLesson, "CG-NOPE-9999"), (error: Error & { status?: number }) => error.status === 404);
+    await assert.rejects(bookerVoucherQuote("acct-1", voucherLesson, "CG-SPNT-2222"), (error: Error & { status?: number }) => error.status === 409);
+    await assert.rejects(bookerVoucherQuote("acct-1", voucherLesson, "CG-CRDT-3333"), (error: Error & { status?: number }) => error.status === 404);
+  } finally {
+    stub.restore();
+  }
+});
+
+test("a voucher cannot pay a share of a split lesson", async () => {
+  const stub = stubSupabase([]);
+  try {
+    await assert.rejects(bookerVoucherQuote("acct-1", { ...voucherLesson, share: true }, "CG-ABCD-EFGH"), (error: Error & { status?: number }) => error.status === 400);
+    assert.equal(stub.calls.length, 0);
   } finally {
     stub.restore();
   }

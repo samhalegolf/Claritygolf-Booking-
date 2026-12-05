@@ -121,6 +121,7 @@ const catalog: Record<string, string> = {
   "Paid from account credit": "Betaald met tegoed",
   "Pay invoice {number}": "Factuur {number} betalen",
   "Pay my share": "Mijn deel betalen",
+  "Book now": "Nu boeken",
   "Pay online: {url}": "Online betalen: {url}",
   "Paying ahead": "Vooruitbetalen",
   "Paying ahead is optional. To pay before the lesson:": "Vooruitbetalen is niet verplicht. Zo betaal je vóór de les:",

@@ -121,6 +121,7 @@ const catalog: Record<string, string> = {
   "Paid from account credit": "Pago com crédito em conta",
   "Pay invoice {number}": "Pagar fatura {number}",
   "Pay my share": "Pagar a minha parte",
+  "Book now": "Reservar agora",
   "Pay online: {url}": "Pagar online: {url}",
   "Paying ahead": "Pagamento antecipado",
   "Paying ahead is optional. To pay before the lesson:": "Pagar antecipadamente é opcional. Para pagar antes da aula:",
