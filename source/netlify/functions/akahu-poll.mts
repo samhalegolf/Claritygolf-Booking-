@@ -1,11 +1,11 @@
 import type { Config } from "@netlify/functions";
 import { legacyOriginalWorkspaceId } from "./_shared/account.mts";
-import { autoReconcileCredits, syncAkahuTransactions } from "./_shared/akahu.mts";
+import { autoApproveBankExpenses, autoReconcileCredits, syncAkahuTransactions } from "./_shared/akahu.mts";
 import { accountsWithStoredCredentials } from "./_shared/integration-credentials.mts";
 
 // Hourly safety net for the Akahu bank feed. Re-syncs the last ~10 days of
 // transactions (covering anything a missed webhook didn't deliver) and
-// auto-reconciles. Runs on Netlify's scheduler — it isn't a public endpoint, so
+// auto-reconciles, then approves any expenses an Auto Expense favourite matches. Runs on Netlify's scheduler — it isn't a public endpoint, so
 // no auth is needed; nobody can trigger it over HTTP.
 //
 // Once per business with a bank feed, each on its own tokens and into its own
@@ -22,7 +22,13 @@ export default async function handler() {
     try {
       const transactions = await syncAkahuTransactions(accountId, since);
       const reconciled = await autoReconcileCredits(accountId);
-      console.log("akahu_poll:done", { accountId, synced: transactions.synced, autoApplied: reconciled.autoApplied });
+      const expensed = await autoApproveBankExpenses(accountId);
+      console.log("akahu_poll:done", {
+        accountId,
+        synced: transactions.synced,
+        autoApplied: reconciled.autoApplied,
+        autoExpensed: expensed.approved,
+      });
     } catch (error) {
       const status = Number((error as { status?: unknown })?.status);
       // 503 is "this business has no bank feed", which is not a failure.

@@ -15,6 +15,7 @@
 import { integrationCredentials } from "./integration-credentials.mts";
 import { randomUUID } from "node:crypto";
 import { cleanString, cleanText, env, nowIso } from "./values.mts";
+import { bankExpenseRuleMatches, bankTransactionRuleText, parseExcludeTerms, ruleWords } from "./bank-expense-rules.mts";
 
 function round2(value: unknown) {
   return Math.round((Number(value) || 0) * 100) / 100;
@@ -309,7 +310,7 @@ export async function listBankExpenseCandidates(accountId: string, opts: { limit
 export async function approveBankExpenseCandidate(
   accountId: string,
   txnId: string,
-  overrides: { categoryId?: string; categoryName?: string; description?: string; vendor?: string } = {},
+  overrides: { categoryId?: string; categoryName?: string; description?: string; vendor?: string; note?: string } = {},
 ) {
   const rows = await supabase("bank_transactions", {
     query: `select=*&id=eq.${encodeFilter(txnId)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
@@ -335,7 +336,7 @@ export async function approveBankExpenseCandidate(
     amount: round2(Math.abs(Number(txn.amount) || 0)),
     currency: cleanText(txn.currency, "NZD", 10) || "NZD",
     expense_date: txn.date,
-    note: "Imported from bank feed (Akahu)",
+    note: cleanString(overrides.note, "", 400) || "Imported from bank feed (Akahu)",
     external_ref: txn.id,
   };
   await supabase("billing_expenses", { method: "POST", prefer: "return=minimal", body: [expense] });
@@ -391,6 +392,115 @@ export async function approveManyBankExpenseCandidates(
     }
   }
   return { ok: failed.length === 0, approved, failed };
+}
+
+// --- Auto Expense favourites -------------------------------------------------
+// Saved rules that approve matching money-out transactions without review. The
+// matching itself is in bank-expense-rules.mts (shared with the app's preview).
+
+export type BankExpenseRule = {
+  id: string;
+  label: string;
+  matchText: string;
+  excludeTerms: string[];
+  categoryId: string | null;
+  categoryName: string | null;
+};
+
+function ruleFromRow(row: Record<string, any>): BankExpenseRule {
+  return {
+    id: String(row.id),
+    label: cleanString(row.label, "", 200),
+    matchText: cleanString(row.match_text, "", 500),
+    excludeTerms: parseExcludeTerms(row.exclude_terms),
+    categoryId: cleanString(row.category_id, "", 120) || null,
+    categoryName: cleanString(row.category_name_snapshot, "", 120) || null,
+  };
+}
+
+export async function listBankExpenseRules(accountId: string): Promise<BankExpenseRule[]> {
+  const rows = await supabase("bank_expense_rules", {
+    query: `select=*&account_id=eq.${encodeFilter(accountId)}&order=label.asc`,
+  });
+  return (Array.isArray(rows) ? rows : []).map(ruleFromRow);
+}
+
+/** Create a favourite, or update the one with this id. */
+export async function saveBankExpenseRule(accountId: string, input: Record<string, unknown>) {
+  const label = cleanString(input.label, "", 200);
+  const matchText = ruleWords(cleanString(input.matchText, "", 500)).join(" ");
+  if (!label) throw Object.assign(new Error("Give the favourite a label."), { status: 400 });
+  if (!matchText) {
+    throw Object.assign(new Error("Leave at least one word of the transaction text to match on."), { status: 400 });
+  }
+  const fields = {
+    label,
+    match_text: matchText,
+    exclude_terms: parseExcludeTerms(input.excludeTerms),
+    category_id: cleanString(input.categoryId, "", 120) || null,
+    category_name_snapshot: cleanString(input.categoryName, "", 120) || null,
+    updated_at: nowIso(),
+  };
+  const id = cleanString(input.id, "", 120);
+  const rows = id
+    ? await supabase("bank_expense_rules", {
+        method: "PATCH",
+        query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+        prefer: "return=representation",
+        body: fields,
+      })
+    : await supabase("bank_expense_rules", {
+        method: "POST",
+        prefer: "return=representation",
+        body: [{ id: randomUUID(), account_id: accountId, ...fields }],
+      });
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) throw Object.assign(new Error("Favourite not found."), { status: 404 });
+  return ruleFromRow(row);
+}
+
+export async function deleteBankExpenseRule(accountId: string, id: string) {
+  await supabase("bank_expense_rules", {
+    method: "DELETE",
+    query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+  });
+  return { ok: true, id };
+}
+
+/** Approve every waiting money-out transaction a favourite matches. Capped per
+ *  call like autoReconcileCredits, for the same reason (each approval is a few
+ *  writes and the function has a timeout); `remaining` tells the caller there
+ *  is more, and the hourly poll picks up whatever is left. */
+export async function autoApproveBankExpenses(accountId: string, maxApplies = 40) {
+  const rules = await listBankExpenseRules(accountId);
+  if (!rules.length) return { ok: true, approved: 0, remaining: 0 };
+  const rows = await supabase("bank_transactions", {
+    query: `select=id,description,merchant_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.out&status=eq.unreviewed&order=date.desc&limit=1000`,
+  });
+  const matched: { id: string; rule: BankExpenseRule }[] = [];
+  for (const row of (Array.isArray(rows) ? rows : []) as Record<string, any>[]) {
+    const text = bankTransactionRuleText({ description: row.description, merchant: row.merchant_name });
+    const rule = rules.find((candidate) => bankExpenseRuleMatches(candidate, text));
+    if (rule) matched.push({ id: row.id, rule });
+  }
+  let approved = 0;
+  let failed = 0;
+  for (const { id, rule } of matched) {
+    if (approved >= maxApplies) break;
+    try {
+      await approveBankExpenseCandidate(accountId, id, {
+        categoryId: rule.categoryId || undefined,
+        categoryName: rule.categoryName || undefined,
+        vendor: rule.label,
+        note: `Imported from bank feed (Akahu) · auto-approved by favourite "${rule.label}"`,
+      });
+      approved += 1;
+    } catch (error) {
+      failed += 1;
+      console.error("auto_expense_failed", id, error instanceof Error ? error.message : error);
+    }
+  }
+  return { ok: true, approved, remaining: matched.length - approved - failed };
 }
 
 // --- Phase 3: native payment reconciliation (money-in → invoices) ------------
