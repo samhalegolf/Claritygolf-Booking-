@@ -850,6 +850,40 @@
   margin: 12px 0 0;
 }
 
+/* Auto Expense favourite popup: the rule fields and the live match preview. */
+.details-panel.details-modal.auto-expense-modal {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.auto-expense-form {
+  display: grid;
+  gap: 10px;
+}
+
+.auto-expense-form textarea {
+  padding: 10px;
+  resize: vertical;
+}
+
+.auto-expense-form .field-help {
+  margin: -4px 0 4px;
+}
+
+.auto-expense-preview {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--c-radius-control);
+  background: var(--c-surface-soft);
+}
+
+.auto-expense-preview-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  font-size: 13px;
+}
+
 /* Filter dropdown + bulk-action buttons on one bar above the review table. */
 .bank-toolbar {
   display: flex;

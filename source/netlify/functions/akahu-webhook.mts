@@ -1,7 +1,7 @@
 import type { Config } from "@netlify/functions";
 import { createVerify } from "node:crypto";
 import { resolveWebhookAccount } from "./_shared/integration-credentials.mts";
-import { autoReconcileCredits, syncAkahuTransactionsByIds } from "./_shared/akahu.mts";
+import { autoApproveBankExpenses, autoReconcileCredits, syncAkahuTransactionsByIds } from "./_shared/akahu.mts";
 import { json } from "./_shared/http.mts";
 
 // Akahu webhook — keeps the bank feed live. On a TRANSACTION webhook Akahu sends
@@ -75,7 +75,8 @@ export default async function handler(req: Request) {
       const ids = Array.isArray(event?.new_transaction_ids) ? event.new_transaction_ids : [];
       const synced = ids.length ? await syncAkahuTransactionsByIds(accountId, ids) : { ok: true, synced: 0 };
       const reconciled = await autoReconcileCredits(accountId);
-      return json({ received: true, synced, autoReconciled: reconciled.autoApplied });
+      const expensed = await autoApproveBankExpenses(accountId);
+      return json({ received: true, synced, autoReconciled: reconciled.autoApplied, autoExpensed: expensed.approved });
     }
     // TOKEN / ACCOUNT / PAYMENT events are acknowledged so Akahu stops retrying.
     return json({ received: true, ignored: event?.webhook_type || "unknown" });

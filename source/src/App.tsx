@@ -275,6 +275,7 @@ import type { GoogleCalendarExportRules, GoogleCalendarSyncStatus, GoogleCalenda
 import { googleCalendarFailureCode, googleCalendarSkipReasonLabels, googleSyncTimeLabel } from "./modules/settings/googleCalendarLabels";
 import type { WorkspaceOverlay } from "./modules/shared/appView";
 import { ClarityPayReturnBanner, type ClarityPayReturn } from "./modules/billing/ClarityPayReturnBanner";
+import { BankAutoExpense } from "./modules/billing/BankAutoExpense";
 import { formatDateForDisplay } from "./lib/date";
 import {
   BILLING_GROUPS,
@@ -2064,6 +2065,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [bankCandidates, setBankCandidates] = useState<BankExpenseCandidate[]>([]);
   const [bankCandidatesLoadState, setBankCandidatesLoadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [bankCandidateBusy, setBankCandidateBusy] = useState<string | null>(null);
+  // The row "Auto expense" was pressed on: opens the favourite popup on it.
+  const [autoExpenseCandidate, setAutoExpenseCandidate] = useState<BankExpenseCandidate | null>(null);
   // Classification filter (hidden category labels), tick-box selection, and
   // busy flags for the bulk approve/dismiss and the older-period backfill.
   // Active category filter: "" = show all; otherwise isolate one classification.
@@ -15660,6 +15663,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                             className="outline-button"
                             type="button"
                             disabled={bankCandidateBusy === candidate.id || bankBulkBusy}
+                            title={t("Always approve transactions like this one")}
+                            onClick={() => setAutoExpenseCandidate(candidate)}
+                          >{t("Auto expense")}</button>{" "}
+                          <button
+                            className="outline-button"
+                            type="button"
+                            disabled={bankCandidateBusy === candidate.id || bankBulkBusy}
                             onClick={() => void actionBankCandidate(candidate, "ignore")}
                           >{t("Dismiss")}</button>
                         </td>
@@ -15700,6 +15710,19 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             </p>
           )}
         </article>
+        )}
+        {(billingSection === "expenses-integrations") && (
+          <BankAutoExpense
+            candidates={bankCandidates}
+            expenseCategories={expenseCategories}
+            pickedCandidate={autoExpenseCandidate}
+            onClosePicked={() => setAutoExpenseCandidate(null)}
+            onApplied={() => {
+              void fetchBankCandidates();
+              void fetchExpenses();
+            }}
+            onToast={(message) => setToast({ message })}
+          />
         )}
         {(billingSection === "expenses-integrations") && (
         <article className="data-card">

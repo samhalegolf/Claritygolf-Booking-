@@ -3,9 +3,13 @@ import { requireCoachActor } from "./_shared/coach-auth.mts";
 import {
   approveBankExpenseCandidate,
   approveManyBankExpenseCandidates,
+  autoApproveBankExpenses,
+  deleteBankExpenseRule,
   ignoreBankExpenseCandidate,
   ignoreManyBankExpenseCandidates,
   listBankExpenseCandidates,
+  listBankExpenseRules,
+  saveBankExpenseRule,
 } from "./_shared/akahu.mts";
 import { json } from "./_shared/http.mts";
 
@@ -20,6 +24,11 @@ import { json } from "./_shared/http.mts";
 //   { action: "ignore", id }
 //   { action: "approveMany", ids, categoryId?, categoryName? }
 //   { action: "ignoreMany", ids }
+// Auto Expense favourites (rules that approve matching transactions unasked):
+//   { action: "listRules" }
+//   { action: "saveRule", rule: { id?, label, matchText, excludeTerms, categoryId?, categoryName? } }
+//   { action: "deleteRule", id }
+//   { action: "applyRules" }   approve what the favourites match right now
 
 
 function cleanId(value: unknown) {
@@ -70,6 +79,22 @@ export default async function handler(req: Request) {
           categoryName: typeof body?.categoryName === "string" ? body.categoryName : undefined,
         }),
       );
+    }
+
+    if (action === "listRules") {
+      return json({ rules: await listBankExpenseRules(accountId) });
+    }
+    if (action === "saveRule") {
+      const rule = body?.rule && typeof body.rule === "object" ? (body.rule as Record<string, unknown>) : {};
+      return json({ rule: await saveBankExpenseRule(accountId, rule) });
+    }
+    if (action === "deleteRule") {
+      const id = cleanId(body?.id);
+      if (!id) return json({ error: "bad_request", message: "Missing favourite id." }, 400);
+      return json(await deleteBankExpenseRule(accountId, id));
+    }
+    if (action === "applyRules") {
+      return json(await autoApproveBankExpenses(accountId));
     }
 
     return json({ error: "unknown_action", message: "Unknown bank-expense action." }, 400);
