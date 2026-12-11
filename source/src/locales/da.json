@@ -5314,5 +5314,17 @@
   "Matches {count} transactions waiting for review": "Matcher {count} transaktioner, der venter på gennemgang",
   "and {count} more": "og {count} mere",
   "Saving approves the matching transactions now, and new ones as they arrive from the bank.": "Når du gemmer, godkendes de matchende transaktioner nu, og nye, efterhånden som de kommer fra banken.",
-  "Save favourite": "Gem favorit"
+  "Save favourite": "Gem favorit",
+  "AI assistant connector": "Forbindelse til AI-assistenter",
+  "connector address": "forbindelsens adresse",
+  "Checking the request…": "Kontrollerer anmodningen…",
+  "Connect An App · Sandbox": "Tilslut en app · Sandkasse",
+  "Connect An App": "Tilslut en app",
+  "Allow {app} to use Clarity?": "Tillad, at {app} bruger Clarity?",
+  "{app} is asking to work in {business} for you. It will be able to:": "{app} beder om at arbejde i {business} for dig. Den vil kunne:",
+  "your business": "din virksomhed",
+  "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "Når du har svaret, kommer du tilbage til {host}. Tillad kun, hvis du selv har startet dette lige nu.",
+  "You can disconnect it at any time in Settings › API & webhooks.": "Du kan til enhver tid afbryde forbindelsen i Indstillinger › API og webhooks.",
+  "Allow": "Tillad",
+  "Don't allow": "Tillad ikke"
 }

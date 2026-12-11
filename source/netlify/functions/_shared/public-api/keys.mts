@@ -21,6 +21,7 @@ import { getDatabase } from "../database.mts";
 export const API_SCOPES = [
   "bookings:read",
   "bookings:write",
+  "bookings:coach",
   "clients:read",
   "clients:write",
   "catalog:read",
@@ -38,6 +39,7 @@ export type ApiScope = (typeof API_SCOPES)[number];
 export const SCOPE_LABELS: Record<ApiScope, string> = {
   "bookings:read": "Read bookings",
   "bookings:write": "Create, cancel and reschedule bookings",
+  "bookings:coach": "Book as the coach: any lesson type, without an email, outside the open hours",
   "clients:read": "Read clients",
   "clients:write": "Create and update clients",
   "catalog:read": "Read lesson types, pass types, coaches, locations and availability",
@@ -138,6 +140,8 @@ export async function createApiKey(input: {
   scopes: ApiScope[];
   createdBy: string;
   expiresAt?: string | null;
+  /** What the settings screen shows in place of the key's last four characters. A connected app has no key to recognise. */
+  hint?: string;
 }): Promise<{ key: string; record: ApiKeyRecord }> {
   const minted = mintApiKey(input.mode);
   const id = `key_${randomUUID().replace(/-/g, "")}`;
@@ -145,7 +149,7 @@ export async function createApiKey(input: {
     INSERT INTO api_keys (id, account_id, name, mode, key_hash, key_hint, scopes, created_by, expires_at)
     VALUES (
       ${id}, ${input.accountId}, ${input.name.slice(0, 80)}, ${input.mode}, ${minted.hash},
-      ${minted.hint}, ${input.scopes}, ${input.createdBy.slice(0, 180)}, ${input.expiresAt || null}
+      ${input.hint || minted.hint}, ${input.scopes}, ${input.createdBy.slice(0, 180)}, ${input.expiresAt || null}
     )
     RETURNING id, account_id, name, mode, key_hint, scopes, created_by, created_at,
               last_used_at, expires_at, revoked_at

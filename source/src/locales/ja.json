@@ -5314,5 +5314,17 @@
   "Matches {count} transactions waiting for review": "確認待ちの取引{count}件に一致",
   "and {count} more": "ほか{count}件",
   "Saving approves the matching transactions now, and new ones as they arrive from the bank.": "保存すると、一致する取引が今すぐ承認され、今後銀行から届く取引も承認されます。",
-  "Save favourite": "お気に入りを保存"
+  "Save favourite": "お気に入りを保存",
+  "AI assistant connector": "AIアシスタント用コネクタ",
+  "connector address": "コネクタのアドレス",
+  "Checking the request…": "リクエストを確認しています…",
+  "Connect An App · Sandbox": "アプリを接続 · サンドボックス",
+  "Connect An App": "アプリを接続",
+  "Allow {app} to use Clarity?": "{app} に Clarity の使用を許可しますか？",
+  "{app} is asking to work in {business} for you. It will be able to:": "{app} が、あなたに代わって {business} で作業することを求めています。次のことができるようになります：",
+  "your business": "あなたのビジネス",
+  "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "回答すると {host} に戻ります。たった今ご自身で開始した場合にのみ許可してください。",
+  "You can disconnect it at any time in Settings › API & webhooks.": "接続は「設定 › API & Webhook」からいつでも解除できます。",
+  "Allow": "許可する",
+  "Don't allow": "許可しない"
 }

@@ -45,6 +45,7 @@ import {
 } from "../resource-webhook.mts";
 import { bookingFromRow, clientFromRow, loadCatalog, previousAttributes, type Catalog } from "./serialize.mts";
 import { API_VERSION, pruneApiWorkingTables } from "./http.mts";
+import { pruneOAuthTables } from "./oauth.mts";
 import { invoiceObject, readInvoiceObject, readPassObject } from "./commerce.mts";
 import { readSaleObject, saleObject } from "./sales.mts";
 
@@ -606,6 +607,7 @@ export async function pruneEvents() {
   await db().sql`DELETE FROM api_change_log WHERE processed_at < NOW() - INTERVAL '3 days'`;
   await db().sql`DELETE FROM api_events WHERE created_at < NOW() - INTERVAL '30 days'`;
   await pruneApiWorkingTables();
+  await pruneOAuthTables();
 }
 
 // ---------------------------------------------------------------------------

@@ -50,6 +50,8 @@ export type ApiAccessState = {
   eventTypes: string[];
   baseUrl: string;
   specUrl: string;
+  /** The address to add as a custom connector in Claude, ChatGPT or Gemini. */
+  connectorUrl: string;
 };
 
 export type TestResult = { ok: boolean; status: number; error: string; excerpt: string; durationMs: number };

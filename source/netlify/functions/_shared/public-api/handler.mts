@@ -21,14 +21,15 @@ import {
   CORS_HEADERS,
   type ApiContext,
 } from "./http.mts";
-import { authenticateApiKey, type ApiPrincipal } from "./keys.mts";
+import type { ApiPrincipal } from "./keys.mts";
+import { authenticateBearer } from "./oauth.mts";
 import { domainError, matchRoute } from "./routes.mts";
 import { loadCatalog, type Catalog } from "./serialize.mts";
 import { openApiSpec } from "./openapi.mts";
 
 export const API_PREFIX = "/api/v1";
 
-function bearerToken(req: Request) {
+export function bearerToken(req: Request) {
   const header = req.headers.get("authorization") || "";
   const match = /^Bearer\s+(.+)$/i.exec(header.trim());
   return match ? match[1].trim() : "";
@@ -56,7 +57,7 @@ export async function handleApiRequest(req: Request, netlifyContext: unknown = n
         "No API key. Send it as 'Authorization: Bearer ck_live_…'. Keys are made in Clarity under Settings › API & webhooks.",
       );
     }
-    principal = await authenticateApiKey(token);
+    principal = await authenticateBearer(token);
     if (!principal) {
       throw new ApiError("authentication_error", "invalid_api_key", "That API key is not valid. It may have been revoked or mistyped.");
     }
@@ -133,5 +134,50 @@ export async function handleApiRequest(req: Request, netlifyContext: unknown = n
       })).catch(() => undefined);
     }
     return errorResponse(ctx, apiError);
+  }
+}
+
+/**
+ * One route, run from inside Clarity rather than over HTTP: the assistant
+ * connector (_shared/assistant/) is a second way of asking for the same
+ * things, so it asks the same routes. The caller has already authenticated
+ * and rate limited; the route's permission is still checked here, so a tool
+ * can never do more than its connection could do through /api/v1.
+ *
+ * Returns the route's body. Throws an ApiError, with a domain error already
+ * put into the API's words.
+ */
+export async function callRoute(
+  principal: ApiPrincipal,
+  request: { method: "GET" | "POST" | "PATCH" | "DELETE"; path: string; query?: Record<string, string>; body?: Record<string, unknown> },
+  options: { origin?: string; netlifyContext?: unknown; catalog?: () => Promise<Catalog> } = {},
+): Promise<any> {
+  const matched = matchRoute(request.method, request.path);
+  if (!matched || "methodNotAllowed" in matched) {
+    throw new ApiError("not_found_error", "route_not_found", `No such route: ${request.method} ${request.path}.`);
+  }
+  const { route, params } = matched;
+  if (route.scope && !principal.scopes.has(route.scope)) {
+    throw new ApiError("permission_error", "insufficient_scope", `This connection does not have the '${route.scope}' permission.`);
+  }
+  const url = new URL(`${options.origin || "https://clarity.invalid"}${API_PREFIX}${request.path}`);
+  for (const [key, value] of Object.entries(request.query || {})) {
+    if (value !== "") url.searchParams.set(key, value);
+  }
+  let catalogPromise: Promise<Catalog> | null = null;
+  try {
+    const result = await route.handler({
+      principal,
+      url,
+      params,
+      body: request.body || {},
+      netlifyContext: options.netlifyContext ?? null,
+      catalog: options.catalog || (() => (catalogPromise ||= loadCatalog(principal.accountId, principal.mode === "live"))),
+    });
+    return result.body;
+  } catch (error) {
+    const apiError = domainError(error);
+    if (apiError.status >= 500) console.error("public_api:call_route_error", { path: request.path, method: request.method, error });
+    throw apiError;
   }
 }

@@ -119,6 +119,7 @@ export default function ApiAccessPanel() {
               <div className="api-access-facts">
                 <label>{t("Base URL")}<CopyValue value={state.baseUrl} label={t("base URL")} /></label>
                 <label>{t("OpenAPI specification")}<CopyValue value={state.specUrl} label={t("specification URL")} /></label>
+                <label>{t("AI assistant connector")}<CopyValue value={state.connectorUrl} label={t("connector address")} /></label>
               </div>
             </section>
 

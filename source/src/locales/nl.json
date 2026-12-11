@@ -5314,5 +5314,17 @@
   "Matches {count} transactions waiting for review": "Komt overeen met {count} transacties die op controle wachten",
   "and {count} more": "en nog {count}",
   "Saving approves the matching transactions now, and new ones as they arrive from the bank.": "Opslaan keurt de overeenkomende transacties nu goed, en nieuwe zodra ze van de bank binnenkomen.",
-  "Save favourite": "Favoriet opslaan"
+  "Save favourite": "Favoriet opslaan",
+  "AI assistant connector": "Connector voor AI-assistenten",
+  "connector address": "connectoradres",
+  "Checking the request…": "Verzoek controleren…",
+  "Connect An App · Sandbox": "Een app koppelen · Sandbox",
+  "Connect An App": "Een app koppelen",
+  "Allow {app} to use Clarity?": "{app} toestaan Clarity te gebruiken?",
+  "{app} is asking to work in {business} for you. It will be able to:": "{app} vraagt om namens jou in {business} te werken. De app kan dan:",
+  "your business": "je bedrijf",
+  "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "Na je antwoord ga je terug naar {host}. Sta dit alleen toe als je het zojuist zelf hebt gestart.",
+  "You can disconnect it at any time in Settings › API & webhooks.": "Je kunt de koppeling op elk moment verbreken in Instellingen › API & webhooks.",
+  "Allow": "Toestaan",
+  "Don't allow": "Niet toestaan"
 }

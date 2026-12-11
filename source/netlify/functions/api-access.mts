@@ -60,6 +60,7 @@ export default async function handler(req: Request) {
         eventTypes: EVENT_TYPES,
         baseUrl: `${url.origin}/api/v1`,
         specUrl: `${url.origin}/api/v1/openapi.json`,
+        connectorUrl: `${url.origin}/api/mcp`,
       });
     }
 
