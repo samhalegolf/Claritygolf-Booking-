@@ -14,7 +14,7 @@
 
 import { integrationCredentials } from "./integration-credentials.mts";
 import { randomUUID } from "node:crypto";
-import { cleanString, cleanText, env, nowIso } from "./values.mts";
+import { cleanString, env, nowIso } from "./values.mts";
 import { bankExpenseRuleMatches, bankTransactionRuleText, parseExcludeTerms, ruleWords } from "./bank-expense-rules.mts";
 
 function round2(value: unknown) {
@@ -176,10 +176,16 @@ function transactionDirection(amount: number) {
 export function mapAkahuTransaction(txn: Record<string, any>, accountId: string) {
   const amount = Number(txn?.amount) || 0;
   const meta = txn?.meta || {};
+  // Akahu's hash is "<account id>-<digest>". The digest alone is the same when
+  // a re-linked connection hands the transaction back under a new account id.
+  const akahuAccount = cleanString(txn?._account, "", 120);
+  const hash = cleanString(txn?.hash, "", 200);
+  const txnHash = akahuAccount && hash.startsWith(`${akahuAccount}-`) ? hash.slice(akahuAccount.length + 1) : hash;
   return {
     id: cleanString(txn?._id, "", 120),
     account_id: accountId,
-    akahu_account_id: cleanString(txn?._account, "", 120) || null,
+    akahu_account_id: akahuAccount || null,
+    txn_hash: txnHash || null,
     akahu_connection_id: cleanString(txn?._connection, "", 120) || null,
     date: toDateOnly(txn?.date) || nowIso().slice(0, 10),
     posted_at: toIso(txn?.created_at) || toIso(txn?.date),
@@ -204,13 +210,28 @@ export function mapAkahuTransaction(txn: Record<string, any>, accountId: string)
 // Upsert on the Akahu id. mapAkahuTransaction deliberately omits status /
 // matched_invoice_id / expense_id, so a merge on re-sync refreshes the bank
 // data without clobbering a row a coach has already expensed or reconciled.
-async function upsertTransactions(rows: Record<string, any>[]) {
+//
+// Then set aside second copies. Re-linking a bank connection gives every
+// account a new id and re-issues its recent transactions under new ids, so
+// ones already approved or dismissed would come back for review. The database
+// function compares against the accounts Akahu lists now and moves the spare
+// copy to 'duplicate'. A failure here is thrown on purpose: carrying on would
+// let the favourites approve the copies.
+async function upsertTransactions(accountId: string, rows: Record<string, any>[]) {
   if (!rows.length) return;
   await supabase("bank_transactions", {
     method: "POST",
     query: "on_conflict=id",
     prefer: "resolution=merge-duplicates,return=minimal",
     body: rows,
+  });
+  const liveAccounts = (await listAkahuAccounts(accountId))
+    .map((account) => cleanString(account?._id, "", 120))
+    .filter(Boolean);
+  if (!liveAccounts.length) return;
+  await supabase("rpc/bank_mark_reissued_duplicates", {
+    method: "POST",
+    body: { p_account_id: accountId, p_live_accounts: liveAccounts },
   });
 }
 
@@ -225,7 +246,7 @@ export async function syncAkahuTransactions(accountId: string, sinceIso?: string
   if (untilIso) params.end = untilIso;
   const transactions = await akahuPageAll(accountId, "/transactions", params);
   const rows = transactions.map((txn) => mapAkahuTransaction(txn, accountId)).filter((row) => row.id);
-  await upsertTransactions(rows);
+  await upsertTransactions(accountId, rows);
   const moneyIn = rows.filter((row) => row.direction === "in").length;
   return {
     ok: true,
@@ -251,7 +272,7 @@ export async function syncAkahuTransactionsByIds(accountId: string, ids: string[
       console.error("akahu_tx_fetch_failed", id, error instanceof Error ? error.message : error);
     }
   }
-  await upsertTransactions(rows);
+  await upsertTransactions(accountId, rows);
   return { ok: true, requested: ids.length, synced: rows.length };
 }
 
@@ -304,48 +325,54 @@ export async function listBankExpenseCandidates(accountId: string, opts: { limit
   }));
 }
 
-/** Approve one candidate → create a billing_expenses row and mark the bank
- *  transaction expensed. external_ref = the Akahu id, so it can never be
- *  imported twice (unique index) and re-syncs won't touch it. */
-export async function approveBankExpenseCandidate(
-  accountId: string,
-  txnId: string,
-  overrides: { categoryId?: string; categoryName?: string; description?: string; vendor?: string; note?: string } = {},
-) {
+type BankExpenseOverrides = {
+  categoryId?: string;
+  categoryName?: string;
+  description?: string;
+  vendor?: string;
+  note?: string;
+};
+
+/** Approve waiting money-out transactions: each gets a billing_expenses row
+ *  and moves to 'expensed', in one database statement (bank_approve_expenses).
+ *  Only transactions still waiting are taken, so approving the same one twice,
+ *  from two tabs or a retried request, does nothing the second time. Returns
+ *  the ones this call approved. */
+async function approveBankTransactions(accountId: string, txnIds: string[], overrides: BankExpenseOverrides = {}) {
+  const ids = Array.from(new Set(txnIds.filter(Boolean).map((id) => String(id))));
+  if (!ids.length) return [];
+  const rows = await supabase("rpc/bank_approve_expenses", {
+    method: "POST",
+    body: {
+      p_account_id: accountId,
+      p_ids: ids,
+      p_category_id: cleanString(overrides.categoryId, "", 120) || null,
+      p_category_name: cleanString(overrides.categoryName, "", 120) || null,
+      p_description: cleanString(overrides.description, "", 600) || null,
+      p_vendor: cleanString(overrides.vendor, "", 200) || null,
+      p_note: cleanString(overrides.note, "", 400) || null,
+    },
+  });
+  return (Array.isArray(rows) ? rows : []) as { txn_id: string; expense_id: string }[];
+}
+
+/** Approve one candidate. */
+export async function approveBankExpenseCandidate(accountId: string, txnId: string, overrides: BankExpenseOverrides = {}) {
+  const [approved] = await approveBankTransactions(accountId, [txnId], overrides);
+  if (approved) return { ok: true, expenseId: approved.expense_id, txnId };
+  // Nothing was approved: say why.
   const rows = await supabase("bank_transactions", {
-    query: `select=*&id=eq.${encodeFilter(txnId)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
+    query: `select=direction,status,expense_id&id=eq.${encodeFilter(txnId)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
   });
   const txn = Array.isArray(rows) ? rows[0] : null;
   if (!txn) throw Object.assign(new Error("Bank transaction not found."), { status: 404 });
   if (txn.direction !== "out") {
     throw Object.assign(new Error("Only money-out transactions become expenses."), { status: 400 });
   }
-  if (txn.status === "expensed" && txn.expense_id) {
+  if (txn.status === "expensed") {
     return { ok: true, alreadyExpensed: true, expenseId: txn.expense_id as string, txnId };
   }
-  const expenseId = randomUUID();
-  const expense = {
-    id: expenseId,
-    account_id: accountId,
-    category_id: cleanString(overrides.categoryId, "", 120) || null,
-    category_name_snapshot:
-      cleanString(overrides.categoryName, "", 120) || cleanString(txn.category_name, "", 120) || null,
-    description:
-      cleanString(overrides.description, "", 600) || cleanString(txn.description, "", 600) || "Bank expense",
-    vendor: cleanString(overrides.vendor, "", 200) || cleanString(txn.merchant_name, "", 200) || null,
-    amount: round2(Math.abs(Number(txn.amount) || 0)),
-    currency: cleanText(txn.currency, "NZD", 10) || "NZD",
-    expense_date: txn.date,
-    note: cleanString(overrides.note, "", 400) || "Imported from bank feed (Akahu)",
-    external_ref: txn.id,
-  };
-  await supabase("billing_expenses", { method: "POST", prefer: "return=minimal", body: [expense] });
-  await supabase("bank_transactions", {
-    method: "PATCH",
-    query: `id=eq.${encodeFilter(txnId)}&account_id=eq.${encodeFilter(accountId)}`,
-    body: { status: "expensed", expense_id: expenseId, updated_at: nowIso() },
-  });
-  return { ok: true, expenseId, txnId };
+  throw Object.assign(new Error("This transaction is no longer waiting for review."), { status: 409 });
 }
 
 /** Dismiss a candidate (not a business expense) — it drops out of the list. */
@@ -359,39 +386,30 @@ export async function ignoreBankExpenseCandidate(accountId: string, txnId: strin
 }
 
 /** Dismiss many candidates in one PATCH. Only unreviewed money-out rows for this
- *  account are touched, so already-actioned ids are silently skipped. */
+ *  account are touched, so already-actioned ids are skipped. */
 export async function ignoreManyBankExpenseCandidates(accountId: string, txnIds: string[]) {
   const ids = Array.from(new Set(txnIds.filter(Boolean).map((id) => String(id))));
   if (!ids.length) return { ok: true, dismissed: 0 };
   const inList = ids.map((id) => encodeFilter(id)).join(",");
-  await supabase("bank_transactions", {
+  const rows = await supabase("bank_transactions", {
     method: "PATCH",
-    query: `id=in.(${inList})&account_id=eq.${encodeFilter(accountId)}&direction=eq.out&status=eq.unreviewed`,
+    query: `id=in.(${inList})&account_id=eq.${encodeFilter(accountId)}&direction=eq.out&status=eq.unreviewed&select=id`,
+    prefer: "return=representation",
     body: { status: "ignored", updated_at: nowIso() },
   });
-  return { ok: true, dismissed: ids.length };
+  return { ok: true, dismissed: Array.isArray(rows) ? rows.length : 0 };
 }
 
-/** Approve many candidates → one billing_expenses row each. Runs sequentially so
- *  a single bad id can't abort the batch; per-id failures are collected and
- *  returned rather than thrown. */
+/** Approve many candidates → one billing_expenses row each. `skipped` is the
+ *  ids that were not waiting any more (already approved or dismissed). */
 export async function approveManyBankExpenseCandidates(
   accountId: string,
   txnIds: string[],
   overrides: { categoryId?: string; categoryName?: string } = {},
 ) {
   const ids = Array.from(new Set(txnIds.filter(Boolean).map((id) => String(id))));
-  const failed: { id: string; message: string }[] = [];
-  let approved = 0;
-  for (const id of ids) {
-    try {
-      await approveBankExpenseCandidate(accountId, id, overrides);
-      approved += 1;
-    } catch (error) {
-      failed.push({ id, message: error instanceof Error ? error.message : "Failed." });
-    }
-  }
-  return { ok: failed.length === 0, approved, failed };
+  const approved = await approveBankTransactions(accountId, ids, overrides);
+  return { ok: true, approved: approved.length, skipped: ids.length - approved.length };
 }
 
 // --- Auto Expense favourites -------------------------------------------------
@@ -467,40 +485,34 @@ export async function deleteBankExpenseRule(accountId: string, id: string) {
   return { ok: true, id };
 }
 
-/** Approve every waiting money-out transaction a favourite matches. Capped per
- *  call like autoReconcileCredits, for the same reason (each approval is a few
- *  writes and the function has a timeout); `remaining` tells the caller there
- *  is more, and the hourly poll picks up whatever is left. */
-export async function autoApproveBankExpenses(accountId: string, maxApplies = 40) {
+/** Approve every waiting money-out transaction a favourite matches. */
+export async function autoApproveBankExpenses(accountId: string) {
   const rules = await listBankExpenseRules(accountId);
-  if (!rules.length) return { ok: true, approved: 0, remaining: 0 };
-  const rows = await supabase("bank_transactions", {
-    query: `select=id,description,merchant_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.out&status=eq.unreviewed&order=date.desc&limit=1000`,
-  });
-  const matched: { id: string; rule: BankExpenseRule }[] = [];
-  for (const row of (Array.isArray(rows) ? rows : []) as Record<string, any>[]) {
-    const text = bankTransactionRuleText({ description: row.description, merchant: row.merchant_name });
-    const rule = rules.find((candidate) => bankExpenseRuleMatches(candidate, text));
-    if (rule) matched.push({ id: row.id, rule });
+  if (!rules.length) return { ok: true, approved: 0 };
+  const idsByRule = new Map<BankExpenseRule, string[]>();
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const rows = (await supabase("bank_transactions", {
+      query: `select=id,description,merchant_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.out&status=eq.unreviewed&order=id.asc&limit=${pageSize}&offset=${offset}`,
+    })) as Record<string, any>[];
+    for (const row of rows) {
+      const text = bankTransactionRuleText({ description: row.description, merchant: row.merchant_name });
+      const rule = rules.find((candidate) => bankExpenseRuleMatches(candidate, text));
+      if (rule) idsByRule.set(rule, [...(idsByRule.get(rule) || []), row.id]);
+    }
+    if (rows.length < pageSize) break;
   }
   let approved = 0;
-  let failed = 0;
-  for (const { id, rule } of matched) {
-    if (approved >= maxApplies) break;
-    try {
-      await approveBankExpenseCandidate(accountId, id, {
-        categoryId: rule.categoryId || undefined,
-        categoryName: rule.categoryName || undefined,
-        vendor: rule.label,
-        note: `Imported from bank feed (Akahu) · auto-approved by favourite "${rule.label}"`,
-      });
-      approved += 1;
-    } catch (error) {
-      failed += 1;
-      console.error("auto_expense_failed", id, error instanceof Error ? error.message : error);
-    }
+  for (const [rule, ids] of idsByRule) {
+    const done = await approveBankTransactions(accountId, ids, {
+      categoryId: rule.categoryId || undefined,
+      categoryName: rule.categoryName || undefined,
+      vendor: rule.label,
+      note: `Imported from bank feed (Akahu) · auto-approved by favourite "${rule.label}"`,
+    });
+    approved += done.length;
   }
-  return { ok: true, approved, remaining: matched.length - approved - failed };
+  return { ok: true, approved };
 }
 
 // --- Phase 3: native payment reconciliation (money-in → invoices) ------------

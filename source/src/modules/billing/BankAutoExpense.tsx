@@ -126,17 +126,11 @@ export function BankAutoExpense({
       setRules((current) =>
         [...current.filter((item) => item.id !== rule.id), rule].sort((a, b) => a.label.localeCompare(b.label)),
       );
-      // Approve what it matches now. The server caps each call, so keep going
-      // while it reports more and is still making progress.
-      let approved = 0;
-      for (let round = 0; round < 25; round += 1) {
-        const result = await rulesApi<{ approved?: number; remaining?: number }>(
-          { action: "applyRules" },
-          t("Saved, but could not approve the matching transactions."),
-        );
-        approved += result.approved || 0;
-        if (!result.approved || !result.remaining) break;
-      }
+      // Approve what it matches now.
+      const { approved = 0 } = await rulesApi<{ approved?: number }>(
+        { action: "applyRules" },
+        t("Saved, but could not approve the matching transactions."),
+      );
       closeDraft();
       onToast(
         approved
