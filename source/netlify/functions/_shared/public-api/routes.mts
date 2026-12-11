@@ -92,6 +92,24 @@ export function domainError(error: any): ApiError {
 
 const ok = (body: unknown, status = 200) => ({ status, body });
 
+/**
+ * `as_coach` on a booking request: the coach booking for a client, rather than
+ * a client booking for themselves. It lifts the rules that exist to protect
+ * the coach from the public (see createPublicBooking's `coach` option), so it
+ * needs its own permission on top of the route's. Nothing sets it by default.
+ */
+function asCoach(ctx: RouteContext, value: unknown): boolean {
+  if (value !== true && value !== "true") return false;
+  if (!ctx.principal.scopes.has("bookings:coach")) {
+    throw new ApiError(
+      "permission_error",
+      "insufficient_scope",
+      "'as_coach' needs the 'bookings:coach' permission. Give the key that permission in Settings › API & webhooks, or leave 'as_coach' out.",
+    );
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Account
 // ---------------------------------------------------------------------------
@@ -178,6 +196,7 @@ async function getAvailability(ctx: RouteContext) {
   }
   const coachId = str(ctx.url.searchParams.get("coach_id"), 140);
   const locationId = str(ctx.url.searchParams.get("location_id"), 140);
+  const coach = asCoach(ctx, ctx.url.searchParams.get("as_coach"));
 
   // The slot engine thinks in grid weeks. Read every week the range touches,
   // one day either side to cover a location in another zone.
@@ -187,11 +206,15 @@ async function getAvailability(ctx: RouteContext) {
   for (let week = firstWeek; week <= lastWeek; week += 1) {
     let result: any;
     try {
-      const context = await readPublicSlotContext({ accountId: ctx.principal.accountId, serviceId, week });
-      result = publicBookingSlots(context, { week, serviceId });
+      const context = await readPublicSlotContext({ accountId: ctx.principal.accountId, serviceId, week }, { coach });
+      result = publicBookingSlots(context, { week, serviceId, coach });
     } catch (error: any) {
       if (Number(error?.status) === 404) {
-        throw invalid("service_not_bookable", "That service does not exist or is not bookable online.", "service_id");
+        throw invalid(
+          "service_not_bookable",
+          coach ? "That service does not exist or cannot be booked." : "That service does not exist or is not bookable online.",
+          "service_id",
+        );
       }
       throw error;
     }
@@ -313,6 +336,7 @@ async function createBooking(ctx: RouteContext) {
   if (Date.parse(startIso) <= Date.now()) throw invalid("parameter_invalid", "'start' must be in the future.", "start");
   const coachId = str(ctx.body.coach_id, 140);
   const locationId = str(ctx.body.location_id, 140);
+  const coach = asCoach(ctx, ctx.body.as_coach);
 
   let client = (ctx.body.client && typeof ctx.body.client === "object" ? ctx.body.client : {}) as Record<string, unknown>;
   const clientId = str(ctx.body.client_id, 140);
@@ -326,8 +350,9 @@ async function createBooking(ctx: RouteContext) {
   const lastName = str(client.last_name, 80);
   const email = str(client.email, 180);
   if (!firstName) throw invalid("parameter_missing", "'client.first_name' is required.", "client.first_name");
-  if (!lastName) throw invalid("parameter_missing", "'client.last_name' is required.", "client.last_name");
-  if (!email) throw invalid("parameter_missing", "'client.email' is required.", "client.email");
+  // The coach knows who they are booking: a first name is enough.
+  if (!coach && !lastName) throw invalid("parameter_missing", "'client.last_name' is required.", "client.last_name");
+  if (!coach && !email) throw invalid("parameter_missing", "'client.email' is required.", "client.email");
 
   const slot = isoToSlot(startIso, zoneForBooking(catalog, serviceId, locationId));
   const [key] = await db().sql`SELECT name FROM api_keys WHERE id = ${ctx.principal.keyId}`;
@@ -348,13 +373,31 @@ async function createBooking(ctx: RouteContext) {
         phone: str(client.phone, 80),
         notes: str(ctx.body.notes, 800),
         handedness: str(ctx.body.handedness, 10),
-        bookedVia: key?.name ? `the Clarity API (${String(key.name).slice(0, 60)})` : "the Clarity API",
+        bookedVia: coach
+          ? `${String(key?.name || "the Clarity API").slice(0, 60)}, for the coach`
+          : key?.name
+            ? `the Clarity API (${String(key.name).slice(0, 60)})`
+            : "the Clarity API",
       },
       ctx.netlifyContext as any,
+      coach
+        ? {
+            // The client on file, exactly: never re-matched from a spoken name.
+            ...(clientId ? { personId: clientId } : {}),
+            coach: {
+              allowOutsideHours: ctx.body.allow_outside_hours === true,
+              notifyClient: ctx.body.notify_client !== false,
+            },
+          }
+        : {},
     );
   } catch (error: any) {
     if (Number(error?.status) === 400 && /public lesson type/i.test(String(error?.message))) {
-      throw invalid("service_not_bookable", "That service does not exist or is not bookable online.", "service_id");
+      throw invalid(
+        "service_not_bookable",
+        coach ? "That service does not exist or cannot be booked." : "That service does not exist or is not bookable online.",
+        "service_id",
+      );
     }
     throw error;
   }
@@ -398,7 +441,7 @@ async function rescheduleBooking(ctx: RouteContext) {
     accountId,
     { appointmentId: existing.id, week: slot.week, day: slot.day, start: slot.start },
     ctx.netlifyContext as any,
-    { contactVerified: true },
+    { contactVerified: true, allowOutsideHours: asCoach(ctx, ctx.body.as_coach) && ctx.body.allow_outside_hours === true },
   );
   return ok(bookingFromRow(await readBookingRow(accountId, existing.id), catalog));
 }

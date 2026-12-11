@@ -48,6 +48,7 @@ Each key is given only the permissions it needs:
 |---|---|
 | `bookings:read` | List and read bookings |
 | `bookings:write` | Create, cancel and reschedule bookings |
+| `bookings:coach` | Book as the coach: any lesson type, without an email, outside the open hours (see below) |
 | `clients:read` | List and read clients |
 | `clients:write` | Create and update clients |
 | `catalog:read` | Lesson types, pass types, products, coaches, locations, availability |
@@ -182,6 +183,22 @@ curl -X POST "$BASE/bookings" \
 If the time was taken in between, you get a `409 conflict_error`. Pick another slot.
 
 The coach sees "Booked from the Clarity API (<key name>)" in the lesson note.
+
+### Booking as the coach
+
+The rules above protect a coach from the public. When it is the coach's own tool doing the booking (the [assistant connector](assistant-connector.md) is the first), send `"as_coach": true`. The key needs `bookings:coach` as well as `bookings:write`; without it the request is refused with `403 insufficient_scope`.
+
+| | Normally | With `as_coach` |
+|---|---|---|
+| Lesson types | Only those bookable online | Any live lesson type (not passes) |
+| Client | First name, last name and email | A first name. With `client_id`, the booking is linked to exactly that client |
+| Open hours | The time must be inside them | Still refused (`409 outside_availability`) unless `"allow_outside_hours": true` |
+| Confirmation email | Always | Unless `"notify_client": false`. Nothing is sent to a client with no email |
+| Clashes | Refused | Refused. A coach cannot be double booked through the API |
+
+`GET /availability?as_coach=true` lists free times for any live lesson type, and ignores the booking page's *Look busy* setting. `POST /bookings/{id}/reschedule` takes `as_coach` and `allow_outside_hours` the same way.
+
+A refused reschedule now says why in `error.code` (`outside_availability`, or the kind of clash), as a refused booking always has.
 
 ### Passes
 
@@ -386,9 +403,13 @@ api_change_log ──► api-webhook-worker (every minute) ──► api_events 
   - processed change rows: 3 days
   - idempotency keys: 24 hours
 
+## Connected apps (OAuth)
+
+An AI assistant connects by sending the coach to Clarity to sign in and say yes, rather than by a pasted key. That flow, and the connector it is for, are described in [assistant-connector.md](assistant-connector.md). The access token it produces works here too: send it as `Authorization: Bearer cat_…`. It carries booking and client permissions only.
+
 ## Not in v1 (the natural next steps)
 
-- **OAuth 2.0 "Sign in with Clarity"** for third-party apps that many businesses install (a marketplace). API keys cover one business connecting its own tools, which is what exists today.
+- **A marketplace.** Apps can now sign in with OAuth, but each one is approved by the business that connects it; there is no directory of apps, and a connection's permissions are fixed (booking and clients).
 - **A published Zapier / Make app.** The spec and REST hooks are what those are built from.
 - **More resources:** taking card payments (Clarity Pay checkout links) and pass or coupon payments through the API, practice blocks, and marking a booking completed or no-show.
 - **Webhook delivery in seconds.** Today it takes up to a minute, because of the worker's schedule.

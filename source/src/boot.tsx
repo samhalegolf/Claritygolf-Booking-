@@ -47,6 +47,8 @@ const VideoSharePage = lazy(() => import("./modules/video-share/VideoSharePage")
 const SwingReviewSharePage = lazy(() => import("./modules/review-share/SwingReviewSharePage"));
 const ClarityTerminalPage = lazy(() => import("./modules/clarity-terminal/ClarityTerminalPage"));
 const ConfirmEmailScreen = lazy(() => import("./modules/auth/ConfirmEmailScreen"));
+// "Allow this app to use Clarity?", when an AI assistant sends a coach here to connect.
+const ConnectAppScreen = lazy(() => import("./modules/connect-app/ConnectAppScreen"));
 const PaymentReturnPage = lazy(() => import("./modules/public-site/PaymentReturnPage"));
 // A business's own public page (Settings › Website). Drawn at
 // /<business>/site on Clarity's hosts, and at every path of a domain a
@@ -106,6 +108,14 @@ const authLinkAtRoot =
   (new URLSearchParams(window.location.search).has("portalInvite") ||
     new URLSearchParams(window.location.search).has("reset") ||
     Boolean(emailChangeToken));
+// An AI assistant connecting to Clarity sends the coach's browser to
+// /oauth/authorize with its request in the query string. The coach signs in
+// if they have to, then is asked to allow it. The request is read here, once:
+// signing in is free to tidy the address bar, and must not lose it.
+// Never inside another site's frame (netlify.toml sends the header that says
+// so; this is the same rule for a browser that did not honour it).
+const connectAppRequest =
+  !customDomainHost && publicPath === "/oauth/authorize" && window.top === window.self ? window.location.search : null;
 // The Clarity Booking staff app (booking-app/) loads this page at / and injects
 // window.Capacitor. Nobody installs it to read the landing page: it opens on
 // sign-in, first launch and after every sign-out alike.
@@ -142,7 +152,7 @@ const publicPage: PublicPage | null =
 // stranger never trips this: the hint is removed on logout.
 const willCheckSession =
   !publicSite && !publicPage && !studioSites && !paymentReturn && !publicBookingOnly && !videoShare && !reviewShare && !clarityTerminal && !emailChangeToken;
-if (willCheckSession && lastVisitorWasCoach()) {
+if (willCheckSession && lastVisitorWasCoach() && connectAppRequest === null) {
   void loadApp();
   // The client list too. It is the first thing Clients and Player Profiles
   // need, it is served by its own function, and nothing about the request
@@ -290,6 +300,17 @@ function Root() {
   }
 
   if (!session) return <Loading size="screen" label={t("Checking session…")} />;
+
+  // Connecting an app is answered by whoever is signed in; the server says no
+  // to anyone who may not. A visitor with no session signs in first and lands
+  // back here, not in their workspace.
+  if (connectAppRequest !== null) {
+    return (
+      <Suspense fallback={<Loading size="screen" label={t("Checking session…")} />}>
+        {session.role === "guest" ? <LoginScreen onSignedIn={setSession} /> : <ConnectAppScreen search={connectAppRequest} />}
+      </Suspense>
+    );
+  }
 
   // A player always gets the terminal, booking included. The portal renders
   // booking inside its own shell rather than handing the page over, so the

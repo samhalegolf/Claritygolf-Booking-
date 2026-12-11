@@ -351,6 +351,7 @@ export function openApiSpec(origin: string) {
             query("start", "From (ISO 8601). Default now.", { type: "string", format: "date-time" }),
             query("end", "Until (ISO 8601). Default start + 7 days.", { type: "string", format: "date-time" }),
             query("coach_id", "Only this coach."),
+            query("as_coach", "`true` for every live lesson type and every free time, not only what the booking page offers. Needs the `bookings:coach` permission.", { type: "boolean" }),
             query("location_id", "Only this location."),
           ],
         }),
@@ -371,7 +372,7 @@ export function openApiSpec(origin: string) {
           ],
         }),
         post: {
-          ...op("createBooking", "Book a lesson. Same rules as the booking page: the time must be free and the lesson type bookable online. The client gets the usual confirmation.", "bookings:write", ref("Booking")),
+          ...op("createBooking", "Book a lesson. Same rules as the booking page: the time must be free and the lesson type bookable online. The client gets the usual confirmation. With `as_coach`, the coach's rules apply instead.", "bookings:write", ref("Booking")),
           parameters: [idempotencyHeader],
           requestBody: json({
             type: "object",
@@ -390,6 +391,9 @@ export function openApiSpec(origin: string) {
               },
               notes: { type: "string" },
               handedness: { type: "string", enum: ["left", "right"] },
+              as_coach: { type: "boolean", description: "Book as the coach rather than as a client: any live lesson type, and only a first name is required. Needs the `bookings:coach` permission." },
+              notify_client: { type: "boolean", description: "With `as_coach`: email the client a confirmation. Default true; nothing is sent to a client with no email." },
+              allow_outside_hours: { type: "boolean", description: "With `as_coach`: book even if the time is outside the open hours. It must still be free." },
             },
           }),
           responses: { "201": { description: "Booked", ...json(ref("Booking")) }, "409": { description: "That time is no longer free", ...json(ref("Error")) }, ...errors },
@@ -405,7 +409,15 @@ export function openApiSpec(origin: string) {
       "/bookings/{id}/reschedule": {
         post: op("rescheduleBooking", "Move a booking to another free time", "bookings:write", ref("Booking"), {
           parameters: [idParam("booking"), idempotencyHeader],
-          requestBody: json({ type: "object", required: ["start"], properties: { start: { type: "string", format: "date-time" } } }),
+          requestBody: json({
+            type: "object",
+            required: ["start"],
+            properties: {
+              start: { type: "string", format: "date-time" },
+              as_coach: { type: "boolean", description: "Move it as the coach. Needs the `bookings:coach` permission." },
+              allow_outside_hours: { type: "boolean", description: "With `as_coach`: move it even if the new time is outside the open hours." },
+            },
+          }),
         }),
       },
       "/clients": {

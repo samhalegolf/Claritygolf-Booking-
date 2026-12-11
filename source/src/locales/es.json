@@ -5314,5 +5314,17 @@
   "Matches {count} transactions waiting for review": "Coincide con {count} transacciones pendientes de revisión",
   "and {count} more": "y {count} más",
   "Saving approves the matching transactions now, and new ones as they arrive from the bank.": "Al guardar se aprueban ahora las transacciones coincidentes, y las nuevas a medida que lleguen del banco.",
-  "Save favourite": "Guardar favorito"
+  "Save favourite": "Guardar favorito",
+  "AI assistant connector": "Conector para asistentes de IA",
+  "connector address": "dirección del conector",
+  "Checking the request…": "Comprobando la solicitud…",
+  "Connect An App · Sandbox": "Conectar una app · Sandbox",
+  "Connect An App": "Conectar una app",
+  "Allow {app} to use Clarity?": "¿Permitir que {app} use Clarity?",
+  "{app} is asking to work in {business} for you. It will be able to:": "{app} pide trabajar en {business} en tu nombre. Podrá:",
+  "your business": "tu negocio",
+  "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "Después de responder, volverás a {host}. Permítelo solo si lo has iniciado tú, ahora mismo.",
+  "You can disconnect it at any time in Settings › API & webhooks.": "Puedes desconectarla en cualquier momento en Ajustes › API y webhooks.",
+  "Allow": "Permitir",
+  "Don't allow": "No permitir"
 }

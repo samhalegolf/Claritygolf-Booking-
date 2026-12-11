@@ -5314,5 +5314,17 @@
   "Matches {count} transactions waiting for review": "Matchar {count} transaktioner som väntar på granskning",
   "and {count} more": "och {count} till",
   "Saving approves the matching transactions now, and new ones as they arrive from the bank.": "När du sparar godkänns de matchande transaktionerna nu, och nya allt eftersom de kommer från banken.",
-  "Save favourite": "Spara favorit"
+  "Save favourite": "Spara favorit",
+  "AI assistant connector": "Koppling för AI-assistenter",
+  "connector address": "kopplingens adress",
+  "Checking the request…": "Kontrollerar förfrågan…",
+  "Connect An App · Sandbox": "Anslut en app · Sandlåda",
+  "Connect An App": "Anslut en app",
+  "Allow {app} to use Clarity?": "Tillåta att {app} använder Clarity?",
+  "{app} is asking to work in {business} for you. It will be able to:": "{app} ber om att få arbeta i {business} åt dig. Den kommer att kunna:",
+  "your business": "ditt företag",
+  "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "När du har svarat kommer du tillbaka till {host}. Tillåt bara om du själv startade detta, alldeles nyss.",
+  "You can disconnect it at any time in Settings › API & webhooks.": "Du kan koppla från den när som helst i Inställningar › API och webhooks.",
+  "Allow": "Tillåt",
+  "Don't allow": "Tillåt inte"
 }

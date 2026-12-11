@@ -86,5 +86,9 @@ export const config: Config = {
     "/api/v1",
     "/api/v1/*",
     "/api/api-access",
+    // The assistant connector (_shared/assistant/) and the page a coach
+    // approves it on (_shared/public-api/oauth.mts).
+    "/api/mcp",
+    "/api/oauth/authorize",
   ],
 };

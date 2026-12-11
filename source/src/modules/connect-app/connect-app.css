@@ -1,0 +1,9 @@
+/* The list of what a connecting app may do, inside the login card. */
+.connect-app-permissions {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  color: var(--c-text);
+  line-height: 1.4;
+}

@@ -5314,5 +5314,17 @@
   "Matches {count} transactions waiting for review": "Vastaa {count} tarkistusta odottavaa tapahtumaa",
   "and {count} more": "ja {count} muuta",
   "Saving approves the matching transactions now, and new ones as they arrive from the bank.": "Tallennus hyväksyy vastaavat tapahtumat heti ja uudet sitä mukaa kuin ne saapuvat pankista.",
-  "Save favourite": "Tallenna suosikki"
+  "Save favourite": "Tallenna suosikki",
+  "AI assistant connector": "Tekoälyavustajan liitin",
+  "connector address": "liittimen osoite",
+  "Checking the request…": "Tarkistetaan pyyntöä…",
+  "Connect An App · Sandbox": "Yhdistä sovellus · Testiympäristö",
+  "Connect An App": "Yhdistä sovellus",
+  "Allow {app} to use Clarity?": "Sallitaanko sovelluksen {app} käyttää Claritya?",
+  "{app} is asking to work in {business} for you. It will be able to:": "{app} pyytää lupaa toimia puolestasi kohteessa {business}. Se voi:",
+  "your business": "yrityksesi",
+  "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "Vastattuasi palaat osoitteeseen {host}. Salli vain, jos aloitit tämän itse juuri äsken.",
+  "You can disconnect it at any time in Settings › API & webhooks.": "Voit katkaista yhteyden milloin tahansa kohdasta Asetukset › API ja webhookit.",
+  "Allow": "Salli",
+  "Don't allow": "Älä salli"
 }

@@ -242,6 +242,7 @@ import {
   normalizeServices,
   serviceBelongsToContext,
   serviceLocation,
+  isReservedExternalBookingService,
 } from "./_shared/services.mts";
 import {
   db,
@@ -2901,7 +2902,7 @@ export async function readPublicSlotContext({ accountId, serviceId, week } = {},
 
   const { workspaceAccount, state: accountState } = publicAccountState(state);
   const cleanServiceId = cleanString(serviceId, "", 140);
-  const publicServices = publicBookableServices(accountState.services);
+  const publicServices = options.coach ? coachBookableServices(accountState.services) : publicBookableServices(accountState.services);
   const targetService = cleanServiceId ? publicServices.find((service) => service.id === cleanServiceId) : null;
   if (cleanServiceId && !targetService) {
     throw publicBookingSlotsRequestError("Choose a public lesson type.", 404);
@@ -7328,6 +7329,22 @@ function publicAccountState(state) {
   };
 }
 
+/**
+ * What the coach can book for a client themselves: every live lesson type,
+ * public or not. Passes and bundles are sold, not booked. Used only by the
+ * coach's own door into booking (createPublicBooking's `coach` option).
+ */
+function coachBookableServices(services = []) {
+  return services.filter(
+    (service) =>
+      service.active &&
+      service.archived !== true &&
+      service.lessonFormat !== "package" &&
+      // The filing bucket for bookings imported from another system: not a lesson type anyone books.
+      !isReservedExternalBookingService(service),
+  );
+}
+
 function serviceHasBookingScreen(service) {
   // Legacy rows without the field are treated as visible on the main screen.
   if (!Array.isArray(service?.bookingScreenIds)) return true;
@@ -7412,7 +7429,7 @@ function optionsWithChosenCoach(options, chosenCoachId = "") {
  * offered goes first, so a booking lands where it was shown when it still can.
  * A coach the player chose is held to: nobody else is tried in their place.
  */
-function freeBookingOption(accountState, service, slot, preferred = {}, chosenCoachId = "") {
+function freeBookingOption(accountState, service, slot, preferred = {}, chosenCoachId = "", ignoreAvailability = false) {
   const options = optionsWithChosenCoach(serviceBookingOptions(service, accountState), chosenCoachId);
   const preferredIndex = options.findIndex(
     (option) => option.coachId === preferred.coachId && option.locationId === preferred.locationId,
@@ -7424,6 +7441,7 @@ function freeBookingOption(accountState, service, slot, preferred = {}, chosenCo
   for (const option of ordered) {
     const candidate = { ...slot, coachId: option.coachId, locationId: option.locationId };
     if (
+      !ignoreAvailability &&
       !isScheduledGroupService(service) &&
       !isInsideAvailability(accountState.availability, slot.day, slot.start, slot.duration, option.coachId, option.locationId)
     ) {
@@ -7620,7 +7638,7 @@ export function publicBookingSlots(state, options = {}) {
   // The coach the player picked, for lesson types offered with more than one.
   const coachId = cleanSlug(options.coachId, "");
   const metrics = options.metrics;
-  const services = publicBookableServices(accountState.services);
+  const services = options.coach ? coachBookableServices(accountState.services) : publicBookableServices(accountState.services);
   // The player's handedness when the page sends it; for a reschedule, the one
   // already on the booking being moved.
   const handedness =
@@ -7643,7 +7661,13 @@ export function publicBookingSlots(state, options = {}) {
   const cancelledGroupSessions = (accountState.items || []).filter(
     (item) => isCancelledGroupSessionLike(item) && itemWeek(item) === week,
   );
-  const filteredAccountState = { ...accountState, items: requestedWeekItems, cancelledGroupSessions };
+  // Look busy is a face shown to the public. The coach sees every free time.
+  const filteredAccountState = {
+    ...accountState,
+    items: requestedWeekItems,
+    cancelledGroupSessions,
+    ...(options.coach ? { lookBusy: false } : {}),
+  };
   if (metrics) {
     if (metrics.requestedWeekItemCount == null) metrics.requestedWeekItemCount = requestedWeekItems.length;
     if (metrics.relevantResourceItemCount == null) metrics.relevantResourceItemCount = requestedWeekItems.length;
@@ -7759,8 +7783,15 @@ export async function createPublicBooking(
   accountId: string,
   payload: Record<string, any>,
   context = null,
-  options: { personId?: string } = {},
+  options: { personId?: string; coach?: { allowOutsideHours?: boolean; notifyClient?: boolean } } = {},
 ) {
+  // `coach` is the coach booking for a client through their own connection
+  // (the API's bookings:coach permission, which the assistant connector uses).
+  // It is the same booking with the three rules that exist to protect the
+  // coach from the public lifted: any live lesson type, not only the public
+  // ones; a first name is enough; and, when asked, outside the open hours.
+  // A clash with another lesson, a block or a full bay still refuses it.
+  const coachRules = options.coach || null;
   const state = await readFastPublicCalendarState(accountId);
   const workspaceAccount = publicWorkspaceAccount(state);
   assertAccountFeature(workspaceAccount, "publicBooking");
@@ -7768,7 +7799,7 @@ export async function createPublicBooking(
   // says whether it does. A business that switched the module off is not
   // bookable through a stale link or embed either. A signed-in client booking
   // from their portal (personId) is not the public page and is let through.
-  if (!options.personId && !capabilitiesFor(state.account?.market).publicBooking) {
+  if (!options.personId && !coachRules && !capabilitiesFor(state.account?.market).publicBooking) {
     throw Object.assign(new Error("This booking page is not available."), {
       status: 404,
       code: "public_booking_off",
@@ -7787,7 +7818,7 @@ export async function createPublicBooking(
       candidate.id === payload?.serviceId &&
       candidate.active &&
       candidate.archived !== true &&
-      candidate.visibility === "public" &&
+      (coachRules ? !isReservedExternalBookingService(candidate) : candidate.visibility === "public") &&
       candidate.lessonFormat !== "package",
   );
   if (!service)
@@ -7808,9 +7839,9 @@ export async function createPublicBooking(
   // nothing; the public API names itself and the key that made the booking.
   const bookedVia = cleanString(payload.bookedVia, "", 120) || "public booking page";
 
-  if (!firstName || !lastName || !email) {
+  if (coachRules ? !firstName : !firstName || !lastName || !email) {
     throw Object.assign(
-      new Error("First name, last name, and email are required."),
+      new Error(coachRules ? "A first name is required." : "First name, last name, and email are required."),
       { status: 400 },
     );
   }
@@ -7874,6 +7905,7 @@ export async function createPublicBooking(
       { ...slot, handedness: payload?.handedness ? handedness : null },
       { coachId: cleanSlug(payload?.coachId, ""), locationId: cleanSlug(payload?.locationId, "") },
       payload?.coachChosen === true ? cleanSlug(payload?.coachId, "") : "",
+      coachRules?.allowOutsideHours === true,
     );
     if (!option) {
       throw publicSlotUnavailableError({
@@ -7896,7 +7928,7 @@ export async function createPublicBooking(
     chosen = option;
   }
 
-  const client = `${firstName} ${lastName}`;
+  const client = `${firstName} ${lastName}`.trim();
   const rawAttendees = Array.isArray(payload?.attendees) ? payload.attendees : [];
   let customGroup = null;
   if (isCustomGroupService(service)) {
@@ -7985,12 +8017,18 @@ export async function createPublicBooking(
     // Only for a business that asks (the handedness capability); a salon's
     // bookings should not open on a golf bay-allocation line.
     note: [
-      capabilitiesFor(accountState.account?.market).handedness ? handednessNoteLine(handedness) : "",
+      // The booking page always asks which way the player swings. A coach
+      // booking by voice may not have said, and "Right" written down unasked
+      // would steer the bay picker on a guess -- so then the line is left out.
+      capabilitiesFor(accountState.account?.market).handedness && (!coachRules || payload?.handedness)
+        ? handednessNoteLine(handedness)
+        : "",
       capabilitiesFor(accountState.account?.market).handedness ? groupSwings : "",
       reviewDue
         ? `Video review booked from ${bookedVia}. Due back ${formatBookingDate(reviewDue.week, reviewDue.day)}.`
         : `Booked from ${bookedVia}.`,
-      playerNotes ? `Player notes: ${playerNotes}` : "",
+      // From the coach it is simply their note; from the page it is the player's.
+      playerNotes ? (coachRules ? playerNotes : `Player notes: ${playerNotes}`) : "",
     ].filter(Boolean).join("\n"),
     location,
     ...(customGroup || {}),
@@ -7999,7 +8037,9 @@ export async function createPublicBooking(
     // A review occupies no bay. Auto-booking a resource for one would hold a
     // hitting bay empty for half an hour on a day nobody is coming in.
     autoBookResource: !isReview,
-    sendConfirmation: true,
+    // The coach chooses whether the client hears about a booking the coach
+    // made, and there is nothing to send to a client with no email on file.
+    sendConfirmation: coachRules ? coachRules.notifyClient !== false && Boolean(email) : true,
     coachPush: true,
   });
   return { appointment, notifications: [], state: nextState };
@@ -8862,7 +8902,7 @@ export async function reschedulePublicBooking(
   accountId: string,
   payload: Record<string, any>,
   context = null,
-  options: { contactVerified?: boolean } = {},
+  options: { contactVerified?: boolean; allowOutsideHours?: boolean } = {},
 ) {
   const contactVerified = options.contactVerified === true;
   const appointmentId = cleanString(payload?.appointmentId, "", 120);
@@ -8944,20 +8984,30 @@ export async function reschedulePublicBooking(
   // The lesson stays with its coach and place when they are free at the new
   // time; otherwise it goes to whichever the lesson type is offered with who
   // is, the same way a new booking is placed.
-  const moved =
+  const placement =
     service &&
     service.active &&
     service.lessonFormat !== "package" &&
     Number.isInteger(duration) &&
     !(isScheduledGroupService(service) && !isGroupServiceSlotMatch(service, slot))
-      ? freeBookingOption({ ...accountState, items: itemsWithoutOriginal }, service, slot, {
-          coachId: resolvedCalendarItemCoachId(appointment, service, accountState.coaches || []),
-          locationId: resolvedCalendarItemLocationId(appointment, service, accountState.locations || [], accountState.account),
-        }).option
+      ? freeBookingOption(
+          { ...accountState, items: itemsWithoutOriginal },
+          service,
+          slot,
+          {
+            coachId: resolvedCalendarItemCoachId(appointment, service, accountState.coaches || []),
+            locationId: resolvedCalendarItemLocationId(appointment, service, accountState.locations || [], accountState.account),
+          },
+          "",
+          options.allowOutsideHours === true,
+        )
       : null;
+  const moved = placement?.option || null;
   if (!moved) {
     throw Object.assign(new Error("That time is no longer available."), {
       status: 409,
+      // Why, for a caller that can do something about it (the API's error code).
+      detail: { reason: placement?.rejection?.reason || "slot_unavailable" },
     });
   }
 
