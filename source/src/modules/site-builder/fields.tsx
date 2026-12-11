@@ -400,7 +400,8 @@ export function ListEditor<T extends { id: string }>({
   itemLabel: (item: T, index: number) => string;
   render: (item: T, update: (patch: Partial<T>) => void) => ReactNode;
 }) {
-  const [openId, setOpenId] = useState(focusId);
+  // Starts shut; the effect opens the item somebody picked on the page.
+  const [openId, setOpenId] = useState("");
   useEffect(() => {
     if (focusId) setOpenId(focusId);
   }, [focusId]);
