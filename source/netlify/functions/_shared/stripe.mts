@@ -26,9 +26,14 @@ import { trimmedEnv } from "./values.mts";
  * Platform settings (Netlify env, set once for Clarity, never per business):
  *
  *   live   STRIPE_CONNECT_CLIENT_ID, STRIPE_PLATFORM_SECRET_KEY,
- *          STRIPE_CONNECT_WEBHOOK_SECRET
+ *          STRIPE_CONNECT_WEBHOOK_SECRET, STRIPE_PLATFORM_PUBLISHABLE_KEY
  *   test   STRIPE_CONNECT_TEST_CLIENT_ID, STRIPE_PLATFORM_TEST_SECRET_KEY,
- *          STRIPE_CONNECT_TEST_WEBHOOK_SECRET
+ *          STRIPE_CONNECT_TEST_WEBHOOK_SECRET, STRIPE_PLATFORM_TEST_PUBLISHABLE_KEY
+ *
+ * The publishable key is the one platform setting the browser is given: it
+ * starts Stripe's embedded pages in the Clarity Pay window (see
+ * clarity-pay-overview.mts). Without it the window still shows the figures,
+ * just not Stripe's own pages.
  *
  * Clarity Pay's cut (see clarityPayFeeCents), both modes:
  *
@@ -97,6 +102,8 @@ export type StripePlatform = {
   clientId: string;
   secret: string;
   webhookSecret: string;
+  /** pk_…, safe to hand to the browser. */
+  publishableKey: string;
 };
 
 /** Clarity's own Connect app for one mode. Empty strings when not set up. */
@@ -106,11 +113,13 @@ export function stripePlatform(livemode: boolean): StripePlatform {
         clientId: trimmedEnv("STRIPE_CONNECT_CLIENT_ID"),
         secret: trimmedEnv("STRIPE_PLATFORM_SECRET_KEY"),
         webhookSecret: trimmedEnv("STRIPE_CONNECT_WEBHOOK_SECRET"),
+        publishableKey: trimmedEnv("STRIPE_PLATFORM_PUBLISHABLE_KEY"),
       }
     : {
         clientId: trimmedEnv("STRIPE_CONNECT_TEST_CLIENT_ID"),
         secret: trimmedEnv("STRIPE_PLATFORM_TEST_SECRET_KEY"),
         webhookSecret: trimmedEnv("STRIPE_CONNECT_TEST_WEBHOOK_SECRET"),
+        publishableKey: trimmedEnv("STRIPE_PLATFORM_TEST_PUBLISHABLE_KEY"),
       };
 }
 

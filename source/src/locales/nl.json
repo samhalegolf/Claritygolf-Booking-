@@ -5326,5 +5326,20 @@
   "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "Na je antwoord ga je terug naar {host}. Sta dit alleen toe als je het zojuist zelf hebt gestart.",
   "You can disconnect it at any time in Settings › API & webhooks.": "Je kunt de koppeling op elk moment verbreken in Instellingen › API & webhooks.",
   "Allow": "Toestaan",
-  "Don't allow": "Niet toestaan"
+  "Don't allow": "Niet toestaan",
+  "Part refunded": "Deels terugbetaald",
+  "Your payment account": "Je betaalrekening",
+  "View all": "Alles bekijken",
+  "your payment account": "je betaalrekening",
+  "The payment account could not be read.": "De betaalrekening kon niet worden gelezen.",
+  "Recent payments": "Recente betalingen",
+  "No card payments yet.": "Nog geen kaartbetalingen.",
+  "Card payment": "Kaartbetaling",
+  "Open in Stripe": "Openen in Stripe",
+  "Stripe's pages can't be shown here. Open Stripe to see everything.": "De pagina's van Stripe kunnen hier niet worden getoond. Open Stripe om alles te zien.",
+  "Payouts": "Uitbetalingen",
+  "None on its way": "Geen onderweg",
+  "{amount} on {date}": "{amount} op {date}",
+  "Next payout": "Volgende uitbetaling",
+  "Last payout": "Laatste uitbetaling"
 }

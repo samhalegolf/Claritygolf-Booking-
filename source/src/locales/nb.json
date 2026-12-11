@@ -5326,5 +5326,20 @@
   "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "Når du har svart, kommer du tilbake til {host}. Tillat bare hvis du selv startet dette akkurat nå.",
   "You can disconnect it at any time in Settings › API & webhooks.": "Du kan koble den fra når som helst i Innstillinger › API og webhooks.",
   "Allow": "Tillat",
-  "Don't allow": "Ikke tillat"
+  "Don't allow": "Ikke tillat",
+  "Part refunded": "Delvis refundert",
+  "Your payment account": "Betalingskontoen din",
+  "View all": "Se alle",
+  "your payment account": "betalingskontoen din",
+  "The payment account could not be read.": "Betalingskontoen kunne ikke leses.",
+  "Recent payments": "Siste betalinger",
+  "No card payments yet.": "Ingen kortbetalinger ennå.",
+  "Card payment": "Kortbetaling",
+  "Open in Stripe": "Åpne i Stripe",
+  "Stripe's pages can't be shown here. Open Stripe to see everything.": "Stripes sider kan ikke vises her. Åpne Stripe for å se alt.",
+  "Payouts": "Utbetalinger",
+  "None on its way": "Ingen på vei",
+  "{amount} on {date}": "{amount} den {date}",
+  "Next payout": "Neste utbetaling",
+  "Last payout": "Siste utbetaling"
 }

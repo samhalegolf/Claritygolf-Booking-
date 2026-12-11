@@ -5326,5 +5326,20 @@
   "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "回答すると {host} に戻ります。たった今ご自身で開始した場合にのみ許可してください。",
   "You can disconnect it at any time in Settings › API & webhooks.": "接続は「設定 › API & Webhook」からいつでも解除できます。",
   "Allow": "許可する",
-  "Don't allow": "許可しない"
+  "Don't allow": "許可しない",
+  "Part refunded": "一部返金済み",
+  "Your payment account": "決済アカウント",
+  "View all": "すべて表示",
+  "your payment account": "決済アカウント",
+  "The payment account could not be read.": "決済アカウントを読み込めませんでした。",
+  "Recent payments": "最近の支払い",
+  "No card payments yet.": "カード決済はまだありません。",
+  "Card payment": "カード決済",
+  "Open in Stripe": "Stripeで開く",
+  "Stripe's pages can't be shown here. Open Stripe to see everything.": "Stripeのページはここに表示できません。Stripeを開いてすべてご確認ください。",
+  "Payouts": "入金",
+  "None on its way": "予定なし",
+  "{amount} on {date}": "{date}に{amount}",
+  "Next payout": "次回の入金",
+  "Last payout": "前回の入金"
 }

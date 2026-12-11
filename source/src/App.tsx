@@ -668,6 +668,9 @@ const MessageTemplatesPanel = lazy(() =>
 // imports, so opening Today or Calendar downloaded them even though none could
 // render there. Keep the loading boundary beside each surface below so opening
 // one panel never blanks the workspace around it.
+const ClarityPayCard = lazy(() =>
+  import("./modules/billing/ClarityPayCard").then((module) => ({ default: module.ClarityPayCard })),
+);
 const DashboardPanel = lazy(() =>
   import("./modules/billing/DashboardPanel").then((module) => ({ default: module.DashboardPanel })),
 );
@@ -15243,9 +15246,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   }, []);
 
   useEffect(() => {
-    if (activeView === "profile" && profileClarityPay && !stripeStatus) void fetchStripeStatus();
+    // The hub's Clarity Pay cell and the Billing dashboard's Clarity Pay card
+    // both need to know whether it is on.
+    const wanted = activeView === "profile" || (activeView === "billing" && billingSection === "dashboard");
+    if (wanted && profileClarityPay && !stripeStatus) void fetchStripeStatus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeView, Boolean(profileClarityPay)]);
+  }, [activeView, billingSection, Boolean(profileClarityPay)]);
 
   // Owners and admins run a business from the hub; a coach-level account's
   // version of the same screen is their own profile.
@@ -16966,6 +16972,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                 <Suspense fallback={<Loading what={t("the billing dashboard")} />}>
                   <DashboardPanel formatMoney={formatMoney} fallbackCurrency={invoiceSettings.currency} />
                 </Suspense>
+                {isAdminUser && stripeStatus?.route === "clarity_pay" && (
+                  <Suspense fallback={null}>
+                    <ClarityPayCard />
+                  </Suspense>
+                )}
                 <div className="billing-dashboard-grid">
                   <article className="data-card">
                     <div className="data-card-header">
