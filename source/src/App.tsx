@@ -9238,14 +9238,16 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       }
     } catch (error) {
       setToast({ message: error instanceof Error ? error.message : t("Something went wrong.") });
+      void fetchBankCandidates();
     } finally {
       setBankCandidateBusy(null);
     }
   }
 
-  // Bulk approve/dismiss every ticked candidate in a single request, then drop
-  // the actioned rows. A partial approve keeps the failed ids so they can be
-  // retried; a dismiss removes all sent ids.
+  // Bulk approve/dismiss every ticked candidate in a single request, then
+  // reload the list. The server decides what is still waiting, so the reload
+  // also runs when the request fails: nothing already dealt with stays on
+  // screen to be approved again.
   async function actionBankSelected(action: "approve" | "ignore") {
     const ids = visibleBankCandidates.filter((row) => selectedBankIds.has(row.id)).map((row) => row.id);
     if (!ids.length) return;
@@ -9265,36 +9267,23 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           ),
         );
       }
-      const result = (await response.json()) as {
-        approved?: number;
-        dismissed?: number;
-        failed?: { id?: string }[];
-      };
-      const failedIds = new Set(
-        Array.isArray(result.failed) ? result.failed.map((row) => String(row?.id || "")).filter(Boolean) : [],
-      );
-      const removeIds = new Set(ids.filter((id) => !failedIds.has(id)));
-      setBankCandidates((prev) => prev.filter((row) => !removeIds.has(row.id)));
-      setSelectedBankIds((prev) => {
-        const next = new Set(prev);
-        removeIds.forEach((id) => next.delete(id));
-        return next;
-      });
+      const result = (await response.json()) as { approved?: number; dismissed?: number; skipped?: number };
+      setSelectedBankIds(new Set());
       if (action === "approve") {
-        const added = typeof result.approved === "number" ? result.approved : removeIds.size;
+        const added = result.approved || 0;
         setToast({
-          message: failedIds.size
-            ? tn(added, "Added {count} expense; {size} couldn't be added.", "Added {count} expenses; {size} couldn't be added.", { size: failedIds.size })
+          message: result.skipped
+            ? tn(added, "Added {count} expense; {size} couldn't be added.", "Added {count} expenses; {size} couldn't be added.", { size: result.skipped })
             : tn(added, "Added {count} expense.", "Added {count} expenses."),
         });
         void fetchExpenses();
       } else {
-        const dismissed = typeof result.dismissed === "number" ? result.dismissed : removeIds.size;
-        setToast({ message: tn(dismissed, "Dismissed {count} transaction.", "Dismissed {count} transactions.") });
+        setToast({ message: tn(result.dismissed || 0, "Dismissed {count} transaction.", "Dismissed {count} transactions.") });
       }
     } catch (error) {
       setToast({ message: error instanceof Error ? error.message : t("Something went wrong.") });
     } finally {
+      await fetchBankCandidates();
       setBankBulkBusy(false);
     }
   }
