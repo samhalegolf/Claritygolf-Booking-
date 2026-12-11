@@ -76,6 +76,35 @@ export function getDatabase() {
 }
 
 /**
+ * Run `work` while holding a named lock, so two requests cannot both do it at
+ * once. The second waits for the first to finish.
+ *
+ * This is what makes "is the time free? then book it" safe: without it, two
+ * bookings for the same slot arriving together both see it free and both save.
+ *
+ * The lock is a Postgres advisory lock tied to a transaction held open on one
+ * connection for as long as `work` runs. That form, rather than a session
+ * lock, is the one that survives the transaction pooler (which hands a new
+ * backend to every statement outside a transaction), and it lets go by itself
+ * if this instance dies mid-way. `work` uses the pool as usual; nothing it
+ * does is inside that transaction.
+ */
+export async function withLock<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const pool = getDatabase().pool as pg.Pool | null;
+  // A test's stand-in database has no connections to hold a lock on.
+  if (!pool || typeof pool.connect !== "function") return work();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [name]);
+    return await work();
+  } finally {
+    await client.query("COMMIT").catch((error) => console.error("database:lock_release_failed", name, error));
+    client.release();
+  }
+}
+
+/**
  * Collect idempotent DDL statements and run them as one round trip.
  *
  * Bringing the schema up to date is the first thing an instance does, and it

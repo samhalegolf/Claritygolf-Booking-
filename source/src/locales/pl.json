@@ -5326,5 +5326,18 @@
   "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "Po udzieleniu odpowiedzi wrócisz do {host}. Zezwól tylko wtedy, gdy przed chwilą samodzielnie to rozpocząłeś.",
   "You can disconnect it at any time in Settings › API & webhooks.": "Możesz ją odłączyć w dowolnej chwili w Ustawienia › API i webhooki.",
   "Allow": "Zezwól",
-  "Don't allow": "Nie zezwalaj"
+  "Don't allow": "Nie zezwalaj",
+  "Chat with us": "Porozmawiaj z nami",
+  "Close chat": "Zamknij czat",
+  "Hi! Ask me anything about lessons, or I can book one for you.": "Cześć! Zapytaj mnie o cokolwiek na temat lekcji albo pozwól, że zarezerwuję ją dla Ciebie.",
+  "Type a message": "Napisz wiadomość",
+  "Writing a reply…": "Piszę odpowiedź…",
+  "Answers are written by AI and can be wrong.": "Odpowiedzi pisze AI i mogą być błędne.",
+  "Chat assistant": "Asystent czatu",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Dymek czatu w rogu każdej strony. Odpowiada na pytania o lekcje i ceny, pokazuje wolne terminy i rezerwuje lekcje. Odwiedzający potwierdza swój e-mail kodem, zanim dokona rezerwacji.",
+  "Show the chat assistant on the site": "Pokaż asystenta czatu na stronie",
+  "Greeting": "Powitanie",
+  "What it should know": "Co powinien wiedzieć",
+  "Anything a customer might ask that is not in your lesson types: parking, what to bring, your cancellation policy.": "Wszystko, o co klient może zapytać, a czego nie ma w rodzajach lekcji: parking, co zabrać, zasady odwoływania.",
+  "Answers are written by AI and can be wrong. Bookings always follow your booking page's rules.": "Odpowiedzi pisze AI i mogą być błędne. Rezerwacje zawsze podlegają zasadom Twojej strony rezerwacji."
 }

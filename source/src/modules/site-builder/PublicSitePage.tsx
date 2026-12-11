@@ -19,6 +19,7 @@ import { HOME_PAGE_SLUG, googleFontsUrl } from "../../../netlify/functions/_shar
 import { t } from "../../lib/i18n";
 import { customDomainPageSlug, publicSiteRoute } from "../public-booking/bookingScreen";
 import { Loading } from "../shared/Loading";
+import { ChatWidget } from "./ChatWidget";
 import { fetchPublicSite, type PublicSite } from "./siteApi";
 import { SiteRenderer } from "./SiteRenderer";
 import { jsonLdText, sitePageFaqSchema, sitePageMeta } from "./siteTheme";
@@ -182,17 +183,23 @@ export default function PublicSitePage({
   }
   if (!site) return <Loading size="screen" label="" />;
   return (
-    <SiteRenderer
-      settings={site.settings}
-      page={site.page}
-      pages={site.pages}
-      business={site.business}
-      mode="public"
-      pagePath={pagePath}
-      onNavigate={navigate}
-      returnQuery={returnQuery.current}
-      missingPage={Boolean(error && error.status === 404)}
-      busy={loading}
-    />
+    <>
+      <SiteRenderer
+        settings={site.settings}
+        page={site.page}
+        pages={site.pages}
+        business={site.business}
+        mode="public"
+        pagePath={pagePath}
+        onNavigate={navigate}
+        returnQuery={returnQuery.current}
+        missingPage={Boolean(error && error.status === 404)}
+        busy={loading}
+      />
+      {/* Outside the renderer so it stays put, with its conversation, while pages change. */}
+      {site.settings.assistant.enabled && !bookingHouse ? (
+        <ChatWidget assistant={site.settings.assistant} theme={site.settings.theme} business={site.business.slug} host={host} />
+      ) : null}
+    </>
   );
 }

@@ -1,5 +1,5 @@
 // @ts-nocheck -- predates types in the functions; remove this line to bring the file under the checker.
-import { ddlBatch } from "./_shared/database.mts";
+import { ddlBatch, withLock } from "./_shared/database.mts";
 import {
   createHash,
   randomBytes,
@@ -294,7 +294,8 @@ import {
   stateFromSettings,
   workspaceAccountsFromSettings,
 } from "./_shared/workspace-state.mts";
-import { json } from "./_shared/http.mts";
+import { json, visitorKey } from "./_shared/http.mts";
+import { checkRateLimit } from "./_shared/public-api/http.mts";
 import {
   parseCookies,
   playerSessionCookieName,
@@ -5515,7 +5516,7 @@ async function createPlayerSession({
   return { token, expiresAt };
 }
 
-async function readPlayerSession(token) {
+export async function readPlayerSession(token) {
   if (!token) return null;
   await ensurePlayerSessionsTable();
   const rows = await db().sql`
@@ -7785,6 +7786,23 @@ export async function createPublicBooking(
   context = null,
   options: { personId?: string; coach?: { allowOutsideHours?: boolean; notifyClient?: boolean } } = {},
 ) {
+  // One booking at a time per business. The check that the time is free and
+  // the save are two steps; without the lock two people booking the same slot
+  // in the same second both pass the check.
+  return withLock(bookingLockName(accountId), () => createPublicBookingLocked(accountId, payload, context, options));
+}
+
+/** The lock every public booking and public move of a business's calendar takes. */
+function bookingLockName(accountId: string) {
+  return `public-booking:${accountId}`;
+}
+
+async function createPublicBookingLocked(
+  accountId: string,
+  payload: Record<string, any>,
+  context = null,
+  options: { personId?: string; coach?: { allowOutsideHours?: boolean; notifyClient?: boolean } } = {},
+) {
   // `coach` is the coach booking for a client through their own connection
   // (the API's bookings:coach permission, which the assistant connector uses).
   // It is the same booking with the three rules that exist to protect the
@@ -7999,7 +8017,9 @@ export async function createPublicBooking(
     bookingCoachSnapshotFor(coachId, accountState.coaches || []),
   );
   const appointment = {
-    id: `appt-${Date.now()}`,
+    // The id is the row's key across every business, so the time alone is not
+    // enough: two businesses booked in the same millisecond would share one.
+    id: `appt-${Date.now()}-${randomBytes(4).toString("hex")}`,
     accountId: service.accountId || workspaceAccount.id,
     kind: "appointment",
     ...slot,
@@ -8111,10 +8131,21 @@ async function rememberBooking(
   return token;
 }
 
+/** New bookings one visitor may make through the booking page in a minute. */
+const PUBLIC_BOOKINGS_PER_MINUTE = 6;
+
 export async function handlePublicBookingRequest(req, context = null) {
   try {
     console.log("public_booking:start");
     const accountId = await resolvePublicAccountId(req);
+    // A person books a lesson or two. Past this it is something filling the
+    // calendar, and every booking emails the business and the address given.
+    const limit = await checkRateLimit(`public-booking:${visitorKey(req, context)}`, PUBLIC_BOOKINGS_PER_MINUTE);
+    if (!limit.allowed) {
+      return json({ ok: false, message: "That is a lot of bookings at once. Give it a minute and try again." }, 429, {
+        "Retry-After": String(limit.retryAfter),
+      });
+    }
     const body = await parseBody(req);
     // Remembering is a convenience: if it fails, the booking still goes
     // through and the client is matched the ordinary way.
@@ -8899,6 +8930,16 @@ async function lookupPublicReschedule(accountId: string, payload: Record<string,
  * on purpose: the payload is whatever a public request body said.
  */
 export async function reschedulePublicBooking(
+  accountId: string,
+  payload: Record<string, any>,
+  context = null,
+  options: { contactVerified?: boolean; allowOutsideHours?: boolean } = {},
+) {
+  // The same lock a new booking takes: a move is also "is it free? then save".
+  return withLock(bookingLockName(accountId), () => reschedulePublicBookingLocked(accountId, payload, context, options));
+}
+
+async function reschedulePublicBookingLocked(
   accountId: string,
   payload: Record<string, any>,
   context = null,

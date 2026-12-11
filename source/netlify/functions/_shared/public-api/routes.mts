@@ -355,7 +355,7 @@ async function createBooking(ctx: RouteContext) {
   if (!coach && !email) throw invalid("parameter_missing", "'client.email' is required.", "client.email");
 
   const slot = isoToSlot(startIso, zoneForBooking(catalog, serviceId, locationId));
-  const [key] = await db().sql`SELECT name FROM api_keys WHERE id = ${ctx.principal.keyId}`;
+  const [key] = ctx.principal.source ? [] : await db().sql`SELECT name FROM api_keys WHERE id = ${ctx.principal.keyId}`;
   let result: any;
   try {
     result = await createPublicBooking(
@@ -373,7 +373,9 @@ async function createBooking(ctx: RouteContext) {
         phone: str(client.phone, 80),
         notes: str(ctx.body.notes, 800),
         handedness: str(ctx.body.handedness, 10),
-        bookedVia: coach
+        bookedVia: ctx.principal.source
+          ? ctx.principal.source
+          : coach
           ? `${String(key?.name || "the Clarity API").slice(0, 60)}, for the coach`
           : key?.name
             ? `the Clarity API (${String(key.name).slice(0, 60)})`

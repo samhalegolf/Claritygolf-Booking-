@@ -762,12 +762,26 @@ export type SiteFooter = {
   showCredit: boolean;
 };
 
+/**
+ * The chat assistant in the corner of a business's site: answers questions
+ * and takes bookings (netlify/functions/_shared/chat/). Off until the coach
+ * turns it on, and published with the rest of the site.
+ */
+export type SiteAssistant = {
+  enabled: boolean;
+  /** The first thing the assistant says. Empty for the stock greeting. */
+  greeting: string;
+  /** What the coach wants it to know: parking, what to bring, the cancellation policy. */
+  notes: string;
+};
+
 /** The parts of a site every page shares. */
 export type SiteSettings = {
   version: number;
   theme: SiteTheme;
   header: SiteHeader;
   footer: SiteFooter;
+  assistant: SiteAssistant;
 };
 
 /**
@@ -1364,6 +1378,15 @@ export function cleanFooter(value: unknown): SiteFooter {
   };
 }
 
+function cleanAssistant(value: unknown): SiteAssistant {
+  const input = (value || {}) as Record<string, unknown>;
+  return {
+    enabled: input.enabled === true,
+    greeting: text(input.greeting, 300),
+    notes: text(input.notes, 4000),
+  };
+}
+
 /** The site's settings, cleaned. */
 export function cleanSiteSettings(value: unknown): SiteSettings {
   const input = (value || {}) as Record<string, unknown>;
@@ -1372,6 +1395,7 @@ export function cleanSiteSettings(value: unknown): SiteSettings {
     theme: cleanTheme(input.theme),
     header: cleanHeader(input.header),
     footer: cleanFooter(input.footer),
+    assistant: cleanAssistant(input.assistant),
   };
 }
 

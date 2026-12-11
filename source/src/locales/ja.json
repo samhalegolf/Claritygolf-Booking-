@@ -5326,5 +5326,18 @@
   "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "回答すると {host} に戻ります。たった今ご自身で開始した場合にのみ許可してください。",
   "You can disconnect it at any time in Settings › API & webhooks.": "接続は「設定 › API & Webhook」からいつでも解除できます。",
   "Allow": "許可する",
-  "Don't allow": "許可しない"
+  "Don't allow": "許可しない",
+  "Chat with us": "チャットで問い合わせる",
+  "Close chat": "チャットを閉じる",
+  "Hi! Ask me anything about lessons, or I can book one for you.": "こんにちは！レッスンについて何でもお尋ねください。ご予約も承ります。",
+  "Type a message": "メッセージを入力",
+  "Writing a reply…": "返信を作成中…",
+  "Answers are written by AI and can be wrong.": "回答はAIが作成しており、誤りを含む場合があります。",
+  "Chat assistant": "チャットアシスタント",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "各ページの隅に表示されるチャットボタンです。レッスンや料金についての質問に答え、空き時間を案内し、レッスンを予約します。予約の前に、訪問者はコードでメールアドレスを確認します。",
+  "Show the chat assistant on the site": "サイトにチャットアシスタントを表示する",
+  "Greeting": "あいさつ",
+  "What it should know": "知っておいてほしいこと",
+  "Anything a customer might ask that is not in your lesson types: parking, what to bring, your cancellation policy.": "レッスンの種類に書かれていない、お客様が尋ねそうなこと：駐車場、持ち物、キャンセルポリシーなど。",
+  "Answers are written by AI and can be wrong. Bookings always follow your booking page's rules.": "回答はAIが作成しており、誤りを含む場合があります。予約は常に予約ページのルールに従います。"
 }
