@@ -5455,5 +5455,18 @@
   "A caption for the picture.": "Kuvateksti kuvalle.",
   "Ready to play better golf?": "Valmiina pelaamaan parempaa golfia?",
   "A line about what happens next.": "Rivi siitä, mitä tapahtuu seuraavaksi.",
-  "An empty free layout": "Tyhjä vapaa asettelu"
+  "An empty free layout": "Tyhjä vapaa asettelu",
+  "Chat with us": "Keskustele kanssamme",
+  "Close chat": "Sulje chat",
+  "Hi! Ask me anything about lessons, or I can book one for you.": "Hei! Kysy mitä tahansa tunneista, tai voin varata sinulle tunnin.",
+  "Type a message": "Kirjoita viesti",
+  "Writing a reply…": "Kirjoitetaan vastausta…",
+  "Answers are written by AI and can be wrong.": "Vastaukset kirjoittaa tekoäly, ja ne voivat olla virheellisiä.",
+  "Chat assistant": "Chat-avustaja",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Chat-kupla jokaisen sivun kulmassa. Se vastaa kysymyksiin tunneistasi ja hinnoistasi, näyttää vapaat ajat ja varaa tunteja. Kävijä vahvistaa sähköpostinsa koodilla ennen varausta.",
+  "Show the chat assistant on the site": "Näytä chat-avustaja sivustolla",
+  "Greeting": "Tervehdys",
+  "What it should know": "Mitä sen pitää tietää",
+  "Anything a customer might ask that is not in your lesson types: parking, what to bring, your cancellation policy.": "Kaikki, mitä asiakas voi kysyä ja mitä ei löydy tuntityypeistäsi: pysäköinti, mitä ottaa mukaan, peruutusehtosi.",
+  "Answers are written by AI and can be wrong. Bookings always follow your booking page's rules.": "Vastaukset kirjoittaa tekoäly, ja ne voivat olla virheellisiä. Varaukset noudattavat aina varaussivusi sääntöjä."
 }

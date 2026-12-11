@@ -5455,5 +5455,18 @@
   "A caption for the picture.": "En bildtext.",
   "Ready to play better golf?": "Redo att spela bättre golf?",
   "A line about what happens next.": "En rad om vad som händer sedan.",
-  "An empty free layout": "En tom fri layout"
+  "An empty free layout": "En tom fri layout",
+  "Chat with us": "Chatta med oss",
+  "Close chat": "Stäng chatten",
+  "Hi! Ask me anything about lessons, or I can book one for you.": "Hej! Fråga mig vad som helst om lektioner, eller låt mig boka en åt dig.",
+  "Type a message": "Skriv ett meddelande",
+  "Writing a reply…": "Skriver ett svar…",
+  "Answers are written by AI and can be wrong.": "Svaren är skrivna av AI och kan vara fel.",
+  "Chat assistant": "Chattassistent",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "En chattbubbla i hörnet av varje sida. Den svarar på frågor om dina lektioner och priser, visar lediga tider och bokar lektioner. En besökare bekräftar sin e-post med en kod innan den bokar.",
+  "Show the chat assistant on the site": "Visa chattassistenten på webbplatsen",
+  "Greeting": "Hälsning",
+  "What it should know": "Vad den ska veta",
+  "Anything a customer might ask that is not in your lesson types: parking, what to bring, your cancellation policy.": "Allt en kund kan fråga om som inte står i dina lektionstyper: parkering, vad man ska ta med, dina avbokningsregler.",
+  "Answers are written by AI and can be wrong. Bookings always follow your booking page's rules.": "Svaren är skrivna av AI och kan vara fel. Bokningar följer alltid reglerna på din bokningssida."
 }

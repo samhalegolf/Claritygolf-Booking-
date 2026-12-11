@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { safeJsonStringify } from "./values.mts";
 
 /**
@@ -26,4 +28,13 @@ export function json(
     }
   }
   return new Response(safeJsonStringify(value), { status, headers });
+}
+
+/**
+ * Who a public request came from, as a short hash of their address: enough to
+ * count one visitor's requests, without keeping the address itself.
+ */
+export function visitorKey(req: Request, context: { ip?: string } | null = null): string {
+  const address = String(context?.ip || req.headers.get("x-nf-client-connection-ip") || "unknown");
+  return createHash("sha256").update(address).digest("hex").slice(0, 32);
 }

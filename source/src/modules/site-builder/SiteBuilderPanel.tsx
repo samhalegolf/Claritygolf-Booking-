@@ -20,7 +20,7 @@
 // the changes go live at once. A site that has never been published is saved
 // privately until "Make site public". Exit with unsaved changes asks whether
 // to throw them away.
-import { ArrowDown, ArrowUp, Check, Eye, FilePlus, Globe, Monitor, MoreHorizontal, Paintbrush, PanelBottom, PanelTop, Pencil, Plus, Settings2, Smartphone, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Eye, FilePlus, Globe, MessageCircle, Monitor, MoreHorizontal, Paintbrush, PanelBottom, PanelTop, Pencil, Plus, Settings2, Smartphone, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -48,7 +48,7 @@ import { blockCatalogEntry } from "./blockCatalog";
 import { setBlockField } from "./blockText";
 import { arrangeFreely } from "./canvasLayout";
 import { DomainPanel } from "./DomainPanel";
-import { BlockContentFields, FooterInspector, HeaderInspector, PageInspector, SectionDesignFields, SiteInspector } from "./Inspectors";
+import { AssistantInspector, BlockContentFields, FooterInspector, HeaderInspector, PageInspector, SectionDesignFields, SiteInspector } from "./Inspectors";
 import { SECTION_CATEGORIES, SECTION_LIBRARY, blockForChoice, type SectionChoice } from "./sectionLibrary";
 import { fetchSiteState, publishSite, saveSite, unpublishSite, type SavedSite, type SitePageView, type SiteState, type SiteView, importPictures, importSite } from "./siteApi";
 import { SitePreviewFrame } from "./SitePreviewFrame";
@@ -62,7 +62,7 @@ const PHONE_WIDTH = "390px";
 type Draft = { settings: SiteSettings; pages: SitePage[] };
 
 /** Which side panel is open. "add" is the section gallery, on the left; the rest open on the right. */
-type Panel = null | "add" | "section" | "styles" | "header" | "footer" | "page";
+type Panel = null | "add" | "section" | "styles" | "header" | "footer" | "assistant" | "page";
 
 const sameDraft = (a: Draft | null, b: Draft | null) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -806,6 +806,8 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
             ? t("Site header")
             : panel === "footer"
               ? t("Footer")
+              : panel === "assistant"
+                ? t("Chat assistant")
               : panel === "page"
                 ? t("Page settings: {page}", { page: currentPage.title || currentPage.slug })
                 : "";
@@ -890,6 +892,12 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
                 <PanelBottom size={15} />
                 <span>{t("Footer")}</span>
               </button>
+              {state.forBusiness ? (
+                <button type="button" className={`site-outline-row is-fixed${panel === "assistant" ? " is-selected" : ""}`} onClick={() => setPanel("assistant")}>
+                  <MessageCircle size={15} />
+                  <span>{t("Chat assistant")}</span>
+                </button>
+              ) : null}
             </aside>
           ) : null}
 
@@ -967,6 +975,9 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
               ) : null}
               {panel === "footer" ? (
                 <FooterInspector footer={draft.settings.footer} onChange={(footer) => update({ ...draft, settings: { ...draft.settings, footer } })} pages={pageOptions} bookingHref={bookingHref} />
+              ) : null}
+              {panel === "assistant" ? (
+                <AssistantInspector assistant={draft.settings.assistant} onChange={(assistant) => update({ ...draft, settings: { ...draft.settings, assistant } })} />
               ) : null}
               {panel === "page" ? (
                 <PageInspector page={currentPage} pages={pageOptions.filter((page) => page.slug !== currentPage.slug)} onChange={(next) => renamePage(currentPage, next)} onDelete={() => deletePage(currentPage)} onError={onToast} />

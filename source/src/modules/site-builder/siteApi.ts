@@ -153,6 +153,15 @@ export async function sendSiteForm(input: { business: string; page: string; name
   await readJson(await fetch("/api/site/public/form", { credentials: "omit", ...jsonInit("POST", input) }));
 }
 
+/**
+ * One message to the site's chat assistant, and its reply. `session` is the
+ * token the last reply came with (empty for a new conversation). Same-origin
+ * credentials, so a player signed in to their portal is known without a code.
+ */
+export async function sendChatMessage(input: { business: string; host?: string; session: string; message: string }): Promise<{ session: string; reply: string; verified: boolean }> {
+  return readJson(await fetch("/api/chat", { credentials: "same-origin", ...jsonInit("POST", input) }));
+}
+
 // --- The shop ------------------------------------------------------------------
 //
 // The same four calls the shop page makes (public-shop.mts), from a page of

@@ -90,5 +90,7 @@ export const config: Config = {
     // approves it on (_shared/public-api/oauth.mts).
     "/api/mcp",
     "/api/oauth/authorize",
+    // The assistant on a business's website (_shared/chat/).
+    "/api/chat",
   ],
 };

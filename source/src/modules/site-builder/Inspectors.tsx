@@ -20,6 +20,7 @@ import {
   MAX_CANVAS_ITEMS,
   canvasRowsNeeded,
   newCanvasItem,
+  type SiteAssistant,
   type SiteBlock,
   type SiteBlockStyle,
   type SiteCanvasBlock,
@@ -126,6 +127,28 @@ export function SiteInspector({ settings, onChange }: { settings: SiteSettings; 
           { value: "airy", label: t("Airy") },
         ]}
       />
+    </>
+  );
+}
+
+/** The chat assistant: whether the site has one, how it says hello, and what the coach wants it to know. */
+export function AssistantInspector({ assistant, onChange }: { assistant: SiteAssistant; onChange: (next: SiteAssistant) => void }) {
+  return (
+    <>
+      <p className="site-field-help">
+        {t("A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.")}
+      </p>
+      <ToggleInput label={t("Show the chat assistant on the site")} checked={assistant.enabled} onChange={(enabled) => onChange({ ...assistant, enabled })} />
+      <TextInput label={t("Greeting")} value={assistant.greeting} maxLength={300} placeholder={t("Hi! Ask me anything about lessons, or I can book one for you.")} onChange={(greeting) => onChange({ ...assistant, greeting })} />
+      <TextArea
+        label={t("What it should know")}
+        value={assistant.notes}
+        rows={8}
+        maxLength={4000}
+        help={t("Anything a customer might ask that is not in your lesson types: parking, what to bring, your cancellation policy.")}
+        onChange={(notes) => onChange({ ...assistant, notes })}
+      />
+      <p className="site-field-help">{t("Answers are written by AI and can be wrong. Bookings always follow your booking page's rules.")}</p>
     </>
   );
 }

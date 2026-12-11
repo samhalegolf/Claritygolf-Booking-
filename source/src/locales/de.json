@@ -5455,5 +5455,18 @@
   "A caption for the picture.": "Eine Bildunterschrift.",
   "Ready to play better golf?": "Bereit, besser Golf zu spielen?",
   "A line about what happens next.": "Eine Zeile dazu, was als Nächstes passiert.",
-  "An empty free layout": "Ein leeres freies Layout"
+  "An empty free layout": "Ein leeres freies Layout",
+  "Chat with us": "Chatte mit uns",
+  "Close chat": "Chat schließen",
+  "Hi! Ask me anything about lessons, or I can book one for you.": "Hallo! Frag mich alles rund um Unterrichtsstunden, oder ich buche eine für dich.",
+  "Type a message": "Nachricht schreiben",
+  "Writing a reply…": "Antwort wird geschrieben…",
+  "Answers are written by AI and can be wrong.": "Die Antworten stammen von einer KI und können falsch sein.",
+  "Chat assistant": "Chat-Assistent",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Eine Chat-Blase in der Ecke jeder Seite. Sie beantwortet Fragen zu deinen Stunden und Preisen, zeigt freie Zeiten und bucht Stunden. Besucher bestätigen ihre E-Mail-Adresse mit einem Code, bevor gebucht wird.",
+  "Show the chat assistant on the site": "Chat-Assistenten auf der Website anzeigen",
+  "Greeting": "Begrüßung",
+  "What it should know": "Was er wissen sollte",
+  "Anything a customer might ask that is not in your lesson types: parking, what to bring, your cancellation policy.": "Alles, was Kunden fragen könnten und nicht in deinen Stundenarten steht: Parken, was mitzubringen ist, deine Stornobedingungen.",
+  "Answers are written by AI and can be wrong. Bookings always follow your booking page's rules.": "Die Antworten stammen von einer KI und können falsch sein. Buchungen folgen immer den Regeln deiner Buchungsseite."
 }

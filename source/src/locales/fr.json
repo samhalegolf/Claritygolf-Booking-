@@ -5455,5 +5455,18 @@
   "A caption for the picture.": "Une légende pour l’image.",
   "Ready to play better golf?": "Prêt à mieux jouer au golf ?",
   "A line about what happens next.": "Une ligne sur la suite.",
-  "An empty free layout": "Une mise en page libre vide"
+  "An empty free layout": "Une mise en page libre vide",
+  "Chat with us": "Discutez avec nous",
+  "Close chat": "Fermer le chat",
+  "Hi! Ask me anything about lessons, or I can book one for you.": "Bonjour ! Posez-moi vos questions sur les cours, ou je peux en réserver un pour vous.",
+  "Type a message": "Écrivez un message",
+  "Writing a reply…": "Rédaction d'une réponse…",
+  "Answers are written by AI and can be wrong.": "Les réponses sont rédigées par une IA et peuvent être inexactes.",
+  "Chat assistant": "Assistant de chat",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Une bulle de chat dans le coin de chaque page. Elle répond aux questions sur vos cours et vos tarifs, affiche les créneaux libres et réserve des cours. Le visiteur confirme son e-mail avec un code avant toute réservation.",
+  "Show the chat assistant on the site": "Afficher l'assistant de chat sur le site",
+  "Greeting": "Message d'accueil",
+  "What it should know": "Ce qu'il doit savoir",
+  "Anything a customer might ask that is not in your lesson types: parking, what to bring, your cancellation policy.": "Tout ce qu'un client pourrait demander et qui ne figure pas dans vos types de cours : stationnement, quoi apporter, votre politique d'annulation.",
+  "Answers are written by AI and can be wrong. Bookings always follow your booking page's rules.": "Les réponses sont rédigées par une IA et peuvent être inexactes. Les réservations suivent toujours les règles de votre page de réservation."
 }

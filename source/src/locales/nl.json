@@ -5455,5 +5455,18 @@
   "A caption for the picture.": "Een bijschrift bij de afbeelding.",
   "Ready to play better golf?": "Klaar om beter te golfen?",
   "A line about what happens next.": "Een regel over wat er daarna gebeurt.",
-  "An empty free layout": "Een lege vrije indeling"
+  "An empty free layout": "Een lege vrije indeling",
+  "Chat with us": "Chat met ons",
+  "Close chat": "Chat sluiten",
+  "Hi! Ask me anything about lessons, or I can book one for you.": "Hoi! Vraag me alles over lessen, of ik boek er een voor je.",
+  "Type a message": "Typ een bericht",
+  "Writing a reply…": "Antwoord wordt geschreven…",
+  "Answers are written by AI and can be wrong.": "Antwoorden zijn geschreven door AI en kunnen onjuist zijn.",
+  "Chat assistant": "Chatassistent",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Een chatballon in de hoek van elke pagina. Hij beantwoordt vragen over je lessen en prijzen, toont vrije tijden en boekt lessen. Een bezoeker bevestigt zijn e-mailadres met een code voordat er wordt geboekt.",
+  "Show the chat assistant on the site": "Chatassistent op de site tonen",
+  "Greeting": "Begroeting",
+  "What it should know": "Wat hij moet weten",
+  "Anything a customer might ask that is not in your lesson types: parking, what to bring, your cancellation policy.": "Alles wat een klant kan vragen en niet in je lestypes staat: parkeren, wat je moet meenemen, je annuleringsbeleid.",
+  "Answers are written by AI and can be wrong. Bookings always follow your booking page's rules.": "Antwoorden zijn geschreven door AI en kunnen onjuist zijn. Boekingen volgen altijd de regels van je boekingspagina."
 }

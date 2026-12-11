@@ -75,6 +75,11 @@ export type ApiPrincipal = {
   accountId: string;
   mode: ApiKeyMode;
   scopes: Set<ApiScope>;
+  /**
+   * What a booking's note says it was "Booked from", for a caller inside
+   * Clarity that has no key row to be named after (the website chat).
+   */
+  source?: string;
 };
 
 const KEY_PATTERN = /^ck_(live|test)_[A-Za-z0-9_-]{32,64}$/;

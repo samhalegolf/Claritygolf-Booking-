@@ -1,0 +1,248 @@
+/**
+ * POST /api/chat: the assistant on a business's website.
+ *
+ *   { business | host, session?, message }  ->  { session, reply, verified }
+ *
+ * In order, for every message:
+ *
+ *   1. Which business, and has it turned the assistant on (Settings › Website).
+ *   2. The ceilings: per visitor, per business a minute, per business a day.
+ *      Anyone can type into this, and every message costs money.
+ *   3. The conversation the browser's token names, or a new one.
+ *   4. Claude, with the tools (engine.mts, tools.mts).
+ *
+ * Docs: docs/website-chat.md.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+
+import { readPlayerSession } from "../../booking-core.mts";
+import { resolvePublicAccount } from "../coach-auth.mts";
+import { coachAccountFromSettings } from "../coach-account.mts";
+import { deliverEmail } from "../email-delivery.mts";
+import { json, visitorKey } from "../http.mts";
+import { capabilitiesFor } from "../market-profile.mts";
+import { callRoute } from "../public-api/handler.mts";
+import { checkRateLimit } from "../public-api/http.mts";
+import type { ApiPrincipal } from "../public-api/keys.mts";
+import { coachObject, loadCatalog, locationObject, serviceObject, type Catalog } from "../public-api/serialize.mts";
+import { playerSessionTokenFromRequest } from "../session-tokens.mts";
+import { readSettingsMap } from "../settings-store.mts";
+import { accountIdForHostname, readSite } from "../site/store.mts";
+import { cleanEmail, cleanString, env } from "../values.mts";
+import { answer, type BusinessFacts, type CreateMessage } from "./engine.mts";
+import {
+  CODE_MINUTES,
+  MAX_MESSAGES_PER_CHAT,
+  claimSession,
+  countMessage,
+  createSession,
+  issueCode,
+  markVerified,
+  readSession,
+  recordTokens,
+  redeemCode,
+  releaseSession,
+  saveBookings,
+  saveConversation,
+  type ChatSession,
+} from "./session.mts";
+import type { ChatToolContext } from "./tools.mts";
+
+export const CHAT_PATH = "/api/chat";
+
+const MAX_MESSAGE_LENGTH = 1000;
+/** Messages a minute from one visitor, and to one business from everyone. */
+const VISITOR_PER_MINUTE = 12;
+const BUSINESS_PER_MINUTE = 120;
+/** Messages a day one business's chat will answer. CHAT_DAILY_MESSAGES overrides it. */
+const DEFAULT_DAILY_MESSAGES = 500;
+
+const refuse = (status: number, error: string, message: string) => json({ error, message }, status);
+
+/** The business a message is for: named by its slug on Clarity's hosts, or by the hostname on its own domain. */
+async function resolveBusiness(req: Request, body: Record<string, unknown>) {
+  const business = cleanString(body.business, "", 120);
+  if (business) {
+    const account = await resolvePublicAccount(business);
+    return account ? { accountId: account.id, slug: account.slug || business } : null;
+  }
+  const host = cleanString(body.host || req.headers.get("host") || "", "", 253).toLowerCase().replace(/:\d+$/, "");
+  const accountId = host ? await accountIdForHostname(host) : "";
+  if (!accountId) return null;
+  const account = await resolvePublicAccount(accountId);
+  return account ? { accountId: account.id, slug: account.slug || accountId } : null;
+}
+
+function priceText(service: ReturnType<typeof serviceObject>) {
+  if (service.price_mode === "free" || !service.price || service.price.amount <= 0) return "Free";
+  return `${(service.price.amount / 100).toFixed(2)} ${service.price.currency.toUpperCase()}`.trim();
+}
+
+/** What the assistant is told about the business: only what its booking page already shows. */
+export function businessFacts(catalog: Catalog, account: Record<string, any>, slug: string, notes: string): BusinessFacts {
+  const lessonTypes = catalog.services
+    .map((service) => serviceObject(service, catalog))
+    .filter((service) => service.bookable_online)
+    .map((service) => ({
+      lesson_type_id: service.id,
+      name: service.name,
+      minutes: service.duration_minutes,
+      price: priceText(service),
+      format: service.format,
+      description: service.description.slice(0, 400),
+      coach_ids: service.coach_ids,
+    }));
+  const teaching = new Set(lessonTypes.flatMap((entry) => entry.coach_ids));
+  return {
+    name: cleanString(account.businessName, catalog.name, 160) || "this business",
+    timeZone: catalog.timezone,
+    contactEmail: cleanEmail(account.contactEmail, ""),
+    // The booking page's own address (the same one a site's booking block frames).
+    bookingPageUrl: cleanString(account.bookingUrl, "", 400) || `https://book.claritygolf.app/${slug}`,
+    asksHandedness: capabilitiesFor(account.market).handedness === true,
+    lessonTypes,
+    coaches: catalog.coaches
+      .map(coachObject)
+      .filter((coach) => coach.active && coach.bookable && (!teaching.size || teaching.has(coach.id)))
+      .map((coach) => ({ coach_id: coach.id, name: coach.name, bio: coach.bio.slice(0, 400) })),
+    locations: catalog.locations
+      .map((location) => locationObject(location, catalog))
+      .filter((location) => location.active)
+      .map((location) => ({ name: location.name, address: location.address })),
+    notes,
+  };
+}
+
+/** The chat as a caller of the public API: the business's own website, with the public's rules. */
+function websitePrincipal(accountId: string): ApiPrincipal {
+  return {
+    keyId: "website-chat",
+    accountId,
+    mode: "live",
+    // No bookings:coach, so no tool can lift the booking page's rules.
+    scopes: new Set(["catalog:read", "bookings:read", "bookings:write"]),
+    source: "the website chat",
+  };
+}
+
+async function sendCodeEmail(accountId: string, businessName: string, session: ChatSession, raw: string) {
+  const email = cleanEmail(raw, "");
+  if (!email) return { sent: false, reason: "invalid_email" as const };
+  const code = await issueCode(session, email);
+  if (!code) return { sent: false, reason: "too_many" as const };
+  const result = await deliverEmail({
+    accountId,
+    to: email,
+    subject: `${code} is your code for ${businessName}`,
+    text: [
+      `Your code is ${code}`,
+      "",
+      `Type it into the chat on the ${businessName} website to confirm this is your email address. It lasts ${CODE_MINUTES} minutes.`,
+      "",
+      "If you did not ask for this, you can ignore it. Nothing has been booked.",
+    ].join("\n"),
+    idempotencyKey: `chat-code-${session.id}-${session.codesSent}`,
+  });
+  if (!result.sent) {
+    console.warn("chat:code_not_sent", accountId, result.reason, result.error);
+    return { sent: false, reason: "not_sent" as const };
+  }
+  return { sent: true };
+}
+
+let client: Anthropic | null = null;
+const liveCreate: CreateMessage = (params) => {
+  client ||= new Anthropic({ apiKey: env("ANTHROPIC_API_KEY"), maxRetries: 1, timeout: 25_000 });
+  return client.messages.create(params);
+};
+
+export async function handleChatRequest(req: Request, netlifyContext: { ip?: string } | null = null): Promise<Response> {
+  if (req.method !== "POST") return refuse(405, "method_not_allowed", "Send a message with POST.");
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return refuse(400, "invalid", "The message could not be read.");
+  }
+  const message = typeof body.message === "string" ? body.message.trim() : "";
+  if (!message) return refuse(400, "invalid", "Type a message first.");
+  if (message.length > MAX_MESSAGE_LENGTH) return refuse(400, "too_long", "That message is too long. Please shorten it.");
+
+  const business = await resolveBusiness(req, body);
+  if (!business) return refuse(404, "not_found", "There is no chat at this address.");
+  const { accountId, slug } = business;
+  const site = await readSite(accountId);
+  const assistant = site?.publishedSettings?.assistant;
+  if (!assistant?.enabled) return refuse(404, "chat_off", "There is no chat at this address.");
+  if (!env("ANTHROPIC_API_KEY")) {
+    console.error("chat:missing_anthropic_key");
+    return refuse(503, "unavailable", "The chat is not available just now.");
+  }
+
+  const visitor = visitorKey(req, netlifyContext);
+  const [visitorLimit, businessLimit] = await Promise.all([
+    checkRateLimit(`chat-visitor:${visitor}`, VISITOR_PER_MINUTE),
+    checkRateLimit(`chat-business:${accountId}`, BUSINESS_PER_MINUTE),
+  ]);
+  if (!visitorLimit.allowed || !businessLimit.allowed) {
+    return refuse(429, "slow_down", "That is a lot of messages. Give it a minute and try again.");
+  }
+  const dailyLimit = Number(env("CHAT_DAILY_MESSAGES", "")) || DEFAULT_DAILY_MESSAGES;
+  if (!(await countMessage(accountId, dailyLimit))) {
+    return refuse(429, "day_full", "The chat has had a very busy day and is resting. Please use the booking page, or try again tomorrow.");
+  }
+
+  let token = cleanString(body.session, "", 100);
+  let session = await readSession(token, accountId);
+  if (!session) ({ session, token } = await createSession(accountId));
+  if (session.messageCount >= MAX_MESSAGES_PER_CHAT) {
+    return refuse(409, "chat_full", "This chat has got long. Please start a new one.");
+  }
+  if (!(await claimSession(session.id))) {
+    return refuse(409, "busy", "Still answering your last message. One moment.");
+  }
+
+  try {
+    // A player signed in to their portal on this address has nothing to prove.
+    if (!session.verifiedEmail) {
+      const player = await readPlayerSession(playerSessionTokenFromRequest(req)).catch(() => null);
+      const email = player?.accountId === accountId ? cleanEmail(player.email, "") : "";
+      if (email) {
+        await markVerified(session.id, email);
+        session.verifiedEmail = email;
+      }
+    }
+
+    const principal = websitePrincipal(accountId);
+    let catalogPromise: Promise<Catalog> | null = null;
+    const catalog = () => (catalogPromise ||= loadCatalog(accountId, true));
+    const [loaded, settings] = await Promise.all([catalog(), readSettingsMap(accountId)]);
+    const account = coachAccountFromSettings(settings, accountId) as Record<string, any>;
+    const facts = businessFacts(loaded, account, slug, assistant.notes);
+    const current = session;
+
+    const tools: ChatToolContext = {
+      call: (method, path, options = {}) =>
+        callRoute(principal, { method, path, query: options.query, body: options.body }, { origin: new URL(req.url).origin, netlifyContext, catalog }),
+      timeZone: facts.timeZone,
+      asksHandedness: facts.asksHandedness,
+      verifiedEmail: () => current.verifiedEmail,
+      sendCode: (email) => sendCodeEmail(accountId, facts.name, current, email),
+      checkCode: (code) => redeemCode(current, code),
+      bookings: () => current.bookings,
+      recordBooking: async (booking) => {
+        current.bookings = [...current.bookings, booking];
+        await saveBookings(current.id, current.bookings);
+      },
+    };
+
+    const turn = await answer({ history: session.messages as Anthropic.MessageParam[], message, facts, tools, create: liveCreate });
+    await saveConversation(session.id, turn.messages);
+    await recordTokens(accountId, turn.inputTokens, turn.outputTokens).catch(() => undefined);
+    return json({ session: token, reply: turn.reply, verified: Boolean(session.verifiedEmail) });
+  } catch (error) {
+    console.error("chat:failed", accountId, error);
+    await releaseSession(session.id).catch(() => undefined);
+    return refuse(502, "failed", "Sorry, the chat could not answer just now. Please try again in a moment.");
+  }
+}
