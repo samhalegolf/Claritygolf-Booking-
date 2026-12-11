@@ -29,6 +29,7 @@
     "@capacitor/preferences": "^8.0.1",
     "@mediapipe/tasks-vision": "^1.0.1",
     "@netlify/functions": "^5.3.0",
+    "@stripe/connect-js": "^3.5.1",
     "@vitejs/plugin-react": "^5.1.1",
     "libphonenumber-js": "^1.11.17",
     "lucide-react": "^0.555.0",

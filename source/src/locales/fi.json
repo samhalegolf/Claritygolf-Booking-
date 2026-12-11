@@ -5326,5 +5326,20 @@
   "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "Vastattuasi palaat osoitteeseen {host}. Salli vain, jos aloitit tämän itse juuri äsken.",
   "You can disconnect it at any time in Settings › API & webhooks.": "Voit katkaista yhteyden milloin tahansa kohdasta Asetukset › API ja webhookit.",
   "Allow": "Salli",
-  "Don't allow": "Älä salli"
+  "Don't allow": "Älä salli",
+  "Part refunded": "Osittain hyvitetty",
+  "Your payment account": "Maksutilisi",
+  "View all": "Näytä kaikki",
+  "your payment account": "maksutiliäsi",
+  "The payment account could not be read.": "Maksutiliä ei voitu lukea.",
+  "Recent payments": "Viimeisimmät maksut",
+  "No card payments yet.": "Ei vielä korttimaksuja.",
+  "Card payment": "Korttimaksu",
+  "Open in Stripe": "Avaa Stripessä",
+  "Stripe's pages can't be shown here. Open Stripe to see everything.": "Stripen sivuja ei voi näyttää tässä. Avaa Stripe nähdäksesi kaiken.",
+  "Payouts": "Tilitykset",
+  "None on its way": "Ei tulossa",
+  "{amount} on {date}": "{amount}, {date}",
+  "Next payout": "Seuraava tilitys",
+  "Last payout": "Viimeisin tilitys"
 }

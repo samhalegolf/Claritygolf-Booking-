@@ -5326,5 +5326,20 @@
   "After you answer, you go back to {host}. Only allow this if you started it yourself, just now.": "Después de responder, volverás a {host}. Permítelo solo si lo has iniciado tú, ahora mismo.",
   "You can disconnect it at any time in Settings › API & webhooks.": "Puedes desconectarla en cualquier momento en Ajustes › API y webhooks.",
   "Allow": "Permitir",
-  "Don't allow": "No permitir"
+  "Don't allow": "No permitir",
+  "Part refunded": "Reembolso parcial",
+  "Your payment account": "Tu cuenta de pagos",
+  "View all": "Ver todo",
+  "your payment account": "tu cuenta de pagos",
+  "The payment account could not be read.": "No se pudo leer la cuenta de pagos.",
+  "Recent payments": "Pagos recientes",
+  "No card payments yet.": "Aún no hay pagos con tarjeta.",
+  "Card payment": "Pago con tarjeta",
+  "Open in Stripe": "Abrir en Stripe",
+  "Stripe's pages can't be shown here. Open Stripe to see everything.": "Las páginas de Stripe no se pueden mostrar aquí. Abre Stripe para verlo todo.",
+  "Payouts": "Transferencias",
+  "None on its way": "Ninguna en camino",
+  "{amount} on {date}": "{amount} el {date}",
+  "Next payout": "Próxima transferencia",
+  "Last payout": "Última transferencia"
 }
