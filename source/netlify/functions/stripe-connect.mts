@@ -11,11 +11,13 @@ import {
   syncClarityPay,
   type ClarityPayOrigin,
 } from "./_shared/clarity-pay.mts";
+import { createClarityPaySession, readClarityPayOverview } from "./_shared/clarity-pay-overview.mts";
 import { requireCoachActor } from "./_shared/coach-auth.mts";
 import { getDatabase } from "./_shared/database.mts";
 import { readSandboxAccount } from "./_shared/sandbox.mts";
 import {
   parseStripeConnection,
+  resolveStripeCredential,
   stripeCredentialStatus,
   stripePlatform,
   STRIPE_CONNECTION_SETTING,
@@ -35,6 +37,10 @@ import { json } from "./_shared/http.mts";
  *                                               redirects to the page in `from`
  *   GET  /api/stripe-connect/clarity-pay/refresh a fresh signup link, when
  *                                               the last one expired
+ *   GET  /api/stripe-connect/clarity-pay/overview balance, next payout and
+ *                                               the latest card payments
+ *   POST /api/stripe-connect/clarity-pay/session a pass for Stripe's embedded
+ *                                               pages (clarity-pay-overview.mts)
  *
  * Own Stripe, a Stripe sign-in to an existing account (Connect OAuth):
  *
@@ -139,6 +145,22 @@ async function finishClarityPay(req: Request): Promise<"on" | "pending" | "error
   const livemode = await businessLivemode(actor.accountId);
   if (!(await readClarityPayAccount(actor.accountId, livemode))) return "error";
   return (await syncClarityPay(actor.accountId, livemode)) === "active" ? "on" : "pending";
+}
+
+/**
+ * The Stripe account behind the Clarity Pay window. Owners and admins only:
+ * it is the business's money, not a coach's diary.
+ */
+async function clarityPayCredential(req: Request) {
+  const actor = await requireCoachActor(req);
+  if (!actor.isAdmin) {
+    throw Object.assign(new Error("Only an owner or admin can see the payment account."), { status: 403 });
+  }
+  const credential = resolveStripeCredential(await readSetting(actor.accountId, STRIPE_CONNECTION_SETTING));
+  if (credential.route !== "clarity_pay") {
+    throw Object.assign(new Error("Clarity Pay is not on."), { status: 409 });
+  }
+  return credential;
 }
 
 async function startConnect(req: Request) {
@@ -292,6 +314,12 @@ export default async function handler(req: Request) {
       } catch {
         return redirect(clarityPayReturnPath(from, "error"));
       }
+    }
+    if (req.method === "GET" && action === "clarity-pay/overview") {
+      return json(await readClarityPayOverview(await clarityPayCredential(req)));
+    }
+    if (req.method === "POST" && action === "clarity-pay/session") {
+      return json(await createClarityPaySession(await clarityPayCredential(req)));
     }
     if (req.method === "POST" && action === "connect") return json(await startConnect(req));
     if (req.method === "POST" && action === "disconnect") return json(await disconnect(req));

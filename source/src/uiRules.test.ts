@@ -155,6 +155,12 @@ const SET_FROM_JS: Array<{ name: string; setBy: string }> = [
   { name: "--band-offset", setBy: "useCalendarController.tsx" },
   { name: "--tile-dx", setBy: "PlayerVideoShelf.tsx" },
   { name: "--tile-dy", setBy: "PlayerVideoShelf.tsx" },
+  // The site builder's free layout: the grid a section is drawn on and how
+  // many rows one item spans, set inline per section and per item.
+  { name: "--site-canvas-columns", setBy: "CanvasBlock.tsx" },
+  { name: "--site-canvas-rows", setBy: "CanvasBlock.tsx" },
+  { name: "--site-canvas-row", setBy: "CanvasBlock.tsx" },
+  { name: "--site-canvas-h", setBy: "CanvasBlock.tsx" },
 ];
 // Not here on purpose: --playhead-pos. It is read once, as
 // `width: var(--playhead-pos, 0%)`, and set by nothing at all -- so the
