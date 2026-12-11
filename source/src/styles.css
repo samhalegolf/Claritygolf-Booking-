@@ -15843,6 +15843,151 @@
 /* Back from Stripe's Clarity Pay signup: the outcome, once, on the page the
    coach started from (the hub, or Billing › Settings). Green only when it is
    actually on; "almost there" and a failed signup stay neutral. */
+/* The Clarity Pay card on the Billing dashboard, and the window it opens. */
+.clarity-pay-card {
+  display: grid;
+  gap: var(--c-space-6);
+  cursor: pointer;
+}
+
+.clarity-pay-card:hover {
+  border-color: var(--c-text-disabled);
+}
+
+.clarity-pay-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--c-space-5);
+  margin: 0;
+}
+
+.clarity-pay-figures > div {
+  padding: var(--c-space-5) var(--c-space-6);
+  border-radius: var(--c-radius-control);
+  background: var(--c-surface-soft);
+}
+
+.clarity-pay-figures dt {
+  color: var(--c-muted);
+  font-size: var(--c-size-group);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.clarity-pay-figures dd {
+  margin: var(--c-space-1) 0 0;
+  color: var(--c-text);
+  font-size: var(--c-size-card-heading);
+  font-weight: 700;
+}
+
+.clarity-pay-recent > span {
+  display: block;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.clarity-pay-recent p {
+  margin: var(--c-space-3) 0 0;
+}
+
+.clarity-pay-recent ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-pay-recent li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--c-space-6);
+  padding: var(--c-space-4) 0;
+  border-bottom: 1px solid var(--c-border-soft);
+}
+
+.clarity-pay-recent li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.clarity-pay-recent li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clarity-pay-recent li strong {
+  overflow: hidden;
+  font-size: var(--c-size-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clarity-pay-recent li b {
+  white-space: nowrap;
+}
+
+.clarity-pay-recent li.is-refunded b,
+.clarity-pay-recent li.is-failed b {
+  color: var(--c-muted);
+  text-decoration: line-through;
+}
+
+.clarity-pay-window .workspace-overlay-panel {
+  width: min(1080px, 100%);
+  height: min(860px, calc(100vh - 48px));
+}
+
+.clarity-pay-window .workspace-overlay-body {
+  display: grid;
+  align-content: start;
+  gap: var(--c-space-6);
+}
+
+.clarity-pay-window-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--c-space-4);
+}
+
+.clarity-pay-window-actions a {
+  color: var(--c-text);
+  text-decoration: none;
+}
+
+.clarity-pay-tabs {
+  display: flex;
+  gap: var(--c-space-2);
+  border-bottom: 1px solid var(--c-border-soft);
+}
+
+.clarity-pay-tabs button {
+  padding: var(--c-space-3) var(--c-space-5);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--c-muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.clarity-pay-tabs button.active {
+  border-bottom-color: var(--c-accent);
+  color: var(--c-text);
+}
+
+.clarity-pay-frame {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .clarity-pay-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .clarity-pay-return {
   display: flex;
   align-items: flex-start;
