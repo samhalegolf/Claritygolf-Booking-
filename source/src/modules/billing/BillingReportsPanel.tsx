@@ -237,7 +237,12 @@ export function BillingReportsPanel({
                 <button {...statProps("gst")}>
                   <span>{t("Net {taxName}", { taxName: summary.taxName })}</span>
                   <strong>{money(Math.abs(summary.gst.net))}</strong>
-                  <small>{summary.gst.net >= 0 ? "payable" : "refund"} · {summary.taxRate}%</small>
+                  <small>
+                    {summary.gst.net >= 0 ? "payable" : "refund"} · {summary.taxRate}%
+                    {summary.gst.unclassified.count
+                      ? ` · ${t("{count} expenses not yet classified", { count: summary.gst.unclassified.count })}`
+                      : ""}
+                  </small>
                 </button>
               )}
             </div>
@@ -297,7 +302,7 @@ export function BillingReportsPanel({
                       <th>{t("Date")}</th>
                       <th>{t("Description")}</th>
                       <th>{t("Category")}</th>
-                      <th className="report-num">{t("{taxName} (est.)", { taxName: summary.taxName })}</th>
+                      <th className="report-num">{summary.taxName}</th>
                       <th className="report-num">{t("Amount")}</th>
                     </tr>
                   </thead>
@@ -307,7 +312,7 @@ export function BillingReportsPanel({
                         <td>{item.date}</td>
                         <td>{item.vendor ? `${item.description} · ${item.vendor}` : item.description}</td>
                         <td>{item.categoryName}</td>
-                        <td className="report-num">{money(item.tax)}</td>
+                        <td className="report-num">{item.gstStatus === "unknown" ? "?" : money(item.tax)}</td>
                         <td className="report-num">{money(item.amount)}</td>
                       </tr>
                     ))}

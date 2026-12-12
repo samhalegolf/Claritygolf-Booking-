@@ -63,6 +63,8 @@ import { canHoldCredit, voucherRedemption, voucherSaleLines } from "./_shared/vo
 import { currencyForAccountSettings, localeForCountry } from "./_shared/locale.mts";
 import { cleanMessageLanguage, messageText } from "./_shared/message-language.mts";
 import { taxDefaultsForCountry } from "./_shared/region.mts";
+import { parseExcludeTerms, ruleWords } from "./_shared/bank-expense-rules.mts";
+import { resolveExpenseGst, type GstVendor } from "./_shared/expense-gst.mts";
 import { receiptHtml, receiptPage, receiptTax, receiptText, type ReceiptModel } from "./_shared/pos-receipt.mts";
 import {
   createStripeCheckoutSession as createStripeCheckoutSessionWith,
@@ -972,11 +974,43 @@ function cleanExpensePayload(raw: Record<string, unknown>) {
     currency: cleanText(raw?.currency, "NZD", 8).toUpperCase(),
     expense_date: /^\d{4}-\d{2}-\d{2}$/.test(expenseDate) ? expenseDate : nowIso().slice(0, 10),
     note: cleanString(raw?.note, "", 600) || null,
+    // The coach's own GST answer for this expense. Anything else means "work it out".
+    gst_override: raw?.gstOverride === "paid" || raw?.gstOverride === "none" ? raw.gstOverride : null,
   };
 }
 
-function expenseRowToApi(row: Record<string, unknown>) {
+// An expense row read with its receipt embedded (billing_expenses.receipt_id).
+const EXPENSE_SELECT = "*,receipt:billing_expense_receipts(id,gst_status,gst_amount,total,vendor_name)";
+
+type ExpenseGstContext = { vendors: GstVendor[]; taxRate: number };
+
+async function loadExpenseGstContext(accountId: string): Promise<ExpenseGstContext> {
+  const [vendors, tax] = await Promise.all([listGstVendorRows(accountId), resolveReportTaxConfig(accountId)]);
+  return { vendors: vendors.map(gstVendorRowToApi), taxRate: tax.taxRate };
+}
+
+function expenseGst(row: Record<string, unknown>, context: ExpenseGstContext) {
+  const receipt = row.receipt as Record<string, unknown> | null | undefined;
+  return resolveExpenseGst(
+    {
+      amount: Number(row.amount) || 0,
+      vendor: row.vendor as string | null,
+      description: row.description as string | null,
+      gstOverride: row.gst_override as string | null,
+      receipt: receipt
+        ? { gstStatus: String(receipt.gst_status), gstAmount: Number(receipt.gst_amount) || 0, total: Number(receipt.total) || 0 }
+        : null,
+    },
+    context.vendors,
+    context.taxRate,
+  );
+}
+
+function expenseRowToApi(row: Record<string, unknown>, context: ExpenseGstContext) {
   return {
+    gstOverride: row.gst_override === "paid" || row.gst_override === "none" ? row.gst_override : "",
+    receiptId: row.receipt_id || "",
+    gst: expenseGst(row, context),
     id: row.id,
     description: row.description,
     vendor: row.vendor || "",
@@ -1000,9 +1034,10 @@ async function listExpenses(accountId: string, url: URL) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(from)) filters.push(`expense_date=gte.${encodeFilter(from)}`);
   if (/^\d{4}-\d{2}-\d{2}$/.test(to)) filters.push(`expense_date=lte.${encodeFilter(to)}`);
   const rows = await supabase("billing_expenses", {
-    query: `select=*&${filters.join("&")}&order=expense_date.desc,created_at.desc&limit=200`,
+    query: `select=${EXPENSE_SELECT}&${filters.join("&")}&order=expense_date.desc,created_at.desc&limit=200`,
   });
-  return { expenses: rows.map(expenseRowToApi) };
+  const context = await loadExpenseGstContext(accountId);
+  return { expenses: rows.map((row: Record<string, unknown>) => expenseRowToApi(row, context)) };
 }
 
 async function createExpense(accountId: string, body: Record<string, unknown>) {
@@ -1019,7 +1054,7 @@ async function createExpense(accountId: string, body: Record<string, unknown>) {
     updated_at: nowIso(),
   };
   await supabase("billing_expenses", { method: "POST", body: [row], prefer: "return=minimal" });
-  return { expense: expenseRowToApi(row) };
+  return { expense: expenseRowToApi(row, await loadExpenseGstContext(accountId)) };
 }
 
 async function updateExpense(accountId: string, id: string, body: Record<string, unknown>) {
@@ -1033,14 +1068,170 @@ async function updateExpense(accountId: string, id: string, body: Record<string,
     updated_at: nowIso(),
   };
   if (typeof body?.voided === "boolean") patch.voided = body.voided;
+  // A save that does not mention GST (Void / Restore) leaves the answer alone.
+  if (body?.gstOverride === undefined) delete patch.gst_override;
   const rows = await supabase("billing_expenses", {
     method: "PATCH",
-    query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+    query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}&select=${EXPENSE_SELECT}`,
     body: patch,
     prefer: "return=representation",
   });
   if (!rows.length) throw Object.assign(new Error("Expense not found."), { status: 404 });
-  return { expense: expenseRowToApi(rows[0]) };
+  return { expense: expenseRowToApi(rows[0], await loadExpenseGstContext(accountId)) };
+}
+
+// --- Expense receipts ----------------------------------------------------------
+// A receipt kept natively: the lines, the totals, whether GST was charged, and
+// a link back to the original. Read-only here; receipts are filed against
+// expenses as they are found.
+
+async function getExpenseReceipt(accountId: string, id: string) {
+  const rows = await supabase("billing_expense_receipts", {
+    query: `select=*&id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
+  });
+  if (!rows.length) throw Object.assign(new Error("Receipt not found."), { status: 404 });
+  const row = rows[0] as Record<string, unknown>;
+  const lines = Array.isArray(row.line_items) ? (row.line_items as Record<string, unknown>[]) : [];
+  return {
+    receipt: {
+      id: row.id,
+      vendorName: row.vendor_name,
+      vendorGstNumber: row.vendor_gst_number || "",
+      receiptNumber: row.receipt_number || "",
+      receiptDate: row.receipt_date || "",
+      currency: row.currency,
+      subtotal: row.subtotal === null ? null : Number(row.subtotal) || 0,
+      gstAmount: Number(row.gst_amount) || 0,
+      total: Number(row.total) || 0,
+      gstStatus: row.gst_status,
+      lineItems: lines.map((line) => ({
+        description: String(line?.description ?? ""),
+        quantity: line?.quantity === undefined || line?.quantity === null ? null : Number(line.quantity) || 0,
+        amount: Number(line?.amount) || 0,
+      })),
+      source: row.source,
+      sourceUrl: row.source_url || "",
+      sourceSubject: row.source_subject || "",
+      sourceSender: row.source_sender || "",
+      note: row.note || "",
+    },
+  };
+}
+
+// --- GST register ----------------------------------------------------------------
+// One row per business bought from, saying whether it charges GST. An expense
+// with no receipt of its own takes its answer from the row whose wording it
+// matches (see _shared/expense-gst.mts).
+
+const GST_VENDOR_BASES = ["receipt", "nz_registered", "overseas", "exempt", "manual"];
+
+async function listGstVendorRows(accountId: string) {
+  return (await supabase("billing_gst_vendors", {
+    query: `select=*&account_id=eq.${encodeFilter(accountId)}&order=name.asc`,
+  })) as Record<string, unknown>[];
+}
+
+function gstVendorRowToApi(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    name: String(row.name || ""),
+    matchText: String(row.match_text || ""),
+    excludeTerms: Array.isArray(row.exclude_terms) ? (row.exclude_terms as string[]) : [],
+    gstStatus: row.gst_status === "paid" ? ("paid" as const) : ("none" as const),
+    basis: String(row.basis || "manual"),
+    gstNumber: String(row.gst_number || ""),
+    nzbn: String(row.nzbn || ""),
+    note: String(row.note || ""),
+  };
+}
+
+// The register, with how many expenses and receipts sit behind each row.
+async function listGstVendors(accountId: string) {
+  const [vendorRows, expenseRows, receiptRows, tax] = await Promise.all([
+    listGstVendorRows(accountId),
+    supabase("billing_expenses", {
+      query: `select=amount,vendor,description,gst_override,receipt:billing_expense_receipts(gst_status,gst_amount,total)&account_id=eq.${encodeFilter(accountId)}&voided=is.false&order=expense_date.desc&limit=5000`,
+    }) as Promise<Record<string, unknown>[]>,
+    supabase("billing_expense_receipts", {
+      query: `select=vendor_id&account_id=eq.${encodeFilter(accountId)}&vendor_id=not.is.null&limit=5000`,
+    }) as Promise<Record<string, unknown>[]>,
+    resolveReportTaxConfig(accountId),
+  ]);
+  const vendors = vendorRows.map(gstVendorRowToApi);
+  const context = { vendors, taxRate: tax.taxRate };
+  const expenseCounts = new Map<string, number>();
+  // Expenses nothing answers for, grouped by vendor so they can be added.
+  const unknown = new Map<string, { label: string; count: number; total: number }>();
+  for (const row of expenseRows) {
+    const gst = expenseGst(row, context);
+    if (gst.vendorId) expenseCounts.set(gst.vendorId, (expenseCounts.get(gst.vendorId) || 0) + 1);
+    if (gst.status !== "unknown") continue;
+    const label = cleanString(row.vendor, "", 140) || cleanString(row.description, "", 140) || "Unnamed";
+    const bucket = unknown.get(label.toLowerCase()) || { label, count: 0, total: 0 };
+    bucket.count += 1;
+    bucket.total += Number(row.amount) || 0;
+    unknown.set(label.toLowerCase(), bucket);
+  }
+  const receiptCounts = new Map<string, number>();
+  for (const row of receiptRows) {
+    const id = String(row.vendor_id);
+    receiptCounts.set(id, (receiptCounts.get(id) || 0) + 1);
+  }
+  return {
+    vendors: vendors.map((vendor) => ({
+      ...vendor,
+      expenseCount: expenseCounts.get(vendor.id) || 0,
+      receiptCount: receiptCounts.get(vendor.id) || 0,
+    })),
+    unknown: [...unknown.values()]
+      .map((bucket) => ({ ...bucket, total: round2(bucket.total) }))
+      .sort((a, b) => b.total - a.total),
+  };
+}
+
+async function saveGstVendor(accountId: string, id: string, body: Record<string, unknown>) {
+  const name = cleanString(body?.name, "", 140);
+  const matchText = ruleWords(cleanString(body?.matchText, "", 200) || name).join(" ");
+  if (!name) throw Object.assign(new Error("Name the business."), { status: 400 });
+  if (!matchText) throw Object.assign(new Error("Give at least one word to match on."), { status: 400 });
+  if (body?.gstStatus !== "paid" && body?.gstStatus !== "none") {
+    throw Object.assign(new Error("Say whether this business charges GST."), { status: 400 });
+  }
+  const basis = cleanString(body?.basis, "manual", 20);
+  const row = {
+    name,
+    match_text: matchText,
+    exclude_terms: parseExcludeTerms(body?.excludeTerms),
+    gst_status: body.gstStatus,
+    // Saved by the coach, so it is theirs: receipts stop changing it.
+    basis: GST_VENDOR_BASES.includes(basis) ? basis : "manual",
+    gst_number: cleanString(body?.gstNumber, "", 40) || null,
+    nzbn: cleanString(body?.nzbn, "", 20) || null,
+    note: cleanString(body?.note, "", 400) || null,
+    updated_at: nowIso(),
+  };
+  if (!id) {
+    const created = { id: randomUUID(), account_id: accountId, ...row, created_at: nowIso() };
+    await supabase("billing_gst_vendors", { method: "POST", body: [created], prefer: "return=minimal" });
+    return { vendor: gstVendorRowToApi(created) };
+  }
+  const rows = await supabase("billing_gst_vendors", {
+    method: "PATCH",
+    query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+    body: row,
+    prefer: "return=representation",
+  });
+  if (!rows.length) throw Object.assign(new Error("Register entry not found."), { status: 404 });
+  return { vendor: gstVendorRowToApi(rows[0]) };
+}
+
+async function deleteGstVendor(accountId: string, id: string) {
+  await supabase("billing_gst_vendors", {
+    method: "DELETE",
+    query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+    prefer: "return=minimal",
+  });
+  return { ok: true };
 }
 
 // Bulk import from a bank CSV. Each row is inserted individually (not one
@@ -2097,7 +2288,7 @@ type ReportBasis = "invoice" | "payment";
 function parseReportBasis(url: URL): ReportBasis {
   return url.searchParams.get("basis") === "payment" ? "payment" : "invoice";
 }
-type ReportExpenseRow = { id: string; description: string; vendor: string | null; expense_date: string; amount: unknown; category_id: string | null; category_name_snapshot: string | null };
+type ReportExpenseRow = { id: string; description: string; vendor: string | null; expense_date: string; amount: unknown; category_id: string | null; category_name_snapshot: string | null; gst_override: string | null; receipt: Record<string, unknown> | null };
 type ReportAgingRow = { invoice_number: string; customer_name: string; issue_date: string; due_date: string | null; total: unknown; amount_paid: unknown };
 
 async function buildReportSummary(accountId: string, url: URL) {
@@ -2127,7 +2318,7 @@ async function buildReportSummary(accountId: string, url: URL) {
       query: `select=id,invoice_number,issue_date,paid_at,total,tax_total,amount_paid,status,customer_name&account_id=eq.${encodeFilter(accountId)}${invoiceQuery}`,
     }),
     supabase("billing_expenses", {
-      query: `select=id,description,vendor,expense_date,amount,category_id,category_name_snapshot&account_id=eq.${encodeFilter(accountId)}&voided=is.false&expense_date=gte.${encodeFilter(rangeStart)}&expense_date=lte.${encodeFilter(rangeEnd)}`,
+      query: `select=id,description,vendor,expense_date,amount,category_id,category_name_snapshot,gst_override,receipt:billing_expense_receipts(gst_status,gst_amount,total)&account_id=eq.${encodeFilter(accountId)}&voided=is.false&expense_date=gte.${encodeFilter(rangeStart)}&expense_date=lte.${encodeFilter(rangeEnd)}`,
     }),
     supabase("billing_invoices", {
       query: `select=invoice_number,customer_name,issue_date,due_date,total,amount_paid&account_id=eq.${encodeFilter(accountId)}&status=in.(${AGING_STATUSES.join(",")})`,
@@ -2201,13 +2392,28 @@ async function buildReportSummary(accountId: string, url: URL) {
     .filter((category) => excludedCategories.has(category.categoryId))
     .map((category) => category.categoryName);
 
-  // GST: collected on income invoices vs the GST content of GST-inclusive
-  // expenses (amount * rate/(100+rate)). Expenses aren't tagged taxable/exempt,
-  // so onExpenses treats every expense as GST-inclusive - an estimate, not a
-  // filed figure.
+  // GST: collected on income invoices vs the GST inside the expenses. Each
+  // expense answers for itself (its receipt, the GST register, the bank's
+  // wording: see _shared/expense-gst.mts). One nothing answers for claims no
+  // GST and is counted in `unclassified`, so the figure never overstates.
   const gstCollected = round2(taxCollected);
-  const expenseTaxShare = tax.taxRate > 0 ? tax.taxRate / (100 + tax.taxRate) : 0;
-  const gstOnExpenses = round2(expenseTotal * expenseTaxShare);
+  const gstVendors = (await listGstVendorRows(accountId)).map(gstVendorRowToApi);
+  const gstContext = { vendors: gstVendors, taxRate: tax.taxRate };
+  const expenseGstById = new Map(
+    includedExpenseRows.map((row) => [row.id, expenseGst(row as unknown as Record<string, unknown>, gstContext)]),
+  );
+  let gstOnExpensesSum = 0;
+  let gstUnclassifiedCount = 0;
+  let gstUnclassifiedTotal = 0;
+  for (const row of includedExpenseRows) {
+    const gst = expenseGstById.get(row.id);
+    gstOnExpensesSum += gst?.amount || 0;
+    if (gst?.status === "unknown") {
+      gstUnclassifiedCount += 1;
+      gstUnclassifiedTotal += Number(row.amount) || 0;
+    }
+  }
+  const gstOnExpenses = round2(gstOnExpensesSum);
 
   // Month-by-month income vs expenses.
   const months = monthsBetween(rangeStartDate, rangeEndDate).map((month) => {
@@ -2311,14 +2517,20 @@ async function buildReportSummary(accountId: string, url: URL) {
           vendor: row.vendor || "",
           categoryName: row.category_name_snapshot || "Uncategorised",
           amount: round2(Number(row.amount) || 0),
-          tax: round2((Number(row.amount) || 0) * expenseTaxShare),
+          tax: expenseGstById.get(row.id)?.amount || 0,
+          gstStatus: expenseGstById.get(row.id)?.status || "unknown",
         })),
       byCategory,
       excludedCategoryIds: [...excludedCategories],
       excludedCategoryNames,
     },
     netProfit: round2(incomeTotal - expenseTotal),
-    gst: { collected: gstCollected, onExpenses: gstOnExpenses, net: round2(gstCollected - gstOnExpenses) },
+    gst: {
+      collected: gstCollected,
+      onExpenses: gstOnExpenses,
+      net: round2(gstCollected - gstOnExpenses),
+      unclassified: { count: gstUnclassifiedCount, total: round2(gstUnclassifiedTotal) },
+    },
     months,
     topCustomers,
     aging: { asOf: formatDateOnly(today), ...aging, invoices: agingInvoices.slice(0, 60) },
@@ -8415,6 +8627,17 @@ export default async function handler(req: Request) {
     if (action === "expenses/import" && req.method === "POST") return json(await importExpenses(accountId, await parseBody(req)));
     if (action.startsWith("expenses/") && (req.method === "PUT" || req.method === "PATCH")) {
       return json(await updateExpense(accountId, action.slice("expenses/".length), await parseBody(req)));
+    }
+    if (action.startsWith("receipts/") && req.method === "GET") {
+      return json(await getExpenseReceipt(accountId, action.slice("receipts/".length)));
+    }
+    if (action === "gst-vendors" && req.method === "GET") return json(await listGstVendors(accountId));
+    if (action === "gst-vendors" && req.method === "POST") return json(await saveGstVendor(accountId, "", await parseBody(req)), 201);
+    if (action.startsWith("gst-vendors/") && (req.method === "PUT" || req.method === "PATCH")) {
+      return json(await saveGstVendor(accountId, action.slice("gst-vendors/".length), await parseBody(req)));
+    }
+    if (action.startsWith("gst-vendors/") && req.method === "DELETE") {
+      return json(await deleteGstVendor(accountId, action.slice("gst-vendors/".length)));
     }
 
     if (action === "invoices" && req.method === "GET") return json(await listInvoices(accountId, url));

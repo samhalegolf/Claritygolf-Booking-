@@ -269,7 +269,7 @@ export type BillingReportSummary = {
   expenses: {
     total: number;
     count: number;
-    items: Array<{ id: string; date: string; description: string; vendor: string; categoryName: string; amount: number; tax: number }>;
+    items: Array<{ id: string; date: string; description: string; vendor: string; categoryName: string; amount: number; tax: number; gstStatus: "paid" | "none" | "unknown" }>;
     byCategory: Array<{ categoryId: string; categoryName: string; total: number; count: number }>;
     // Whole-report category filter: totals above already exclude these; the
     // names drive the "Filtered — excludes: …" banner + export annotation.
@@ -277,7 +277,8 @@ export type BillingReportSummary = {
     excludedCategoryNames?: string[];
   };
   netProfit: number;
-  gst: { collected: number; onExpenses: number; net: number };
+  // `unclassified`: expenses nothing says the GST position of. No GST is claimed on them.
+  gst: { collected: number; onExpenses: number; net: number; unclassified: { count: number; total: number } };
   months: Array<{ label: string; monthStart: string; income: number; expenses: number; net: number }>;
   topCustomers: Array<{ customerName: string; total: number; invoiceCount: number }>;
   aging: {
@@ -496,6 +497,57 @@ export type BillingExpense = {
   categoryName: string;
   note: string;
   voided: boolean;
+  /** The coach's own GST answer for this expense; "" means work it out. */
+  gstOverride: "" | "paid" | "none";
+  /** The receipt kept for this expense, if any. */
+  receiptId: string;
+  gst: BillingExpenseGst;
+};
+
+// Whether GST was paid on an expense, and what that answer rests on.
+// Worked out by the server: netlify/functions/_shared/expense-gst.mts.
+export type BillingExpenseGst = {
+  status: "paid" | "none" | "unknown";
+  basis: "manual" | "receipt" | "register" | "transaction" | "unknown";
+  amount: number;
+  vendorId: string;
+  vendorName: string;
+};
+
+// A receipt kept natively, with a link back to the original.
+export type BillingExpenseReceipt = {
+  id: string;
+  vendorName: string;
+  vendorGstNumber: string;
+  receiptNumber: string;
+  receiptDate: string;
+  currency: string;
+  subtotal: number | null;
+  gstAmount: number;
+  total: number;
+  /** "unknown": the receipt gives a total but does not say whether GST is in it. */
+  gstStatus: "paid" | "none" | "unknown";
+  lineItems: Array<{ description: string; quantity: number | null; amount: number }>;
+  source: "gmail" | "upload" | "manual";
+  sourceUrl: string;
+  sourceSubject: string;
+  sourceSender: string;
+  note: string;
+};
+
+// One row of the GST register: a business, and whether it charges GST.
+export type BillingGstVendor = {
+  id: string;
+  name: string;
+  matchText: string;
+  excludeTerms: string[];
+  gstStatus: "paid" | "none";
+  basis: string;
+  gstNumber: string;
+  nzbn: string;
+  note: string;
+  expenseCount: number;
+  receiptCount: number;
 };
 
 // --- Coupons (gift vouchers) -------------------------------------------------
