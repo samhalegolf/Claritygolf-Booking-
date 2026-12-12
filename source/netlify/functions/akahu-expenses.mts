@@ -4,13 +4,15 @@ import {
   approveBankExpenseCandidate,
   approveManyBankExpenseCandidates,
   autoApproveBankExpenses,
-  deleteBankExpenseRule,
+  autoApproveBankIncome,
+  bankDirection,
+  deleteBankRule,
   ignoreBankExpenseCandidate,
   ignoreManyBankExpenseCandidates,
   listBankExpenseCandidates,
-  listBankExpenseRules,
-  previewBankExpenseRule,
-  saveBankExpenseRule,
+  listBankRules,
+  previewBankRule,
+  saveBankRule,
 } from "./_shared/akahu.mts";
 import { json } from "./_shared/http.mts";
 
@@ -25,12 +27,13 @@ import { json } from "./_shared/http.mts";
 //   { action: "ignore", id }
 //   { action: "approveMany", ids, categoryId?, categoryName? }
 //   { action: "ignoreMany", ids }
-// Auto Expense favourites (rules that approve matching transactions unasked):
-//   { action: "listRules" }
-//   { action: "saveRule", rule: { id?, label, matchText, excludeTerms, categoryId?, categoryName? } }
+// Auto Approve favourites (rules that approve matching transactions unasked).
+// Each takes direction: "out" for expenses (the default), "in" for income:
+//   { action: "listRules", direction? }
+//   { action: "saveRule", direction?, rule: { id?, label, matchText, excludeTerms, categoryId?, categoryName? } }
 //   { action: "deleteRule", id }
-//   { action: "previewRule", matchText, excludeTerms }   what a wording covers
-//   { action: "applyRules" }   approve what the favourites match right now
+//   { action: "previewRule", direction?, matchText, excludeTerms }   what a wording covers
+//   { action: "applyRules", direction? }   approve what the favourites match right now
 
 
 function cleanId(value: unknown) {
@@ -89,23 +92,24 @@ export default async function handler(req: Request) {
       );
     }
 
+    const direction = bankDirection(body?.direction);
     if (action === "listRules") {
-      return json({ rules: await listBankExpenseRules(accountId) });
+      return json({ rules: await listBankRules(accountId, direction) });
     }
     if (action === "saveRule") {
       const rule = body?.rule && typeof body.rule === "object" ? (body.rule as Record<string, unknown>) : {};
-      return json({ rule: await saveBankExpenseRule(accountId, rule) });
+      return json({ rule: await saveBankRule(accountId, direction, rule) });
     }
     if (action === "deleteRule") {
       const id = cleanId(body?.id);
       if (!id) return json({ error: "bad_request", message: "Missing favourite id." }, 400);
-      return json(await deleteBankExpenseRule(accountId, id));
+      return json(await deleteBankRule(accountId, id));
     }
     if (action === "previewRule") {
-      return json(await previewBankExpenseRule(accountId, body && typeof body === "object" ? body : {}));
+      return json(await previewBankRule(accountId, direction, body && typeof body === "object" ? body : {}));
     }
     if (action === "applyRules") {
-      return json(await autoApproveBankExpenses(accountId));
+      return json(direction === "in" ? await autoApproveBankIncome(accountId) : await autoApproveBankExpenses(accountId));
     }
 
     return json({ error: "unknown_action", message: "Unknown bank-expense action." }, 400);

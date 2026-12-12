@@ -4,9 +4,8 @@
 // bank_transactions staging ledger (keyed by the Akahu transaction id, so every
 // sync is idempotent). That ledger then fans out to two billing flows:
 //   - money OUT (debits)  → expense candidates (billing_expenses)
-//   - money IN  (credits) → payment reconciliation against billing_invoices
-// Phase 1 (this file) owns ingest + mapping + backfill; the expense /
-// reconciliation fan-out lands in later phases.
+//   - money IN  (credits) → matched to an invoice (billing_invoices), or
+//                           approved as income that has no invoice
 //
 // Self-contained on purpose (its own Supabase + Akahu REST helpers), same shape
 // as stripe-billing.mts — it owns nothing outside bank_transactions (and, for
@@ -419,9 +418,17 @@ export async function approveManyBankExpenseCandidates(
   return { ok: true, approved: approved.length, skipped: ids.length - approved.length };
 }
 
-// --- Auto Expense favourites -------------------------------------------------
-// Saved rules that approve matching money-out transactions without review. The
-// matching itself is in bank-expense-rules.mts (shared with the app's preview).
+// --- Auto Approve favourites -------------------------------------------------
+// Saved rules that approve matching transactions without review: money out as
+// expenses, money in as income. One table (bank_expense_rules, named before it
+// held both) and one matcher, bank-expense-rules.mts, shared with the app's
+// preview. A favourite belongs to one direction and never matches the other.
+
+export type BankDirection = "in" | "out";
+
+export function bankDirection(value: unknown): BankDirection {
+  return value === "in" ? "in" : "out";
+}
 
 export type BankExpenseRule = {
   id: string;
@@ -443,15 +450,16 @@ function ruleFromRow(row: Record<string, any>): BankExpenseRule {
   };
 }
 
-export async function listBankExpenseRules(accountId: string): Promise<BankExpenseRule[]> {
+export async function listBankRules(accountId: string, direction: BankDirection): Promise<BankExpenseRule[]> {
   const rows = await supabase("bank_expense_rules", {
-    query: `select=*&account_id=eq.${encodeFilter(accountId)}&order=label.asc`,
+    query: `select=*&account_id=eq.${encodeFilter(accountId)}&direction=eq.${direction}&order=label.asc`,
   });
   return (Array.isArray(rows) ? rows : []).map(ruleFromRow);
 }
 
-/** Create a favourite, or update the one with this id. */
-export async function saveBankExpenseRule(accountId: string, input: Record<string, unknown>) {
+/** Create a favourite, or update the one with this id. A favourite keeps the
+ *  direction it was created with. */
+export async function saveBankRule(accountId: string, direction: BankDirection, input: Record<string, unknown>) {
   const label = cleanString(input.label, "", 200);
   const matchText = ruleWords(cleanString(input.matchText, "", 500)).join(" ");
   if (!label) throw Object.assign(new Error("Give the favourite a label."), { status: 400 });
@@ -470,21 +478,21 @@ export async function saveBankExpenseRule(accountId: string, input: Record<strin
   const rows = id
     ? await supabase("bank_expense_rules", {
         method: "PATCH",
-        query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+        query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}&direction=eq.${direction}`,
         prefer: "return=representation",
         body: fields,
       })
     : await supabase("bank_expense_rules", {
         method: "POST",
         prefer: "return=representation",
-        body: [{ id: randomUUID(), account_id: accountId, ...fields }],
+        body: [{ id: randomUUID(), account_id: accountId, direction, ...fields }],
       });
   const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) throw Object.assign(new Error("Favourite not found."), { status: 404 });
   return ruleFromRow(row);
 }
 
-export async function deleteBankExpenseRule(accountId: string, id: string) {
+export async function deleteBankRule(accountId: string, id: string) {
   await supabase("bank_expense_rules", {
     method: "DELETE",
     query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
@@ -492,13 +500,13 @@ export async function deleteBankExpenseRule(accountId: string, id: string) {
   return { ok: true, id };
 }
 
-/** Every money-out transaction still waiting for review, newest first. */
-async function waitingMoneyOut(accountId: string) {
+/** Every transaction in one direction still waiting for review, newest first. */
+async function waitingMoney(accountId: string, direction: BankDirection) {
   const all: Record<string, any>[] = [];
   const pageSize = 1000;
   for (let offset = 0; ; offset += pageSize) {
     const rows = (await supabase("bank_transactions", {
-      query: `select=id,date,amount,description,merchant_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.out&status=eq.unreviewed&order=date.desc,id.asc&limit=${pageSize}&offset=${offset}`,
+      query: `select=id,date,amount,description,merchant_name,type,meta_particulars,meta_code,meta_reference&account_id=eq.${encodeFilter(accountId)}&direction=eq.${direction}&status=eq.unreviewed&order=date.desc,id.asc&limit=${pageSize}&offset=${offset}`,
     })) as Record<string, any>[];
     all.push(...rows);
     if (rows.length < pageSize) break;
@@ -508,12 +516,12 @@ async function waitingMoneyOut(accountId: string) {
 
 /** What a wording would cover before it is saved: how many waiting
  *  transactions it matches, what they add up to, and the newest few. */
-export async function previewBankExpenseRule(accountId: string, input: Record<string, unknown>) {
+export async function previewBankRule(accountId: string, direction: BankDirection, input: Record<string, unknown>) {
   const rule = {
     matchText: cleanString(input.matchText, "", 500),
     excludeTerms: parseExcludeTerms(input.excludeTerms),
   };
-  const matches = (await waitingMoneyOut(accountId)).filter((row) =>
+  const matches = (await waitingMoney(accountId, direction)).filter((row) =>
     bankExpenseRuleMatches(rule, bankTransactionRuleText({ description: row.description, merchant: row.merchant_name })),
   );
   return {
@@ -530,10 +538,10 @@ export async function previewBankExpenseRule(accountId: string, input: Record<st
 
 /** Approve every waiting money-out transaction a favourite matches. */
 export async function autoApproveBankExpenses(accountId: string) {
-  const rules = await listBankExpenseRules(accountId);
+  const rules = await listBankRules(accountId, "out");
   if (!rules.length) return { ok: true, approved: 0 };
   const idsByRule = new Map<BankExpenseRule, string[]>();
-  for (const row of await waitingMoneyOut(accountId)) {
+  for (const row of await waitingMoney(accountId, "out")) {
     const text = bankTransactionRuleText({ description: row.description, merchant: row.merchant_name });
     const rule = rules.find((candidate) => bankExpenseRuleMatches(candidate, text));
     if (rule) idsByRule.set(rule, [...(idsByRule.get(rule) || []), row.id]);
@@ -649,25 +657,29 @@ function pickAutoMatch(txn: Record<string, any>, scored: ScoredMatch[]): ScoredM
   return null;
 }
 
-async function fetchReconcileInputs(accountId: string) {
+/** Invoices a bank credit could still be paying. */
+async function openInvoices(accountId: string) {
+  const invoices = await supabase("billing_invoices", {
+    query: `select=id,invoice_number,customer_name,total,amount_paid,status,issue_date&account_id=eq.${encodeFilter(accountId)}&status=in.(draft,sent,overdue)&reconciled_locally=eq.false&order=issue_date.desc&limit=500`,
+  });
+  return (Array.isArray(invoices) ? invoices : []) as ReconcileInvoice[];
+}
+
+async function fetchReconcileInputs(accountId: string, limit: number) {
   const [credits, invoices] = await Promise.all([
     supabase("bank_transactions", {
-      query: `select=id,date,amount,description,merchant_name,meta_particulars,meta_code,meta_reference,akahu_account_id,type,category_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.in&status=eq.unreviewed&order=date.desc&limit=200`,
+      query: `select=id,date,amount,description,merchant_name,meta_particulars,meta_code,meta_reference,akahu_account_id,type,category_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.in&status=eq.unreviewed&order=date.desc&limit=${limit}`,
     }),
-    supabase("billing_invoices", {
-      query: `select=id,invoice_number,customer_name,total,amount_paid,status,issue_date&account_id=eq.${encodeFilter(accountId)}&status=in.(draft,sent,overdue)&reconciled_locally=eq.false&order=issue_date.desc&limit=500`,
-    }),
+    openInvoices(accountId),
   ]);
-  return {
-    credits: (Array.isArray(credits) ? credits : []) as Record<string, any>[],
-    invoices: (Array.isArray(invoices) ? invoices : []) as ReconcileInvoice[],
-  };
+  return { credits: (Array.isArray(credits) ? credits : []) as Record<string, any>[], invoices };
 }
 
 /** Unreviewed credits with their suggested invoice match(es). autoInvoiceId is
  *  set when the match is unambiguous enough to apply without asking. */
-export async function listReconcileCandidates(accountId: string) {
-  const { credits, invoices } = await fetchReconcileInputs(accountId);
+export async function listReconcileCandidates(accountId: string, opts: { limit?: number } = {}) {
+  const limit = Math.max(1, Math.min(1000, Number(opts.limit) || 200));
+  const { credits, invoices } = await fetchReconcileInputs(accountId, limit);
   let accMap: Record<string, { name: string | null }> = {};
   try {
     accMap = await getAkahuAccountMap(accountId);
@@ -682,6 +694,7 @@ export async function listReconcileCandidates(accountId: string) {
       date: txn.date,
       amount: round2(Math.abs(Number(txn.amount) || 0)),
       description: txn.description,
+      merchant: txn.merchant_name,
       account: accMap[txn.akahu_account_id]?.name || null,
       reference: [txn.meta_particulars, txn.meta_code, txn.meta_reference].filter(Boolean).join(" ") || null,
       // Akahu's enrichment (same signals the expense review uses): the txn type
@@ -783,4 +796,117 @@ export async function autoReconcileCredits(accountId: string, maxApplies = 40) {
     autoApplied,
     remaining: matchable.length - autoApplied,
   };
+}
+
+// --- Money in with no invoice: income -----------------------------------------
+// A credit that is not paying an invoice (a Stripe payout of card takings, a
+// range paying for coaching, interest) is approved as income: it moves to
+// 'income' and keeps who it was from and its category. It is counted by the
+// "Money in the bank" report, which reads bank credits instead of invoices.
+
+type BankIncomeDetails = { categoryId?: string; label?: string };
+
+/** The income category's id and name, or none for Uncategorised. */
+async function incomeCategorySnapshot(accountId: string, categoryId: unknown) {
+  const id = cleanString(categoryId, "", 120);
+  if (!id) return { income_category_id: null, income_category_name: null };
+  const rows = await supabase("billing_income_categories", {
+    query: `select=id,name&id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
+  });
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) throw Object.assign(new Error("Income category not found."), { status: 400 });
+  return { income_category_id: row.id as string, income_category_name: row.name as string };
+}
+
+/** Move waiting money-in transactions to another bucket, a batch per request
+ *  so a long id list never outgrows a URL. Only rows still 'unreviewed' are
+ *  touched, so doing it twice does nothing the second time. Returns how many. */
+async function moveWaitingCredits(accountId: string, txnIds: string[], body: Record<string, unknown>) {
+  const ids = Array.from(new Set(txnIds.filter(Boolean).map((id) => String(id))));
+  let moved = 0;
+  for (let start = 0; start < ids.length; start += 100) {
+    const inList = ids.slice(start, start + 100).map((id) => encodeFilter(id)).join(",");
+    const rows = await supabase("bank_transactions", {
+      method: "PATCH",
+      query: `id=in.(${inList})&account_id=eq.${encodeFilter(accountId)}&direction=eq.in&status=eq.unreviewed&select=id`,
+      prefer: "return=representation",
+      body: { ...body, updated_at: nowIso() },
+    });
+    moved += Array.isArray(rows) ? rows.length : 0;
+  }
+  return { moved, skipped: ids.length - moved };
+}
+
+/** Approve waiting credits as income. `skipped` is the ones no longer waiting. */
+export async function approveBankIncome(accountId: string, txnIds: string[], details: BankIncomeDetails = {}) {
+  const category = await incomeCategorySnapshot(accountId, details.categoryId);
+  const { moved, skipped } = await moveWaitingCredits(accountId, txnIds, {
+    status: "income",
+    income_label: cleanString(details.label, "", 200) || null,
+    ...category,
+  });
+  return { ok: true, approved: moved, skipped };
+}
+
+/** Dismiss many waiting credits (transfers between your own accounts, etc). */
+export async function ignoreManyReconcileCandidates(accountId: string, txnIds: string[]) {
+  const { moved } = await moveWaitingCredits(accountId, txnIds, { status: "ignored" });
+  return { ok: true, dismissed: moved };
+}
+
+/** Credits approved as income, newest first: the income log. */
+export async function listBankIncome(accountId: string, opts: { limit?: number } = {}) {
+  const limit = Math.max(1, Math.min(1000, Number(opts.limit) || 200));
+  const rows = await supabase("bank_transactions", {
+    query: `select=id,date,amount,description,merchant_name,income_label,income_category_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.in&status=eq.income&order=date.desc&limit=${limit}`,
+  });
+  return (Array.isArray(rows) ? rows : []).map((row: Record<string, any>) => ({
+    id: row.id as string,
+    date: row.date as string,
+    amount: round2(Math.abs(Number(row.amount) || 0)),
+    description: (row.description || row.merchant_name || null) as string | null,
+    label: (row.income_label || null) as string | null,
+    categoryName: (row.income_category_name || null) as string | null,
+  }));
+}
+
+/** Undo an income approval: the credit goes back to waiting for review. */
+export async function unapproveBankIncome(accountId: string, txnId: string) {
+  await supabase("bank_transactions", {
+    method: "PATCH",
+    query: `id=eq.${encodeFilter(txnId)}&account_id=eq.${encodeFilter(accountId)}&status=eq.income`,
+    body: {
+      status: "unreviewed",
+      income_label: null,
+      income_category_id: null,
+      income_category_name: null,
+      updated_at: nowIso(),
+    },
+  });
+  return { ok: true, txnId };
+}
+
+/** Approve as income every waiting credit an income favourite matches.
+ *
+ *  Runs after autoReconcileCredits, and still leaves alone any credit that has
+ *  one clear invoice to pay: that one belongs to the invoice, and approving it
+ *  as income would leave the invoice showing unpaid. */
+export async function autoApproveBankIncome(accountId: string) {
+  const rules = await listBankRules(accountId, "in");
+  if (!rules.length) return { ok: true, approved: 0 };
+  const [waiting, invoices] = await Promise.all([waitingMoney(accountId, "in"), openInvoices(accountId)]);
+  const idsByRule = new Map<BankExpenseRule, string[]>();
+  for (const row of waiting) {
+    const text = bankTransactionRuleText({ description: row.description, merchant: row.merchant_name });
+    const rule = rules.find((candidate) => bankExpenseRuleMatches(candidate, text));
+    if (!rule) continue;
+    if (pickAutoMatch(row, scoreCreditMatches(row, invoices))) continue;
+    idsByRule.set(rule, [...(idsByRule.get(rule) || []), row.id]);
+  }
+  let approved = 0;
+  for (const [rule, ids] of idsByRule) {
+    const done = await approveBankIncome(accountId, ids, { categoryId: rule.categoryId || undefined, label: rule.label });
+    approved += done.approved;
+  }
+  return { ok: true, approved };
 }

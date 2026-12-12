@@ -27,6 +27,7 @@ import {
 // The same human-scaled order number the billing sync stamps on a card charge,
 // so a voucher and the invoice row beside it name the sale identically.
 import { chargeInvoiceNumber } from "./_shared/stripe-billing.mts";
+import { payoutsForBankCredits } from "./_shared/stripe-payouts.mts";
 import { requireCoachActor, resolvePublicAccount } from "./_shared/coach-auth.mts";
 import { SETTINGS_UPSERT_QUERY, settingsSelectQuery, settingsUpsertRows } from "./_shared/settings-scope.mts";
 import {
@@ -945,6 +946,63 @@ async function updateExpenseCategory(accountId: string, id: string, body: Record
   }
   if (!rows.length) throw Object.assign(new Error("Category not found."), { status: 404 });
   return { category: expenseCategoryRowToApi(rows[0]) };
+}
+
+// --- Income categories ----------------------------------------------------------
+// For bank money approved as income with no invoice (see _shared/akahu.mts).
+// Same pattern as expense categories, plus gstInclusive: bank money carries no
+// tax breakdown, so the category says whether money in it includes GST. The
+// "Money in the bank" report reads it to work out GST collected.
+
+function cleanIncomeCategoryPayload(raw: Record<string, unknown>) {
+  return {
+    name: cleanString(raw?.name, "", 140),
+    gst_inclusive: raw?.gstInclusive !== false,
+    active: raw?.active !== false,
+  };
+}
+
+function incomeCategoryRowToApi(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    name: row.name,
+    gstInclusive: row.gst_inclusive !== false,
+    active: row.active !== false,
+  };
+}
+
+async function listIncomeCategories(accountId: string) {
+  const rows = await supabase("billing_income_categories", {
+    query: `select=*&account_id=eq.${encodeFilter(accountId)}&order=active.desc,name.asc`,
+  });
+  return { categories: rows.map(incomeCategoryRowToApi) };
+}
+
+/** Create a category, or update the one with this id. */
+async function saveIncomeCategory(accountId: string, id: string, body: Record<string, unknown>) {
+  const clean = cleanIncomeCategoryPayload(body);
+  if (!clean.name) throw Object.assign(new Error("Category name is required."), { status: 400 });
+  try {
+    const rows = id
+      ? await supabase("billing_income_categories", {
+          method: "PATCH",
+          query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+          body: { ...clean, updated_at: nowIso() },
+          prefer: "return=representation",
+        })
+      : await supabase("billing_income_categories", {
+          method: "POST",
+          body: [{ id: randomUUID(), account_id: accountId, ...clean }],
+          prefer: "return=representation",
+        });
+    if (!rows.length) throw Object.assign(new Error("Category not found."), { status: 404 });
+    return { category: incomeCategoryRowToApi(rows[0]) };
+  } catch (error) {
+    if ((error as { supabaseStatus?: number })?.supabaseStatus === 409) {
+      throw Object.assign(new Error(`A category named "${clean.name}" already exists.`), { status: 409, code: "CATEGORY_NAME_CONFLICT" });
+    }
+    throw error;
+  }
 }
 
 // --- Expenses ------------------------------------------------------------------
@@ -2089,13 +2147,113 @@ function monthsBetween(start: Date, end: Date) {
 
 type ReportInvoiceRow = { id: string; invoice_number: string; issue_date: string; paid_at: string | null; total: unknown; tax_total: unknown; amount_paid: unknown; status: string; customer_name: string };
 
-// Which date an invoice's income lands on. "invoice" = accrual (issue date,
+// What counts as income, and on which date. "invoice" = accrual (issue date,
 // every sent/paid/overdue invoice). "payment" = cash (the day it was paid,
-// paid invoices only, counting what was actually received).
-type ReportBasis = "invoice" | "payment";
+// paid invoices only, counting what was actually received). "bank" = the money
+// that landed in the bank: credits matched to an invoice or approved as income.
+// Invoices are not counted on top, so nothing is counted twice.
+type ReportBasis = "invoice" | "payment" | "bank";
 
 function parseReportBasis(url: URL): ReportBasis {
-  return url.searchParams.get("basis") === "payment" ? "payment" : "invoice";
+  const basis = url.searchParams.get("basis");
+  return basis === "payment" || basis === "bank" ? basis : "invoice";
+}
+
+type ReportIncomeRow = {
+  id: string;
+  invoiceNumber: string;
+  date: string;
+  amount: number;
+  tax: number;
+  status: string;
+  customerName: string;
+  categoryName: string;
+};
+
+/**
+ * Income for the "bank" basis: the credits that landed in the range.
+ *
+ * A credit matched to an invoice takes the invoice's number, customer and its
+ * share of the invoice's tax. A credit approved as income has no tax
+ * breakdown, so its category says whether it includes GST; uncategorised
+ * income is counted with none.
+ *
+ * A Stripe payout lands with Stripe's fees already taken out. By default it is
+ * counted as what landed. With `gross`, a payout whose make-up is known (see
+ * _shared/stripe-payouts.mts) is counted before fees, and the fees come back
+ * as expense rows, so net profit is the same either way.
+ */
+async function bankIncomeRows(accountId: string, rangeStart: string, rangeEnd: string, taxRate: number, gross: boolean) {
+  const credits = (await supabase("bank_transactions", {
+    query: `select=id,date,amount,description,merchant_name,status,matched_invoice_id,income_label,income_category_id,income_category_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.in&status=in.(reconciled,income)&date=gte.${encodeFilter(rangeStart)}&date=lte.${encodeFilter(rangeEnd)}&limit=5000`,
+  })) as Array<Record<string, any>>;
+  const invoiceIds = [...new Set(credits.map((credit) => credit.matched_invoice_id).filter(Boolean))] as string[];
+  const invoiceBatches: string[][] = [];
+  for (let start = 0; start < invoiceIds.length; start += 100) invoiceBatches.push(invoiceIds.slice(start, start + 100));
+  const [categories, payouts, ...invoiceRows] = await Promise.all([
+    supabase("billing_income_categories", {
+      query: `select=id,gst_inclusive&account_id=eq.${encodeFilter(accountId)}`,
+    }) as Promise<Array<{ id: string; gst_inclusive: boolean }>>,
+    payoutsForBankCredits(accountId, rangeStart, rangeEnd),
+    ...invoiceBatches.map(
+      (batch) =>
+        supabase("billing_invoices", {
+          query: `select=id,invoice_number,customer_name,total,tax_total&account_id=eq.${encodeFilter(accountId)}&id=in.(${batch.map(encodeFilter).join(",")})`,
+        }) as Promise<Array<Record<string, any>>>,
+    ),
+  ]);
+  const invoices = new Map(invoiceRows.flat().map((invoice) => [invoice.id as string, invoice]));
+  const gstInclusive = new Set(categories.filter((category) => category.gst_inclusive).map((category) => category.id));
+  const taxShare = taxRate > 0 ? taxRate / (100 + taxRate) : 0;
+
+  const rows: ReportIncomeRow[] = [];
+  const feeRows: ReportExpenseRow[] = [];
+  let payoutCount = 0;
+  let fees = 0;
+  for (const credit of credits) {
+    let amount = Math.abs(Number(credit.amount) || 0);
+    const payout = payouts.get(credit.id);
+    if (payout) payoutCount += 1;
+    if (payout && gross && payout.fees > 0) {
+      amount += payout.fees;
+      fees += payout.fees;
+      feeRows.push({
+        id: `stripe-fees-${payout.id}`,
+        description: "Stripe fees",
+        vendor: "Stripe",
+        expense_date: credit.date,
+        amount: payout.fees,
+        category_id: "stripe-fees",
+        category_name_snapshot: "Stripe fees",
+      });
+    }
+    const invoice = credit.status === "reconciled" ? invoices.get(credit.matched_invoice_id) : null;
+    if (invoice) {
+      const total = Number(invoice.total) || 0;
+      rows.push({
+        id: credit.id,
+        invoiceNumber: invoice.invoice_number || "",
+        date: credit.date,
+        amount,
+        tax: total ? (Number(invoice.tax_total) || 0) * Math.min(1, amount / total) : 0,
+        status: "paid",
+        customerName: invoice.customer_name || "",
+        categoryName: "",
+      });
+    } else {
+      rows.push({
+        id: credit.id,
+        invoiceNumber: "",
+        date: credit.date,
+        amount,
+        tax: gstInclusive.has(credit.income_category_id) ? amount * taxShare : 0,
+        status: "paid",
+        customerName: credit.income_label || credit.description || credit.merchant_name || "",
+        categoryName: credit.income_category_name || "Uncategorised",
+      });
+    }
+  }
+  return { rows, feeRows, stripePayouts: { linked: payoutCount, gross: gross && fees > 0, fees: round2(fees) } };
 }
 type ReportExpenseRow = { id: string; description: string; vendor: string | null; expense_date: string; amount: unknown; category_id: string | null; category_name_snapshot: string | null };
 type ReportAgingRow = { invoice_number: string; customer_name: string; issue_date: string; due_date: string | null; total: unknown; amount_paid: unknown };
@@ -2117,12 +2275,15 @@ async function buildReportSummary(accountId: string, url: URL) {
   const timeZone = url.searchParams.get("timeZone");
   const DAY_MS = 86400000;
   const invoiceQuery =
-    basis === "payment"
+    basis === "bank"
+      ? // No invoices are read: income comes from the bank below. id=is.null matches none.
+        "&id=is.null"
+      : basis === "payment"
       ? // Pad the UTC window a day each side, then filter on the local date below.
         `&status=eq.paid&paid_at=gte.${encodeFilter(formatDateOnly(new Date(rangeStartDate.getTime() - DAY_MS)))}&paid_at=lt.${encodeFilter(formatDateOnly(new Date(rangeEndDate.getTime() + 2 * DAY_MS)))}`
       : `&status=in.(${REVENUE_STATUSES.join(",")})&issue_date=gte.${encodeFilter(rangeStart)}&issue_date=lte.${encodeFilter(rangeEnd)}`;
 
-  const [rawInvoiceRows, expenseRows, outstandingRows] = (await Promise.all([
+  const [rawInvoiceRows, loggedExpenseRows, outstandingRows] = (await Promise.all([
     supabase("billing_invoices", {
       query: `select=id,invoice_number,issue_date,paid_at,total,tax_total,amount_paid,status,customer_name&account_id=eq.${encodeFilter(accountId)}${invoiceQuery}`,
     }),
@@ -2137,12 +2298,19 @@ async function buildReportSummary(accountId: string, url: URL) {
   // One shape for both bases: the date the income lands on, the amount, and
   // its share of tax. On a payment basis that's the amount received (tax
   // pro-rated to it); an older paid invoice with no amount_paid counts in full.
-  const invoiceRows = rawInvoiceRows
+  const bank =
+    basis === "bank"
+      ? await bankIncomeRows(accountId, rangeStart, rangeEnd, tax.taxRate, url.searchParams.get("stripe") === "gross")
+      : null;
+  const expenseRows = bank ? [...loggedExpenseRows, ...bank.feeRows] : loggedExpenseRows;
+  const invoiceRows: ReportIncomeRow[] = bank
+    ? bank.rows
+    : rawInvoiceRows
     .map((row) => {
       const total = Number(row.total) || 0;
       const taxTotal = Number(row.tax_total) || 0;
       if (basis === "invoice") {
-        return { id: row.id, invoiceNumber: row.invoice_number, date: row.issue_date, amount: total, tax: taxTotal, status: row.status, customerName: row.customer_name };
+        return { id: row.id, invoiceNumber: row.invoice_number, date: row.issue_date, amount: total, tax: taxTotal, status: row.status, customerName: row.customer_name, categoryName: "" };
       }
       const paid = Number(row.amount_paid) || total;
       return {
@@ -2153,6 +2321,7 @@ async function buildReportSummary(accountId: string, url: URL) {
         tax: total ? taxTotal * (paid / total) : 0,
         status: row.status,
         customerName: row.customer_name,
+        categoryName: "",
       };
     })
     .filter((row) => row.date >= rangeStart && row.date <= rangeEnd);
@@ -2286,6 +2455,7 @@ async function buildReportSummary(accountId: string, url: URL) {
           id: row.id,
           invoiceNumber: row.invoiceNumber,
           customerName: (row.customerName || "").trim() || "Unknown",
+          categoryName: row.categoryName,
           date: row.date,
           status: row.status,
           amount: round2(row.amount),
@@ -2317,6 +2487,9 @@ async function buildReportSummary(accountId: string, url: URL) {
       excludedCategoryIds: [...excludedCategories],
       excludedCategoryNames,
     },
+    // Stripe payouts among the bank income: how many have a known make-up,
+    // and whether they are shown before fees (bank basis only).
+    stripePayouts: bank ? bank.stripePayouts : { linked: 0, gross: false, fees: 0 },
     netProfit: round2(incomeTotal - expenseTotal),
     gst: { collected: gstCollected, onExpenses: gstOnExpenses, net: round2(gstCollected - gstOnExpenses) },
     months,
@@ -3870,7 +4043,7 @@ async function renderReportPdf(
   text(branding.businessName, nameX, nameY, { size: 16, bold: true });
   textRight("FINANCIAL REPORT", contentRight, headerTop - 4, { size: 15, bold: true, color: brand });
   y = headerTop - Math.max(logoH, 22) - 8;
-  textRight(`${summary.rangeStart} to ${summary.rangeEnd} · ${summary.basis === "payment" ? "Payment received date" : "Invoice date"}`, contentRight, y, { size: 9, color: muted });
+  textRight(`${summary.rangeStart} to ${summary.rangeEnd} · ${summary.basis === "bank" ? `Money in the bank${summary.stripePayouts.gross ? ", Stripe before fees" : ""}` : summary.basis === "payment" ? "Payment received date" : "Invoice date"}`, contentRight, y, { size: 9, color: muted });
   if (branding.taxNumber) text(`${branding.taxName} No: ${branding.taxNumber}`, margin, y, { size: 9, color: muted });
   y -= 13;
   textRight(`Generated ${String(summary.generatedAt).slice(0, 10)}`, contentRight, y, { size: 9, color: muted });
@@ -8397,6 +8570,14 @@ export default async function handler(req: Request) {
     }
 
     if (action === "discounts" && req.method === "GET") return json(await listDiscounts(accountId));
+    if (action === "income-categories" && req.method === "GET") return json(await listIncomeCategories(accountId));
+    if (action === "income-categories" && req.method === "POST") {
+      return json(await saveIncomeCategory(accountId, "", await parseBody(req)));
+    }
+    if (action.startsWith("income-categories/") && (req.method === "PUT" || req.method === "PATCH")) {
+      return json(await saveIncomeCategory(accountId, action.slice("income-categories/".length), await parseBody(req)));
+    }
+
     if (action === "discounts" && req.method === "POST") return json(await createDiscount(accountId, await parseBody(req)));
     if (action.startsWith("discounts/") && (req.method === "PUT" || req.method === "PATCH")) {
       return json(await updateDiscount(accountId, action.slice("discounts/".length), await parseBody(req)));
