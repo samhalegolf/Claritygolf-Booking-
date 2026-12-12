@@ -248,9 +248,10 @@ export type BillingReportAgingInvoice = {
   bucket: BillingReportAgingBucket;
 };
 
-// Which date income is counted on: the invoice's issue date (accrual) or the
-// day payment was received (cash - paid invoices only).
-export type BillingReportBasis = "invoice" | "payment";
+// What counts as income: invoices on their issue date (accrual), paid invoices
+// on the day payment was received (cash), or the money that landed in the bank
+// (credits matched to an invoice or approved as income; invoices not counted).
+export type BillingReportBasis = "invoice" | "payment" | "bank";
 
 export type BillingReportSummary = {
   currency: string;
@@ -259,13 +260,21 @@ export type BillingReportSummary = {
   rangeStart: string;
   rangeEnd: string;
   basis: BillingReportBasis;
+  // The one business the report is for; empty when it covers them all.
+  businessName: string;
   generatedAt: string;
   income: {
     total: number;
     invoiceCount: number;
     byStatus: { sent: number; paid: number; overdue: number };
-    items: Array<{ id: string; invoiceNumber: string; customerName: string; date: string; status: string; amount: number; tax: number }>;
+    // On the bank basis a row is a bank credit: one matched to an invoice has
+    // its invoiceNumber, one approved as income has a categoryName instead.
+    items: Array<{ id: string; invoiceNumber: string; customerName: string; categoryName: string; date: string; status: string; amount: number; tax: number }>;
   };
+  // Stripe payouts among the bank income (bank basis only). `linked` is how
+  // many have a known make-up; `gross` is whether they are shown before fees,
+  // with `fees` added to expenses.
+  stripePayouts: { linked: number; gross: boolean; fees: number };
   expenses: {
     total: number;
     count: number;
@@ -312,6 +321,15 @@ export type BillingDiscount = {
 export type BillingExpenseCategory = {
   id: string;
   name: string;
+  active: boolean;
+};
+
+// Shape returned by /api/billing/income-categories. For bank money approved as
+// income; gstInclusive says whether money in the category includes GST.
+export type BillingIncomeCategory = {
+  id: string;
+  name: string;
+  gstInclusive: boolean;
   active: boolean;
 };
 

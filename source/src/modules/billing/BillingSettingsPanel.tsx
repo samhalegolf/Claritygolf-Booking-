@@ -4,7 +4,7 @@
 // props. Loaded with the section, not with the shell.
 import { t } from "../../lib/i18n";
 import { EditableSettingsBlock, SettingsGroup, SettingsGroups } from "../settings/SettingsLayout";
-import { Nfc, Percent, Plus, RefreshCw } from "lucide-react";
+import { Building2, Nfc, Percent, Plus, RefreshCw } from "lucide-react";
 import { ClarityPayments, ClaritySettings, ClarityStore } from "../shared/ClarityIcons";
 import { clarityPayFeeLabel, formatMoney, parseMoneyInput, parseQuantityInput } from "../../lib/money";
 import { Suspense, lazy } from "react";
@@ -12,6 +12,7 @@ import { Loading } from "../shared/Loading";
 import { tapToPayName } from "./terminal";
 import { ClarityPayReturnBanner } from "./ClarityPayReturnBanner";
 import { OnlineShopSetup } from "./OnlineShopSetup";
+import { BusinessNames } from "./BusinessNames";
 import type { ProfileTarget } from "../business-hub/BusinessHubPanel";
 import type { EditableBlockStatus } from "../settings/SettingsLayout";
 import type { View, WorkspaceOverlay } from "../shared/appView";
@@ -391,6 +392,10 @@ export function BillingSettingsPanel(props: BillingSettingsPanelProps) {
             <Loading what={t("payment methods")} />
           )}
         </div>
+      </SettingsGroup>
+
+      <SettingsGroup id="billing-business-names" section="billing" icon={Building2} title={t("Business names")}>
+        <BusinessNames />
       </SettingsGroup>
 
       <SettingsGroup id="billing-discounts" section="billing" icon={Percent} title={t("Discount Settings")}>

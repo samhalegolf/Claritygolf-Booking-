@@ -1,4 +1,4 @@
-// Auto Expense favourites: does a saved rule match a bank transaction?
+// Auto Approve favourites (expenses and income): does a saved rule match a bank transaction?
 //
 // Pure. The server uses it both to count what a wording would cover and to
 // approve, so what the count shows is what gets approved.

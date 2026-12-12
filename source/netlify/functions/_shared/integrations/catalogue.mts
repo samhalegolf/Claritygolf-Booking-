@@ -98,6 +98,49 @@ const akahu: IntegrationDescriptor = {
   ],
 };
 
+/**
+ * Stripe, read-only, for accounting.
+ *
+ * Nothing to do with taking payments. A business on Clarity Pay may still have
+ * a Stripe account of its own that pays into the same bank. Each payout lands
+ * as one lump with Stripe's fees already taken out, so the bank feed alone
+ * cannot say what was sold or what it cost. This reads what each payout was
+ * made of (see _shared/stripe-payouts.mts).
+ *
+ * A restricted key rather than a sign-in, on purpose: a key that can only read
+ * cannot charge anyone, so this connection can never be mistaken for the one
+ * payments go through (the `stripe` entry below, and Clarity Pay).
+ */
+const stripeAccounting: IntegrationDescriptor = {
+  id: "stripe-accounting",
+  label: "Stripe (accounting)",
+  audience: "integration",
+  category: "accounting",
+  summary: "Reads your own Stripe account's payouts, so a report can show sales before fees. It never takes a payment.",
+  docsUrl: "https://dashboard.stripe.com/apikeys",
+  connections: [
+    {
+      kind: "api-token",
+      title: "Read-only key",
+      summary: "A restricted key that can read payouts and nothing else.",
+      transport: "rest",
+      operations: [
+        { id: "payouts", label: "List payouts" },
+        { id: "balance_transactions", label: "List what each payout was made of" },
+      ],
+      fields: [
+        {
+          key: "STRIPE_ACCOUNTING_KEY",
+          type: "secret",
+          label: "Restricted key",
+          help: "Stripe › Developers › API keys › Create restricted key. Give it Read on Payouts and on Balance, and nothing else — starts rk_live_. Without it reports show Stripe payouts as the amount that landed, after fees.",
+          required: true,
+        },
+      ],
+    },
+  ],
+};
+
 /** Resend: every email Clarity sends. */
 const resend: IntegrationDescriptor = {
   id: "resend",
@@ -267,6 +310,7 @@ const CATALOGUE: IntegrationDescriptor[] = [
   optixAdapter.descriptor,
   googleCalendar,
   akahu,
+  stripeAccounting,
   googleDrive,
   stripe,
   resend,

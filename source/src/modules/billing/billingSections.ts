@@ -28,6 +28,10 @@ export type BillingSection =
   | "products-catalog"
   | "products-orders"
   | "products-integrations"
+  | "income-bank"
+  | "income-log"
+  | "income-favourites"
+  | "income-categories"
   | "expenses-log"
   | "expenses-records"
   | "expenses-integrations"
@@ -49,16 +53,16 @@ export type BillingSection =
   | "rewards"
   | "settings";
 
-// Products, Expenses, Vouchers and Passes. A group on its own is the group's
-// page with every section folded shut.
-export type BillingGroup = "products" | "expenses" | "vouchers" | "passes";
+// Products, Income, Expenses, Vouchers and Passes. A group on its own is the
+// group's page with every section folded shut.
+export type BillingGroup = "products" | "income" | "expenses" | "vouchers" | "passes";
 
 /**
  * Billing's sub-nav, as data -- the same shape as SETTINGS_SECTIONS, so the
  * side column, the topbar's subtitle and the coach profile's "does this
  * section exist" check all read one list and cannot drift apart.
  *
- * Products, Expenses, Vouchers and Passes are groups, laid out like a
+ * Products, Income, Expenses, Vouchers and Passes are groups, laid out like a
  * Settings tab: one row in the side column, and its sections as fold-out
  * blocks beside it, all shut until one is opened.
  */
@@ -75,6 +79,10 @@ export const BILLING_SECTION_NAV: Array<{
   { key: "products-catalog", label: t("Catalog"), icon: ClarityProducts, group: "products" },
   { key: "products-orders", label: t("Orders"), icon: ClarityPayments, group: "products" },
   { key: "products-integrations", label: t("Integrations"), icon: ClarityIntegrations, group: "products" },
+  { key: "income-bank", label: t("Money In"), icon: ClarityIntegrations, group: "income" },
+  { key: "income-log", label: t("Income Log"), icon: ClarityStore, group: "income" },
+  { key: "income-favourites", label: t("Auto Approve"), icon: Sparkles, group: "income" },
+  { key: "income-categories", label: t("Income Categories"), icon: ClarityInvoices, group: "income" },
   { key: "expenses-log", label: t("Log An Expense"), icon: Plus, group: "expenses" },
   { key: "expenses-records", label: t("Expense Log"), icon: ClarityStore, group: "expenses" },
   { key: "expenses-integrations", label: t("Integrations"), icon: ClarityIntegrations, group: "expenses" },
@@ -99,6 +107,7 @@ export const BILLING_SECTION_NAV: Array<{
 
 export const BILLING_GROUPS: Array<{ key: BillingGroup; label: string; icon: IconComponent }> = [
   { key: "products", label: t("Products"), icon: ClarityProducts },
+  { key: "income", label: t("Income"), icon: ClarityPayments },
   { key: "expenses", label: t("Expenses"), icon: ClarityStore },
   { key: "vouchers", label: t("Vouchers"), icon: ClarityPayments },
   { key: "passes", label: t("Passes"), icon: ClarityPassesCredits },

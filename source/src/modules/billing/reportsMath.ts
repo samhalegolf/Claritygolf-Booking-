@@ -67,6 +67,7 @@ export function presetRange(preset: ReportRangePreset, ref: Date): ReportRange |
 export const REPORT_BASIS_LABELS: Record<BillingReportBasis, string> = {
   invoice: t("Invoice date"),
   payment: t("Payment received"),
+  bank: t("Money in the bank"),
 };
 
 export const REPORT_PRESET_LABELS: Record<Exclude<ReportRangePreset, "custom">, string> = {
@@ -126,8 +127,12 @@ export function buildReportCsv(
   const lines: string[] = [];
 
   lines.push(csvRow([t("Financial report")]));
+  if (summary.businessName) lines.push(csvRow([t("Business"), summary.businessName]));
   lines.push(csvRow([t("Range"), t("{start} to {end}", { start: summary.rangeStart, end: summary.rangeEnd })]));
   lines.push(csvRow([t("Income counted by"), REPORT_BASIS_LABELS[summary.basis]]));
+  if (summary.stripePayouts.gross) {
+    lines.push(csvRow([t("Stripe payouts"), t("Sales before fees; {fees} of fees added to income and to expenses", { fees: money(summary.stripePayouts.fees) })]));
+  }
   lines.push(csvRow([t("Currency"), summary.currency]));
   lines.push(csvRow([t("Generated"), summary.generatedAt]));
   // Whole-report filter annotation so an exported CSV is never mistaken for the

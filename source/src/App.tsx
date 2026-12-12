@@ -275,7 +275,9 @@ import type { GoogleCalendarExportRules, GoogleCalendarSyncStatus, GoogleCalenda
 import { googleCalendarFailureCode, googleCalendarSkipReasonLabels, googleSyncTimeLabel } from "./modules/settings/googleCalendarLabels";
 import type { WorkspaceOverlay } from "./modules/shared/appView";
 import { ClarityPayReturnBanner, type ClarityPayReturn } from "./modules/billing/ClarityPayReturnBanner";
-import { BankAutoExpense } from "./modules/billing/BankAutoExpense";
+import { BankAutoApprove } from "./modules/billing/BankAutoApprove";
+import { loadBusinessNames, type BusinessName } from "./modules/billing/BusinessNames";
+import { BankIncomeLog, BankIncomeReview, IncomeAutoApprove, IncomeCategories } from "./modules/billing/BankIncome";
 import { ExpenseReceiptModal, GstBadge, GstRegister } from "./modules/billing/ExpenseGst";
 import { formatDateForDisplay } from "./lib/date";
 import {
@@ -794,44 +796,6 @@ type BankExpenseCandidate = {
 type BankExpenseSortKey = "date" | "account" | "description" | "amount";
 type BankExpenseSortDirection = "asc" | "desc";
 type BankExpenseSort = { key: BankExpenseSortKey; direction: BankExpenseSortDirection };
-// A money-in bank transaction awaiting reconciliation against an invoice.
-type ReconcileSuggestion = {
-  invoiceId: string;
-  invoiceNumber: string;
-  customer: string | null;
-  total: number;
-  outstanding: number;
-  refMatch: boolean;
-  amountMatch: boolean;
-};
-type ReconcileCandidate = {
-  id: string;
-  date: string;
-  amount: number;
-  description: string | null;
-  account: string | null;
-  reference: string | null;
-  // Akahu enrichment used for filtering (same smart allocation the expense
-  // review uses): the transaction type (e.g. "TRANSFER") and category.
-  type: string | null;
-  category: string | null;
-  autoInvoiceId: string | null;
-  suggestions: ReconcileSuggestion[];
-};
-// Normalise an Akahu transaction type into a short filter label. Internal
-// transfers are the main thing to keep out of the reconcile list (they aren't
-// customer payments), so they collapse to a single "Transfer" bucket.
-function reconcileTypeLabel(type: string | null | undefined): string {
-  const raw = (type || "").trim().toUpperCase();
-  if (!raw) return "Other";
-  if (raw.includes("TRANSFER")) return "Transfer";
-  return raw
-    .toLowerCase()
-    .split(/\s+/)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 // Normalise a suggested expense classification (Akahu category enrichment) into
 // a filter label. Transactions with no enrichment collapse to "Uncategorised".
 function expenseCategoryLabel(category: string | null | undefined): string {
@@ -2040,6 +2004,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // Expense category ids excluded from the by-category breakdown (+ exports).
   const [reportExcludedCategories, setReportExcludedCategories] = useState<string[]>([]);
   const [reportBasis, setReportBasis] = useState<BillingReportBasis>("invoice");
+  // Money-in-the-bank reports: show Stripe payouts before fees, with the fees
+  // as an expense. Off by default: what landed is always known, fees may not be.
+  const [reportStripeGross, setReportStripeGross] = useState(false);
+  // Which business a report is for ("all", "main" or an extra business name's
+  // id), and the names to pick from (Billing › Settings › Business names).
+  const [reportBusiness, setReportBusiness] = useState("all");
+  const [reportBusinessNames, setReportBusinessNames] = useState<{ mainName: string; businesses: BusinessName[] }>({ mainName: "", businesses: [] });
   const [discountPresets, setDiscountPresets] = useState<BillingDiscount[]>([]);
   const [discountEditor, setDiscountEditor] = useState<{ id: string; name: string; discountType: BillingDiscountType; value: number; couponCode: string }>({
     id: "",
@@ -2071,6 +2042,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [bankCandidateBusy, setBankCandidateBusy] = useState<string | null>(null);
   // The text of the row "Auto approve" was pressed on: what its search bar opens with.
   const [autoExpenseText, setAutoExpenseText] = useState("");
+  // The same for Billing › Income › Auto Approve.
+  const [autoIncomeText, setAutoIncomeText] = useState("");
   // Classification filter (hidden category labels), tick-box selection, and
   // busy flags for the bulk approve/dismiss and the older-period backfill.
   // Active category filter: "" = show all; otherwise isolate one classification.
@@ -2090,14 +2063,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // cap so what it brought in is actually visible.
   const [bankListLimit, setBankListLimit] = useState(150);
   const [bankListBusy, setBankListBusy] = useState(false);
-  // Akahu payment reconciliation: money-in transactions matched to invoices.
-  const [reconcileCandidates, setReconcileCandidates] = useState<ReconcileCandidate[]>([]);
-  const [reconcileLoadState, setReconcileLoadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [reconcileBusy, setReconcileBusy] = useState<string | null>(null);
-  // Transaction-type labels hidden from the reconcile list. Internal transfers
-  // are hidden by default since they're never customer payments; the filter
-  // chips let the coach show them (or hide other types) again.
-  const [reconcileHiddenTypes, setReconcileHiddenTypes] = useState<Set<string>>(() => new Set(["Transfer"]));
   const [expenseRangeFrom, setExpenseRangeFrom] = useState("");
   const [expenseRangeTo, setExpenseRangeTo] = useState("");
   const [expenseDraft, setExpenseDraft] = useState<{
@@ -9394,92 +9359,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     });
   }
 
-  // Akahu payment reconciliation. Incoming bank credits matched to open invoices;
-  // confirming marks the invoice paid locally (never touches Stripe).
-  async function fetchReconcileCandidates() {
-    setReconcileLoadState("loading");
-    try {
-      const response = await fetch("/api/akahu-reconcile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        cache: "no-store",
-        body: JSON.stringify({ action: "list" }),
-      });
-      if (response.status === 401) {
-        setAuthStatus("guest");
-        return;
-      }
-      if (!response.ok) throw new Error(await readApiFailure(response, t("Could not load bank payments.")));
-      const data = (await response.json()) as { candidates?: ReconcileCandidate[] };
-      setReconcileCandidates(Array.isArray(data.candidates) ? data.candidates : []);
-      setReconcileLoadState("ready");
-    } catch (error) {
-      console.error("fetchReconcileCandidates failed", error);
-      setReconcileLoadState("error");
-    }
-  }
-
-  async function reconcilePayment(candidate: ReconcileCandidate, invoiceId: string) {
-    setReconcileBusy(candidate.id);
-    try {
-      const response = await fetch("/api/akahu-reconcile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ action: "apply", id: candidate.id, invoiceId }),
-      });
-      if (!response.ok) throw new Error(await readApiFailure(response, t("Could not reconcile the payment.")));
-      setReconcileCandidates((prev) => prev.filter((row) => row.id !== candidate.id));
-      setToast({ message: t("Marked an invoice paid from {amount}.", { amount: formatMoney(candidate.amount, "NZD") }) });
-      void fetchAllInvoices();
-      void fetchRecentInvoices();
-    } catch (error) {
-      setToast({ message: error instanceof Error ? error.message : t("Something went wrong.") });
-    } finally {
-      setReconcileBusy(null);
-    }
-  }
-
-  async function dismissReconcile(candidate: ReconcileCandidate) {
-    setReconcileBusy(candidate.id);
-    try {
-      const response = await fetch("/api/akahu-reconcile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ action: "ignore", id: candidate.id }),
-      });
-      if (!response.ok) throw new Error(await readApiFailure(response, t("Could not dismiss.")));
-      setReconcileCandidates((prev) => prev.filter((row) => row.id !== candidate.id));
-    } catch (error) {
-      setToast({ message: error instanceof Error ? error.message : t("Something went wrong.") });
-    } finally {
-      setReconcileBusy(null);
-    }
-  }
-
-  async function autoReconcileAll() {
-    setReconcileLoadState("loading");
-    try {
-      const response = await fetch("/api/akahu-reconcile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ action: "auto" }),
-      });
-      if (!response.ok) throw new Error(await readApiFailure(response, t("Could not auto-match.")));
-      const data = (await response.json()) as { autoApplied?: number };
-      setToast({ message: t("Auto-matched {value} payment(s).", { value: data.autoApplied ?? 0 }) });
-      void fetchAllInvoices();
-      void fetchRecentInvoices();
-    } catch (error) {
-      setToast({ message: error instanceof Error ? error.message : t("Something went wrong.") });
-    } finally {
-      void fetchReconcileCandidates();
-    }
-  }
-
   async function fetchRecentInvoices() {
     const response = await fetch("/api/billing/invoices?limit=50", { credentials: "same-origin", cache: "no-store" });
     if (response.status === 401) {
@@ -10191,7 +10070,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // Shared query string for the JSON and PDF report routes: income basis plus
   // the viewer's time zone (decides which local day a payment landed on).
   function reportBasisParams(basis: BillingReportBasis) {
-    return `&basis=${basis}&timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+    return `&basis=${basis}${basis === "bank" && reportStripeGross ? "&stripe=gross" : ""}${reportBusiness === "all" ? "" : `&business=${encodeURIComponent(reportBusiness)}`}&timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
   }
 
   async function fetchReportSummary(start: string, end: string, excluded: readonly string[] = reportExcludedCategories) {
@@ -10237,7 +10116,23 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     reportRange.end,
     reportExcludedCategories,
     reportBasis,
+    reportStripeGross,
+    reportBusiness,
   ]);
+
+  // The business picker's names, re-read each time Reports opens. A business
+  // that has since been removed drops the report back to all of them.
+  useEffect(() => {
+    if (authStatus !== "authenticated" || billingSection !== "reports") return;
+    loadBusinessNames()
+      .then((data) => {
+        setReportBusinessNames({ mainName: data.mainName, businesses: data.businesses });
+        setReportBusiness((current) =>
+          current === "all" || current === "main" || data.businesses.some((item) => item.id === current) ? current : "all",
+        );
+      })
+      .catch((error) => console.error("business names failed to load", error));
+  }, [authStatus, billingSection]);
 
   // Preset click resolves to a concrete range immediately; "custom" waits for
   // the coach to pick dates and press Apply (handleApplyReportCustomRange).
@@ -10372,29 +10267,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       ? "-"
       : parsed.toLocaleDateString(activeLocale(), { day: "numeric", month: "short", year: "numeric" });
   };
-
-  // Reconcile type filter: the distinct transaction-type labels present, and the
-  // candidates left after hiding the toggled-off types (internal transfers by
-  // default). Order chips by frequency so the common types lead.
-  const reconcileTypeCounts = reconcileCandidates.reduce<Record<string, number>>((counts, candidate) => {
-    const label = reconcileTypeLabel(candidate.type);
-    counts[label] = (counts[label] || 0) + 1;
-    return counts;
-  }, {});
-  const reconcileTypeOptions = Object.keys(reconcileTypeCounts).sort(
-    (a, b) => reconcileTypeCounts[b] - reconcileTypeCounts[a] || a.localeCompare(b),
-  );
-  const visibleReconcileCandidates = reconcileCandidates.filter(
-    (candidate) => !reconcileHiddenTypes.has(reconcileTypeLabel(candidate.type)),
-  );
-  function toggleReconcileType(label: string) {
-    setReconcileHiddenTypes((current) => {
-      const next = new Set(current);
-      if (next.has(label)) next.delete(label);
-      else next.add(label);
-      return next;
-    });
-  }
 
   // Expense classification filter: the distinct suggested-category labels present
   // in the bank candidates (most-common first) drive the Filter dropdown; picking
@@ -10894,7 +10766,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     setBillingSection(section);
     if (section === "invoices") {
       void fetchAllInvoices();
-      void fetchReconcileCandidates();
     } else if (section.startsWith("expenses-")) {
       // A half-made edit belongs to the page it was started on.
       resetExpenseDraft();
@@ -15489,12 +15360,36 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // when there is no session, and only mounts this component for a coach.
 
   /**
-   * The open section of a Billing group (Products, Expenses, Vouchers,
+   * The open section of a Billing group (Products, Income, Expenses, Vouchers,
    * Passes). Each block below draws itself only when its section is the one
    * open, so at most one of them renders.
    */
   const billingGroupedSectionContent = (
     <>
+    {billingSection.startsWith("income-") && (
+      <div className="billing-dashboard">
+        {billingSection === "income-bank" && (
+          <BankIncomeReview
+            onInvoicesChanged={() => {
+              void fetchAllInvoices();
+              void fetchRecentInvoices();
+            }}
+            onAutoApprove={(text) => {
+              setAutoIncomeText(text);
+              switchBillingSection("income-favourites");
+            }}
+            onToast={(message) => setToast({ message })}
+          />
+        )}
+        {billingSection === "income-log" && <BankIncomeLog onToast={(message) => setToast({ message })} />}
+        {billingSection === "income-favourites" && (
+          <IncomeAutoApprove startText={autoIncomeText} onToast={(message) => setToast({ message })} />
+        )}
+        {billingSection === "income-categories" && (
+          <IncomeCategories taxName={invoiceSettings.taxName} onToast={(message) => setToast({ message })} />
+        )}
+      </div>
+    )}
     {billingSection.startsWith("expenses-") && (
       <div className="billing-dashboard">
         {(billingSection === "expenses-integrations") && (
@@ -15765,8 +15660,9 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         </article>
         )}
         {(billingSection === "expenses-favourites") && (
-          <BankAutoExpense
-            expenseCategories={expenseCategories}
+          <BankAutoApprove
+            direction="out"
+            categories={expenseCategories}
             startText={autoExpenseText}
             onApplied={() => void fetchExpenses()}
             onToast={(message) => setToast({ message })}
@@ -17403,110 +17299,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                     <p>{t("No invoices yet. Issue your first invoice to see it here.")}</p>
                   )}
                 </article>
-                <details className="data-card recent-invoices-card reconcile-card">
-                  <summary className="data-card-header reconcile-summary">
-                    <div>
-                      <span>{t("Bank payments")}</span>
-                      <h2>{t("Reconcile from your bank")}{reconcileCandidates.length ? (
-                          <span className="unpaid-count-badge">{reconcileCandidates.length}</span>
-                        ) : null}
-                      </h2>
-                    </div>
-                  </summary>
-                  <div className="reconcile-actions-row">
-                    <button className="outline-button" type="button" onClick={() => void autoReconcileAll()}>{t("Auto-match")}</button>
-                  </div>
-                  <p className="field-help">{t("Money-in from your bank, matched to open invoices (by amount and the invoice number in the payment reference). Confirm a match to mark the invoice paid — this stays in Clarity and never changes anything in Stripe.")}</p>
-                  {reconcileTypeOptions.length > 1 && (
-                    <div className="reconcile-type-filter" role="group" aria-label={t("Filter by transaction type")}>
-                      <span className="field-help">{t("Show:")}</span>
-                      {reconcileTypeOptions.map((label) => {
-                        const shown = !reconcileHiddenTypes.has(label);
-                        return (
-                          <button
-                            key={label}
-                            type="button"
-                            className={`reconcile-type-chip${shown ? " active" : ""}`}
-                            aria-pressed={shown}
-                            onClick={() => toggleReconcileType(label)}
-                          >
-                            {label} ({reconcileTypeCounts[label]})
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {reconcileLoadState === "loading" && !reconcileCandidates.length ? (
-                    <Loading what={t("bank payments")} />
-                  ) : reconcileLoadState === "error" ? (
-                    <p>{t("Couldn't load bank payments.")}{" "}<button className="outline-button" type="button" onClick={() => void fetchReconcileCandidates()}>{t("Try again")}</button>
-                    </p>
-                  ) : visibleReconcileCandidates.length ? (
-                    <table className="recent-invoices-table">
-                      <thead>
-                        <tr>
-                          <th>{t("Date")}</th>
-                          <th>{t("Payment")}</th>
-                          <th>{t("Amount")}</th>
-                          <th>{t("Match")}</th>
-                          <th aria-label={t("Actions")} />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {visibleReconcileCandidates.map((candidate) => {
-                          const best = candidate.suggestions[0];
-                          return (
-                            <tr key={candidate.id}>
-                              <td>{candidate.date}</td>
-                              <td>
-                                {candidate.description || "—"}
-                                {candidate.type ? (
-                                  <span className="field-help"> · {reconcileTypeLabel(candidate.type)}</span>
-                                ) : null}
-                                {candidate.reference ? (
-                                  <span className="field-help">{" "}{t("· ref: {reference}", { reference: candidate.reference })}</span>
-                                ) : null}
-                              </td>
-                              <td>{formatMoney(candidate.amount, "NZD")}</td>
-                              <td>
-                                {best ? (
-                                  <span>
-                                    {best.invoiceNumber}
-                                    {best.customer ? ` · ${best.customer}` : ""}
-                                    {best.refMatch ? <span className="invoice-status-pill invoice-status-paid">{" "}{t("ref")}</span> : null}
-                                    {best.amountMatch ? <span className="field-help">{" "}{t("· amount ✓")}</span> : null}
-                                  </span>
-                                ) : (
-                                  <span className="field-help">{t("No match found")}</span>
-                                )}
-                              </td>
-                              <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
-                                {best ? (
-                                  <button
-                                    className="outline-button"
-                                    type="button"
-                                    disabled={reconcileBusy === candidate.id}
-                                    onClick={() => void reconcilePayment(candidate, best.invoiceId)}
-                                  >{t("Confirm")}</button>
-                                ) : null}{" "}
-                                <button
-                                  className="outline-button"
-                                  type="button"
-                                  disabled={reconcileBusy === candidate.id}
-                                  onClick={() => void dismissReconcile(candidate)}
-                                >{t("Dismiss")}</button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  ) : reconcileCandidates.length ? (
-                    <p>{tn(reconcileCandidates.length, "The {count} bank payment is hidden by the type filter above.", "All {count} bank payments are hidden by the type filter above.")}</p>
-                  ) : (
-                    <p>{t("No bank payments waiting to reconcile.")}</p>
-                  )}
-                </details>
               </div>
             )}
 
@@ -17620,7 +17412,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               </Suspense>
             )}
 
-            {/* Products, Expenses, Vouchers and Passes: the group's sections as
+            {/* Products, Income, Expenses, Vouchers and Passes: the group's sections as
                 fold-out blocks, like a Settings tab. Only the open one is
                 mounted. Opened from the Business Hub, the overlay asked for one
                 section, so it shows just that. */}
@@ -17915,6 +17707,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   onSelectPreset={handleSelectReportPreset}
                   basis={reportBasis}
                   onSelectBasis={setReportBasis}
+                  businesses={reportBusinessNames.businesses}
+                  mainBusinessName={reportBusinessNames.mainName}
+                  business={reportBusiness}
+                  onSelectBusiness={setReportBusiness}
+                  stripeGross={reportStripeGross}
+                  onSelectStripeGross={setReportStripeGross}
                   customStart={reportCustomStart}
                   customEnd={reportCustomEnd}
                   onCustomStartChange={setReportCustomStart}
