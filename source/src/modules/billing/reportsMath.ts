@@ -127,6 +127,7 @@ export function buildReportCsv(
   const lines: string[] = [];
 
   lines.push(csvRow([t("Financial report")]));
+  if (summary.businessName) lines.push(csvRow([t("Business"), summary.businessName]));
   lines.push(csvRow([t("Range"), t("{start} to {end}", { start: summary.rangeStart, end: summary.rangeEnd })]));
   lines.push(csvRow([t("Income counted by"), REPORT_BASIS_LABELS[summary.basis]]));
   if (summary.stripePayouts.gross) {

@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { ClarityBookingPages } from "../shared/ClarityIcons";
 import type { BillingReportBasis, BillingReportSummary } from "./types";
+import type { BusinessName } from "./BusinessNames";
 import {
   REPORT_BASIS_LABELS,
   REPORT_PRESET_LABELS,
@@ -47,6 +48,12 @@ export type BillingReportsPanelProps = {
   onSelectPreset: (preset: ReportRangePreset) => void;
   basis: BillingReportBasis;
   onSelectBasis: (basis: BillingReportBasis) => void;
+  /** The extra business names, and the main business's own name. Empty when there are none. */
+  businesses: BusinessName[];
+  mainBusinessName: string;
+  /** "all", "main" or a business name's id. */
+  business: string;
+  onSelectBusiness: (business: string) => void;
   /** Bank basis: show Stripe payouts before fees, with the fees as an expense. */
   stripeGross: boolean;
   onSelectStripeGross: (gross: boolean) => void;
@@ -73,6 +80,10 @@ export function BillingReportsPanel({
   onSelectPreset,
   basis,
   onSelectBasis,
+  businesses,
+  mainBusinessName,
+  business,
+  onSelectBusiness,
   stripeGross,
   onSelectStripeGross,
   customStart,
@@ -144,6 +155,25 @@ export function BillingReportsPanel({
             </button>
           ))}
         </div>
+        {businesses.length > 0 && (
+          <div className="report-section-toggle" role="group" aria-label={t("Business")}>
+            <span className="report-toggle-label">{t("Business:")}</span>
+            {[{ id: "all", name: t("All together") }, { id: "main", name: mainBusinessName }, ...businesses].map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={business === option.id ? "active" : ""}
+                aria-pressed={business === option.id}
+                onClick={() => onSelectBusiness(option.id)}
+              >
+                {option.name}
+              </button>
+            ))}
+            {business !== "all" && business !== "main" && basis !== "bank" && (
+              <span className="field-help">{t("Invoices always belong to {mainName}. Count income by Money in the bank to see this business's income.", { mainName: mainBusinessName })}</span>
+            )}
+          </div>
+        )}
         <div className="report-section-toggle" role="group" aria-label={t("Income counted by")}>
           <span className="report-toggle-label">{t("Income counted by:")}</span>
           {(["invoice", "payment", "bank"] as const).map((option) => (

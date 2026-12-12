@@ -276,6 +276,7 @@ import { googleCalendarFailureCode, googleCalendarSkipReasonLabels, googleSyncTi
 import type { WorkspaceOverlay } from "./modules/shared/appView";
 import { ClarityPayReturnBanner, type ClarityPayReturn } from "./modules/billing/ClarityPayReturnBanner";
 import { BankAutoApprove } from "./modules/billing/BankAutoApprove";
+import { loadBusinessNames, type BusinessName } from "./modules/billing/BusinessNames";
 import { BankIncomeLog, BankIncomeReview, IncomeAutoApprove, IncomeCategories } from "./modules/billing/BankIncome";
 import { formatDateForDisplay } from "./lib/date";
 import {
@@ -2005,6 +2006,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // Money-in-the-bank reports: show Stripe payouts before fees, with the fees
   // as an expense. Off by default: what landed is always known, fees may not be.
   const [reportStripeGross, setReportStripeGross] = useState(false);
+  // Which business a report is for ("all", "main" or an extra business name's
+  // id), and the names to pick from (Billing › Settings › Business names).
+  const [reportBusiness, setReportBusiness] = useState("all");
+  const [reportBusinessNames, setReportBusinessNames] = useState<{ mainName: string; businesses: BusinessName[] }>({ mainName: "", businesses: [] });
   const [discountPresets, setDiscountPresets] = useState<BillingDiscount[]>([]);
   const [discountEditor, setDiscountEditor] = useState<{ id: string; name: string; discountType: BillingDiscountType; value: number; couponCode: string }>({
     id: "",
@@ -10062,7 +10067,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // Shared query string for the JSON and PDF report routes: income basis plus
   // the viewer's time zone (decides which local day a payment landed on).
   function reportBasisParams(basis: BillingReportBasis) {
-    return `&basis=${basis}${basis === "bank" && reportStripeGross ? "&stripe=gross" : ""}&timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+    return `&basis=${basis}${basis === "bank" && reportStripeGross ? "&stripe=gross" : ""}${reportBusiness === "all" ? "" : `&business=${encodeURIComponent(reportBusiness)}`}&timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
   }
 
   async function fetchReportSummary(start: string, end: string, excluded: readonly string[] = reportExcludedCategories) {
@@ -10109,7 +10114,22 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     reportExcludedCategories,
     reportBasis,
     reportStripeGross,
+    reportBusiness,
   ]);
+
+  // The business picker's names, re-read each time Reports opens. A business
+  // that has since been removed drops the report back to all of them.
+  useEffect(() => {
+    if (authStatus !== "authenticated" || billingSection !== "reports") return;
+    loadBusinessNames()
+      .then((data) => {
+        setReportBusinessNames({ mainName: data.mainName, businesses: data.businesses });
+        setReportBusiness((current) =>
+          current === "all" || current === "main" || data.businesses.some((item) => item.id === current) ? current : "all",
+        );
+      })
+      .catch((error) => console.error("business names failed to load", error));
+  }, [authStatus, billingSection]);
 
   // Preset click resolves to a concrete range immediately; "custom" waits for
   // the coach to pick dates and press Apply (handleApplyReportCustomRange).
@@ -17646,6 +17666,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   onSelectPreset={handleSelectReportPreset}
                   basis={reportBasis}
                   onSelectBasis={setReportBasis}
+                  businesses={reportBusinessNames.businesses}
+                  mainBusinessName={reportBusinessNames.mainName}
+                  business={reportBusiness}
+                  onSelectBusiness={setReportBusiness}
                   stripeGross={reportStripeGross}
                   onSelectStripeGross={setReportStripeGross}
                   customStart={reportCustomStart}

@@ -5509,5 +5509,18 @@
   "Income Log": "Intäktslogg",
   "Money in the bank": "Pengar på banken",
   "Stripe payouts": "Stripe-utbetalningar",
-  "Sales before fees; {fees} of fees added to income and to expenses": "Försäljning före avgifter; {fees} i avgifter har lagts till i intäkter och i utgifter"
+  "Sales before fees; {fees} of fees added to income and to expenses": "Försäljning före avgifter; {fees} i avgifter har lagts till i intäkter och i utgifter",
+  "Business:": "Verksamhet:",
+  "All together": "Alla tillsammans",
+  "Invoices always belong to {mainName}. Count income by Money in the bank to see this business's income.": "Fakturor tillhör alltid {mainName}. Räkna intäkter efter Pengar på banken för att se den här verksamhetens intäkter.",
+  "Business names": "Verksamhetsnamn",
+  "Could not save the business name.": "Det gick inte att spara verksamhetsnamnet.",
+  "Keep a second set of books under another name, like a rental property. Reports can then show one business at a time. Everything belongs to {mainName} unless you allocate it below.": "För en andra bokföring under ett annat namn, till exempel en hyresfastighet. Rapporter kan då visa en verksamhet i taget. Allt tillhör {mainName} om du inte fördelar det nedan.",
+  "e.g. Rental property": "t.ex. Hyresfastighet",
+  "Add business name": "Lägg till verksamhetsnamn",
+  "Remove business name {name}": "Ta bort verksamhetsnamnet {name}",
+  "Remove. What was allocated to it goes back to {mainName}.": "Ta bort. Det som var fördelat till den går tillbaka till {mainName}.",
+  "Allocate by bank account, by category, or both. Where both say something, the category wins.": "Fördela efter bankkonto, kategori eller båda. Om båda säger något vinner kategorin.",
+  "Bank accounts": "Bankkonton",
+  "No bank accounts connected.": "Inga bankkonton anslutna."
 }

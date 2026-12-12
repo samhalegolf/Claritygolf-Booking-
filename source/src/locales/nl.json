@@ -5509,5 +5509,18 @@
   "Income Log": "Inkomstenlog",
   "Money in the bank": "Geld op de bank",
   "Stripe payouts": "Stripe-uitbetalingen",
-  "Sales before fees; {fees} of fees added to income and to expenses": "Omzet vóór kosten; {fees} aan kosten toegevoegd aan inkomsten en aan uitgaven"
+  "Sales before fees; {fees} of fees added to income and to expenses": "Omzet vóór kosten; {fees} aan kosten toegevoegd aan inkomsten en aan uitgaven",
+  "Business:": "Bedrijf:",
+  "All together": "Alles samen",
+  "Invoices always belong to {mainName}. Count income by Money in the bank to see this business's income.": "Facturen horen altijd bij {mainName}. Tel inkomsten op basis van Geld op de bank om de inkomsten van dit bedrijf te zien.",
+  "Business names": "Bedrijfsnamen",
+  "Could not save the business name.": "De bedrijfsnaam kon niet worden opgeslagen.",
+  "Keep a second set of books under another name, like a rental property. Reports can then show one business at a time. Everything belongs to {mainName} unless you allocate it below.": "Houd een tweede boekhouding bij onder een andere naam, zoals een verhuurpand. Rapporten kunnen dan één bedrijf tegelijk tonen. Alles hoort bij {mainName}, tenzij je het hieronder toewijst.",
+  "e.g. Rental property": "bijv. Verhuurpand",
+  "Add business name": "Bedrijfsnaam toevoegen",
+  "Remove business name {name}": "Bedrijfsnaam {name} verwijderen",
+  "Remove. What was allocated to it goes back to {mainName}.": "Verwijderen. Wat eraan was toegewezen, gaat terug naar {mainName}.",
+  "Allocate by bank account, by category, or both. Where both say something, the category wins.": "Wijs toe per bankrekening, per categorie of allebei. Als beide iets zeggen, wint de categorie.",
+  "Bank accounts": "Bankrekeningen",
+  "No bank accounts connected.": "Geen bankrekeningen gekoppeld."
 }

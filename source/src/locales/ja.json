@@ -5509,5 +5509,18 @@
   "Income Log": "収入ログ",
   "Money in the bank": "銀行への入金",
   "Stripe payouts": "Stripeの入金",
-  "Sales before fees; {fees} of fees added to income and to expenses": "手数料控除前の売上。手数料{fees}を収入と経費に加算"
+  "Sales before fees; {fees} of fees added to income and to expenses": "手数料控除前の売上。手数料{fees}を収入と経費に加算",
+  "Business:": "事業:",
+  "All together": "すべてまとめて",
+  "Invoices always belong to {mainName}. Count income by Money in the bank to see this business's income.": "請求書は常に{mainName}のものです。この事業の収入を見るには、収入の計上方法を「銀行への入金」にしてください。",
+  "Business names": "事業名",
+  "Could not save the business name.": "事業名を保存できませんでした。",
+  "Keep a second set of books under another name, like a rental property. Reports can then show one business at a time. Everything belongs to {mainName} unless you allocate it below.": "賃貸物件など、別の名前でもう一つの帳簿を管理できます。レポートは事業ごとに表示できます。下で割り当てない限り、すべて{mainName}のものになります。",
+  "e.g. Rental property": "例: 賃貸物件",
+  "Add business name": "事業名を追加",
+  "Remove business name {name}": "事業名「{name}」を削除",
+  "Remove. What was allocated to it goes back to {mainName}.": "削除します。割り当てていたものは{mainName}に戻ります。",
+  "Allocate by bank account, by category, or both. Where both say something, the category wins.": "銀行口座、カテゴリー、またはその両方で割り当てます。両方に設定がある場合はカテゴリーが優先されます。",
+  "Bank accounts": "銀行口座",
+  "No bank accounts connected.": "接続されている銀行口座はありません。"
 }

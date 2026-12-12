@@ -260,6 +260,8 @@ export type BillingReportSummary = {
   rangeStart: string;
   rangeEnd: string;
   basis: BillingReportBasis;
+  // The one business the report is for; empty when it covers them all.
+  businessName: string;
   generatedAt: string;
   income: {
     total: number;
