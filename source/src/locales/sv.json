@@ -5465,5 +5465,8 @@
   "Search your bank transactions": "Sök bland dina banktransaktioner",
   "Auto Approve": "Automatiskt godkännande",
   "Add to Auto Approve": "Lägg till i automatiskt godkännande",
-  "Auto approve": "Godkänn automatiskt"
+  "Auto approve": "Godkänn automatiskt",
+  "Custom period:": "Egen period:",
+  "Pull transactions": "Hämta transaktioner",
+  "Choose a start date that is before the end date.": "Välj ett startdatum som ligger före slutdatumet."
 }

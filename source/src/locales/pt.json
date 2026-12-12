@@ -5465,5 +5465,8 @@
   "Search your bank transactions": "Pesquisar nas suas transações bancárias",
   "Auto Approve": "Aprovação automática",
   "Add to Auto Approve": "Adicionar à aprovação automática",
-  "Auto approve": "Aprovar automaticamente"
+  "Auto approve": "Aprovar automaticamente",
+  "Custom period:": "Período personalizado:",
+  "Pull transactions": "Obter transações",
+  "Choose a start date that is before the end date.": "Escolha uma data de início anterior à data de fim."
 }
