@@ -1,33 +1,21 @@
-// Billing › Expenses › Bank feed: Auto Expense favourites.
+// Billing › Expenses › Auto Approve.
 //
-// A favourite is a saved rule for one other party (a supplier, a subscription).
-// Money-out bank transactions that match it are approved as expenses without
-// being reviewed. A favourite is started from a row in the review list: the
-// popup opens on that transaction's text, the coach deletes the parts that
-// change each time (mostly numbers), adds any words that should stop it, and
-// saves it under a label.
+// A favourite is a saved wording for one other party (a supplier, a
+// subscription, "Golf Club"). Money-out bank transactions that contain every
+// word of it are approved as expenses without being reviewed.
 //
-// Owns the favourites list, the popup and their API calls. The review list
-// itself stays in App.tsx and hands over the row that was picked.
-import { useEffect, useMemo, useState } from "react";
-import { Trash2, X } from "lucide-react";
+// The coach types a wording into the search bar and sees how many waiting
+// transactions it covers, counted by the server with the same matching the
+// approval uses, then saves it. "Auto approve" on a row in the bank feed opens
+// this screen with that transaction's text already in the bar.
+//
+// Owns the search, the favourites list and their API calls.
+import { useEffect, useState } from "react";
+import { Search, Trash2 } from "lucide-react";
 import { t, tn } from "../../lib/i18n";
 import { formatMoney } from "../../lib/money";
-import {
-  bankExpenseRuleMatches,
-  bankTransactionRuleText,
-  parseExcludeTerms,
-  stripNumbers,
-} from "../../../netlify/functions/_shared/bank-expense-rules.mts";
+import { parseExcludeTerms, ruleWords } from "../../../netlify/functions/_shared/bank-expense-rules.mts";
 import type { BillingExpenseCategory } from "./types";
-
-export type AutoExpenseCandidate = {
-  id: string;
-  date: string;
-  amount: number;
-  description: string | null;
-  merchant: string | null;
-};
 
 type AutoExpenseRule = {
   id: string;
@@ -39,6 +27,14 @@ type AutoExpenseRule = {
 };
 
 type RuleDraft = { id: string; label: string; matchText: string; exclude: string; categoryId: string };
+
+type RulePreview = {
+  count: number;
+  total: number;
+  sample: { id: string; date: string; amount: number; description: string | null }[];
+};
+
+const EMPTY_DRAFT: RuleDraft = { id: "", label: "", matchText: "", exclude: "", categoryId: "" };
 
 async function rulesApi<T>(body: Record<string, unknown>, fallback: string): Promise<T> {
   const response = await fetch("/api/akahu-expenses", {
@@ -54,25 +50,21 @@ async function rulesApi<T>(body: Record<string, unknown>, fallback: string): Pro
 }
 
 export function BankAutoExpense({
-  candidates,
   expenseCategories,
-  pickedCandidate,
-  onClosePicked,
+  startText,
   onApplied,
   onToast,
 }: {
-  /** The transactions waiting for review: what the popup previews against. */
-  candidates: AutoExpenseCandidate[];
   expenseCategories: BillingExpenseCategory[];
-  /** The row "Auto expense" was pressed on, which opens the popup. */
-  pickedCandidate: AutoExpenseCandidate | null;
-  onClosePicked: () => void;
-  /** Favourites approved some transactions: reload the list and the expenses. */
+  /** Text to open the search bar on: the bank row "Auto approve" was pressed on. */
+  startText: string;
+  /** Favourites approved some transactions: reload the bank feed and the expenses. */
   onApplied: () => void;
   onToast: (message: string) => void;
 }) {
   const [rules, setRules] = useState<AutoExpenseRule[]>([]);
-  const [draft, setDraft] = useState<RuleDraft | null>(null);
+  const [draft, setDraft] = useState<RuleDraft>({ ...EMPTY_DRAFT, matchText: startText });
+  const [preview, setPreview] = useState<RulePreview | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -82,30 +74,32 @@ export function BankAutoExpense({
   }, []);
 
   useEffect(() => {
-    if (!pickedCandidate) return;
-    const text = pickedCandidate.description || pickedCandidate.merchant || "";
-    setDraft({
-      id: "",
-      label: pickedCandidate.merchant || stripNumbers(text),
-      matchText: text,
-      exclude: "",
-      categoryId: "",
-    });
-  }, [pickedCandidate]);
+    if (startText) setDraft({ ...EMPTY_DRAFT, matchText: startText });
+  }, [startText]);
 
-  function closeDraft() {
-    setDraft(null);
-    onClosePicked();
-  }
-
-  const draftMatches = useMemo(() => {
-    if (!draft) return [];
-    const rule = { matchText: draft.matchText, excludeTerms: parseExcludeTerms(draft.exclude) };
-    return candidates.filter((candidate) => bankExpenseRuleMatches(rule, bankTransactionRuleText(candidate)));
-  }, [draft, candidates]);
+  // Count what the wording covers, a moment after the typing stops.
+  const hasWording = ruleWords(draft.matchText).length > 0;
+  useEffect(() => {
+    setPreview(null);
+    if (!hasWording) return;
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      rulesApi<RulePreview>(
+        { action: "previewRule", matchText: draft.matchText, excludeTerms: parseExcludeTerms(draft.exclude) },
+        "",
+      )
+        .then((data) => {
+          if (!stale) setPreview(data);
+        })
+        .catch((error) => console.error("auto expense preview failed", error));
+    }, 350);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [draft.matchText, draft.exclude, hasWording]);
 
   async function saveDraft() {
-    if (!draft) return;
     setSaving(true);
     try {
       const category = expenseCategories.find((item) => item.id === draft.categoryId);
@@ -114,7 +108,7 @@ export function BankAutoExpense({
           action: "saveRule",
           rule: {
             id: draft.id || undefined,
-            label: draft.label,
+            label: draft.label.trim() || draft.matchText.trim(),
             matchText: draft.matchText,
             excludeTerms: parseExcludeTerms(draft.exclude),
             categoryId: category?.id || "",
@@ -131,7 +125,7 @@ export function BankAutoExpense({
         { action: "applyRules" },
         t("Saved, but could not approve the matching transactions."),
       );
-      closeDraft();
+      setDraft(EMPTY_DRAFT);
       onToast(
         approved
           ? tn(approved, "Favourite saved. Approved {count} expense.", "Favourite saved. Approved {count} expenses.")
@@ -149,12 +143,11 @@ export function BankAutoExpense({
     try {
       await rulesApi({ action: "deleteRule", id: rule.id }, t("Could not remove the favourite."));
       setRules((current) => current.filter((item) => item.id !== rule.id));
+      if (draft.id === rule.id) setDraft(EMPTY_DRAFT);
     } catch (error) {
       onToast(error instanceof Error ? error.message : t("Could not remove the favourite."));
     }
   }
-
-  const canSave = Boolean(draft && draft.label.trim() && /[\p{L}\p{N}]/u.test(draft.matchText));
 
   return (
     <>
@@ -162,10 +155,99 @@ export function BankAutoExpense({
         <div className="data-card-header">
           <div>
             <span>{t("Bank feed")}</span>
-            <h2>{t("Auto Expense favourites")}</h2>
+            <h2>{draft.id ? t("Edit favourite") : t("Add to Auto Approve")}</h2>
           </div>
         </div>
-        <p className="field-help">{t("Bank transactions that match a favourite are approved as expenses on their own. Add one with Auto expense on a transaction above.")}</p>
+        <p className="field-help">{t("Type the wording a supplier shows up as on your bank statement, like Golf Club. Every word has to be in a transaction for it to be approved.")}</p>
+        <div className="auto-expense-form">
+          <label className="auto-expense-search">
+            <Search size={18} aria-hidden="true" />
+            <input
+              type="search"
+              value={draft.matchText}
+              onChange={(event) => setDraft({ ...draft, matchText: event.target.value })}
+              placeholder={t("Search your bank transactions")}
+              aria-label={t("Approve if it includes")}
+            />
+          </label>
+          {hasWording && (
+            <div className="auto-expense-preview" aria-live="polite">
+              {preview ? (
+                <>
+                  <strong>
+                    {tn(
+                      preview.count,
+                      "Matches {count} transaction waiting for review",
+                      "Matches {count} transactions waiting for review",
+                    )}
+                    {preview.count ? ` · ${formatMoney(preview.total, "NZD")}` : ""}
+                  </strong>
+                  {preview.sample.map((row) => (
+                    <div key={row.id} className="auto-expense-preview-row">
+                      <span>{row.date}</span>
+                      <span>{row.description || "—"}</span>
+                      <span>{formatMoney(row.amount, "NZD")}</span>
+                    </div>
+                  ))}
+                  {preview.count > preview.sample.length && (
+                    <span className="field-help">{t("and {count} more", { count: preview.count - preview.sample.length })}</span>
+                  )}
+                </>
+              ) : (
+                <span className="field-help">{t("Loading…")}</span>
+              )}
+            </div>
+          )}
+          <div className="auto-expense-fields">
+            <label className="settings-field">
+              <span>{t("Label")}</span>
+              <input
+                value={draft.label}
+                onChange={(event) => setDraft({ ...draft, label: event.target.value })}
+                placeholder={draft.matchText.trim() || t("Who this is paid to")}
+              />
+            </label>
+            <label className="settings-field">
+              <span>{t("Category")}</span>
+              <select value={draft.categoryId} onChange={(event) => setDraft({ ...draft, categoryId: event.target.value })}>
+                <option value="">{t("Uncategorised")}</option>
+                {expenseCategories
+                  .filter((category) => category.active || category.id === draft.categoryId)
+                  .map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="settings-field">
+              <span>{t("Skip if it includes")}</span>
+              <input
+                value={draft.exclude}
+                onChange={(event) => setDraft({ ...draft, exclude: event.target.value })}
+                placeholder={t("e.g. refund, personal")}
+              />
+            </label>
+          </div>
+          <p className="field-help">{t("Saving approves the matching transactions now, and new ones as they arrive from the bank.")}</p>
+          <div className="service-delete-actions">
+            {draft.id && (
+              <button className="outline-button" onClick={() => setDraft(EMPTY_DRAFT)} type="button">{t("Cancel")}</button>
+            )}
+            <button className="primary-button" disabled={!hasWording || saving} onClick={() => void saveDraft()} type="button">
+              {saving ? t("Saving...") : t("Save favourite")}
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <article className="data-card">
+        <div className="data-card-header">
+          <div>
+            <span>{t("Bank feed")}</span>
+            <h2>{t("Auto Approve")}</h2>
+          </div>
+        </div>
         {rules.length ? (
           <table className="recent-invoices-table">
             <thead>
@@ -215,100 +297,6 @@ export function BankAutoExpense({
           <p>{t("No favourites yet.")}</p>
         )}
       </article>
-
-      {draft && (
-        <div className="details-overlay" role="presentation" onPointerDown={closeDraft}>
-          <aside
-            className="details-panel details-modal auto-expense-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="auto-expense-title"
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            <div className="panel-header">
-              <span>{t("Auto Expense")}</span>
-              <button className="icon-button small" onClick={closeDraft} aria-label={t("Close")} type="button">
-                <X size={17} />
-              </button>
-            </div>
-            <h2 id="auto-expense-title">{draft.id ? t("Edit favourite") : t("Add to Auto Expense favourites")}</h2>
-            <div className="auto-expense-form">
-              <label className="settings-field">
-                <span>{t("Label")}</span>
-                <input
-                  value={draft.label}
-                  onChange={(event) => setDraft({ ...draft, label: event.target.value })}
-                  placeholder={t("Who this is paid to")}
-                />
-              </label>
-              <label className="settings-field">
-                <span>{t("Approve if it includes")}</span>
-                <textarea
-                  rows={3}
-                  value={draft.matchText}
-                  onChange={(event) => setDraft({ ...draft, matchText: event.target.value })}
-                />
-              </label>
-              <p className="field-help">
-                {t("Delete the parts that change each time, like card numbers, dates and references. Every word left has to be in a transaction for it to be approved.")}{" "}
-                <button
-                  className="invoice-inline-edit"
-                  type="button"
-                  onClick={() => setDraft({ ...draft, matchText: stripNumbers(draft.matchText) })}
-                >{t("Remove numbers")}</button>
-              </p>
-              <label className="settings-field">
-                <span>{t("Skip if it includes")}</span>
-                <input
-                  value={draft.exclude}
-                  onChange={(event) => setDraft({ ...draft, exclude: event.target.value })}
-                  placeholder={t("e.g. refund, personal")}
-                />
-              </label>
-              <p className="field-help">{t("Optional. Words or phrases separated by commas. Any one of them stops the approval.")}</p>
-              <label className="settings-field">
-                <span>{t("Category")}</span>
-                <select value={draft.categoryId} onChange={(event) => setDraft({ ...draft, categoryId: event.target.value })}>
-                  <option value="">{t("Uncategorised")}</option>
-                  {expenseCategories
-                    .filter((category) => category.active || category.id === draft.categoryId)
-                    .map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <div className="auto-expense-preview">
-                <strong>
-                  {tn(
-                    draftMatches.length,
-                    "Matches {count} transaction waiting for review",
-                    "Matches {count} transactions waiting for review",
-                  )}
-                </strong>
-                {draftMatches.slice(0, 5).map((candidate) => (
-                  <div key={candidate.id} className="auto-expense-preview-row">
-                    <span>{candidate.date}</span>
-                    <span>{candidate.description || candidate.merchant || "—"}</span>
-                    <span>{formatMoney(candidate.amount, "NZD")}</span>
-                  </div>
-                ))}
-                {draftMatches.length > 5 && (
-                  <span className="field-help">{t("and {count} more", { count: draftMatches.length - 5 })}</span>
-                )}
-              </div>
-              <p className="field-help">{t("Saving approves the matching transactions now, and new ones as they arrive from the bank.")}</p>
-            </div>
-            <div className="service-delete-actions">
-              <button className="outline-button" onClick={closeDraft} type="button">{t("Cancel")}</button>
-              <button className="primary-button" disabled={!canSave || saving} onClick={() => void saveDraft()} type="button">
-                {saving ? t("Saving...") : t("Save favourite")}
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
     </>
   );
 }

@@ -1,13 +1,11 @@
 // Auto Expense favourites: does a saved rule match a bank transaction?
 //
-// Pure, and shared with the app (the popup previews a rule against the
-// transactions waiting for review with the same function the server approves
-// with, so what the preview counts is what gets approved).
+// Pure. The server uses it both to count what a wording would cover and to
+// approve, so what the count shows is what gets approved.
 //
-// Matching is by whole word, not by position: the coach deletes the one-off
-// parts of a transaction's text (card numbers, dates, references) and every
-// word left must appear somewhere in a transaction. "BP" therefore never
-// matches "BPAY", and deleting a number from the middle of the text still works.
+// Matching is by whole word, not by position: every word of the wording must
+// appear somewhere in a transaction. "BP" therefore never matches "BPAY", and
+// "Golf Club" matches a transaction with a card number between the two words.
 
 export type BankExpenseRuleMatcher = {
   matchText: string;
@@ -34,14 +32,6 @@ export function parseExcludeTerms(value: unknown): string[] {
     terms.push(term);
   }
   return terms.slice(0, 30);
-}
-
-/** The transaction text with its all-digit words dropped (the usual one-offs). */
-export function stripNumbers(text: string): string {
-  return text
-    .split(/\s+/)
-    .filter((word) => word && !/^[\d\W_]+$/.test(word))
-    .join(" ");
 }
 
 /** True when the transaction should be auto-approved by this rule. A rule with
