@@ -1,4 +1,4 @@
-// Billing › Expenses › Auto Approve Favourites.
+// Billing › Expenses › Auto Approve.
 //
 // A favourite is a saved wording for one other party (a supplier, a
 // subscription, "Golf Club"). Money-out bank transactions that contain every
@@ -6,7 +6,7 @@
 //
 // The coach types a wording into the search bar and sees how many waiting
 // transactions it covers, counted by the server with the same matching the
-// approval uses, then saves it. "Auto expense" on a row in the bank feed opens
+// approval uses, then saves it. "Auto approve" on a row in the bank feed opens
 // this screen with that transaction's text already in the bar.
 //
 // Owns the search, the favourites list and their API calls.
@@ -56,7 +56,7 @@ export function BankAutoExpense({
   onToast,
 }: {
   expenseCategories: BillingExpenseCategory[];
-  /** Text to open the search bar on: the bank row "Auto expense" was pressed on. */
+  /** Text to open the search bar on: the bank row "Auto approve" was pressed on. */
   startText: string;
   /** Favourites approved some transactions: reload the bank feed and the expenses. */
   onApplied: () => void;
@@ -155,7 +155,7 @@ export function BankAutoExpense({
         <div className="data-card-header">
           <div>
             <span>{t("Bank feed")}</span>
-            <h2>{draft.id ? t("Edit favourite") : t("Add to Auto Expense favourites")}</h2>
+            <h2>{draft.id ? t("Edit favourite") : t("Add to Auto Approve")}</h2>
           </div>
         </div>
         <p className="field-help">{t("Type the wording a supplier shows up as on your bank statement, like Golf Club. Every word has to be in a transaction for it to be approved.")}</p>
@@ -245,7 +245,7 @@ export function BankAutoExpense({
         <div className="data-card-header">
           <div>
             <span>{t("Bank feed")}</span>
-            <h2>{t("Auto Expense favourites")}</h2>
+            <h2>{t("Auto Approve")}</h2>
           </div>
         </div>
         {rules.length ? (

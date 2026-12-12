@@ -2068,7 +2068,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [bankCandidates, setBankCandidates] = useState<BankExpenseCandidate[]>([]);
   const [bankCandidatesLoadState, setBankCandidatesLoadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [bankCandidateBusy, setBankCandidateBusy] = useState<string | null>(null);
-  // The row "Auto expense" was pressed on: opens the favourite popup on it.
+  // The text of the row "Auto approve" was pressed on: what its search bar opens with.
   const [autoExpenseText, setAutoExpenseText] = useState("");
   // Classification filter (hidden category labels), tick-box selection, and
   // busy flags for the bulk approve/dismiss and the older-period backfill.
@@ -15663,7 +15663,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                               setAutoExpenseText(candidate.description || candidate.merchant || "");
                               switchBillingSection("expenses-favourites");
                             }}
-                          >{t("Auto expense")}</button>{" "}
+                          >{t("Auto approve")}</button>{" "}
                           <button
                             className="outline-button"
                             type="button"

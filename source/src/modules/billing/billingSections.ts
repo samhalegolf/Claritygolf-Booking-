@@ -77,7 +77,7 @@ export const BILLING_SECTION_NAV: Array<{
   { key: "expenses-log", label: t("Log An Expense"), icon: Plus, group: "expenses" },
   { key: "expenses-records", label: t("Expense Log"), icon: ClarityStore, group: "expenses" },
   { key: "expenses-integrations", label: t("Integrations"), icon: ClarityIntegrations, group: "expenses" },
-  { key: "expenses-favourites", label: t("Auto Expense favourites"), icon: Sparkles, group: "expenses" },
+  { key: "expenses-favourites", label: t("Auto Approve"), icon: Sparkles, group: "expenses" },
   { key: "expenses-categories", label: t("Expense Categories"), icon: ClarityInvoices, group: "expenses" },
   { key: "vouchers-issue", label: t("Issue Voucher"), icon: Plus, group: "vouchers" },
   { key: "vouchers-edit", label: t("Create or Edit Vouchers"), icon: ClarityProducts, group: "vouchers" },
