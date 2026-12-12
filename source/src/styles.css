@@ -766,6 +766,28 @@
   font-size: 18px;
 }
 
+/* Billing › Settings › Business names: what is allocated to which business.
+   One column per kind (bank accounts, expense and income categories). */
+.business-allocations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.business-allocation {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.business-allocation-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--c-size-secondary);
+}
+
 /* Billing › Income › Money In: toggle chips (one per Akahu transaction type)
    that hide/show rows. Off = struck through and muted. */
 .reconcile-type-filter {

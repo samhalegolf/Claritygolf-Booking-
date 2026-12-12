@@ -5509,5 +5509,18 @@
   "Income Log": "Registro de ingresos",
   "Money in the bank": "Dinero en el banco",
   "Stripe payouts": "Transferencias de Stripe",
-  "Sales before fees; {fees} of fees added to income and to expenses": "Ventas antes de comisiones; {fees} de comisiones añadidos a ingresos y a gastos"
+  "Sales before fees; {fees} of fees added to income and to expenses": "Ventas antes de comisiones; {fees} de comisiones añadidos a ingresos y a gastos",
+  "Business:": "Negocio:",
+  "All together": "Todos juntos",
+  "Invoices always belong to {mainName}. Count income by Money in the bank to see this business's income.": "Las facturas siempre pertenecen a {mainName}. Cuenta los ingresos por Dinero en el banco para ver los ingresos de este negocio.",
+  "Business names": "Nombres de negocio",
+  "Could not save the business name.": "No se pudo guardar el nombre del negocio.",
+  "Keep a second set of books under another name, like a rental property. Reports can then show one business at a time. Everything belongs to {mainName} unless you allocate it below.": "Lleva una segunda contabilidad con otro nombre, como una propiedad en alquiler. Los informes pueden mostrar entonces un negocio a la vez. Todo pertenece a {mainName} salvo que lo asignes abajo.",
+  "e.g. Rental property": "p. ej. Propiedad en alquiler",
+  "Add business name": "Añadir nombre de negocio",
+  "Remove business name {name}": "Quitar el nombre de negocio {name}",
+  "Remove. What was allocated to it goes back to {mainName}.": "Quitar. Lo que tenía asignado vuelve a {mainName}.",
+  "Allocate by bank account, by category, or both. Where both say something, the category wins.": "Asigna por cuenta bancaria, por categoría o por ambas. Si ambas dicen algo, gana la categoría.",
+  "Bank accounts": "Cuentas bancarias",
+  "No bank accounts connected.": "No hay cuentas bancarias conectadas."
 }

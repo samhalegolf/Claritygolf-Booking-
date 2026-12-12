@@ -5509,5 +5509,18 @@
   "Income Log": "Tuloloki",
   "Money in the bank": "Raha pankissa",
   "Stripe payouts": "Stripe-tilitykset",
-  "Sales before fees; {fees} of fees added to income and to expenses": "Myynti ennen kuluja; kulut {fees} lisätty tuloihin ja kuluihin"
+  "Sales before fees; {fees} of fees added to income and to expenses": "Myynti ennen kuluja; kulut {fees} lisätty tuloihin ja kuluihin",
+  "Business:": "Yritys:",
+  "All together": "Kaikki yhdessä",
+  "Invoices always belong to {mainName}. Count income by Money in the bank to see this business's income.": "Laskut kuuluvat aina yritykselle {mainName}. Laske tulot kohdan Raha pankissa mukaan nähdäksesi tämän yrityksen tulot.",
+  "Business names": "Yritysten nimet",
+  "Could not save the business name.": "Yrityksen nimeä ei voitu tallentaa.",
+  "Keep a second set of books under another name, like a rental property. Reports can then show one business at a time. Everything belongs to {mainName} unless you allocate it below.": "Pidä toista kirjanpitoa eri nimellä, esimerkiksi vuokra-asunnolle. Raportit voivat silloin näyttää yhden yrityksen kerrallaan. Kaikki kuuluu yritykselle {mainName}, ellet kohdista sitä alla.",
+  "e.g. Rental property": "esim. Vuokra-asunto",
+  "Add business name": "Lisää yrityksen nimi",
+  "Remove business name {name}": "Poista yrityksen nimi {name}",
+  "Remove. What was allocated to it goes back to {mainName}.": "Poista. Sille kohdistettu palaa yritykselle {mainName}.",
+  "Allocate by bank account, by category, or both. Where both say something, the category wins.": "Kohdista pankkitilin, luokan tai molempien mukaan. Jos molemmat sanovat jotain, luokka voittaa.",
+  "Bank accounts": "Pankkitilit",
+  "No bank accounts connected.": "Pankkitilejä ei ole yhdistetty."
 }

@@ -5509,5 +5509,18 @@
   "Income Log": "Journal des revenus",
   "Money in the bank": "Argent en banque",
   "Stripe payouts": "Virements Stripe",
-  "Sales before fees; {fees} of fees added to income and to expenses": "Ventes avant frais ; {fees} de frais ajoutés aux revenus et aux dépenses"
+  "Sales before fees; {fees} of fees added to income and to expenses": "Ventes avant frais ; {fees} de frais ajoutés aux revenus et aux dépenses",
+  "Business:": "Entreprise :",
+  "All together": "Toutes ensemble",
+  "Invoices always belong to {mainName}. Count income by Money in the bank to see this business's income.": "Les factures appartiennent toujours à {mainName}. Comptez les revenus par Argent en banque pour voir les revenus de cette entreprise.",
+  "Business names": "Noms d'entreprise",
+  "Could not save the business name.": "Impossible d'enregistrer le nom de l'entreprise.",
+  "Keep a second set of books under another name, like a rental property. Reports can then show one business at a time. Everything belongs to {mainName} unless you allocate it below.": "Tenez une seconde comptabilité sous un autre nom, par exemple pour un bien locatif. Les rapports peuvent alors montrer une entreprise à la fois. Tout appartient à {mainName} sauf ce que vous attribuez ci-dessous.",
+  "e.g. Rental property": "p. ex. Bien locatif",
+  "Add business name": "Ajouter un nom d'entreprise",
+  "Remove business name {name}": "Supprimer le nom d'entreprise {name}",
+  "Remove. What was allocated to it goes back to {mainName}.": "Supprimer. Ce qui lui était attribué revient à {mainName}.",
+  "Allocate by bank account, by category, or both. Where both say something, the category wins.": "Attribuez par compte bancaire, par catégorie ou les deux. Si les deux disent quelque chose, la catégorie l'emporte.",
+  "Bank accounts": "Comptes bancaires",
+  "No bank accounts connected.": "Aucun compte bancaire connecté."
 }

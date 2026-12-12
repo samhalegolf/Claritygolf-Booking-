@@ -224,13 +224,44 @@ async function upsertTransactions(accountId: string, rows: Record<string, any>[]
     prefer: "resolution=merge-duplicates,return=minimal",
     body: rows,
   });
-  const liveAccounts = (await listAkahuAccounts(accountId))
-    .map((account) => cleanString(account?._id, "", 120))
-    .filter(Boolean);
+  const accounts = await listAkahuAccounts(accountId);
+  await carryBusinessAllocations(accountId, accounts);
+  const liveAccounts = accounts.map((account) => cleanString(account?._id, "", 120)).filter(Boolean);
   if (!liveAccounts.length) return;
   await supabase("rpc/bank_mark_reissued_duplicates", {
     method: "POST",
     body: { p_account_id: accountId, p_live_accounts: liveAccounts },
+  });
+}
+
+/**
+ * Keep a bank account's business allocation across a re-link.
+ *
+ * A bank account can be allocated to one of the business names used in reports
+ * (bank_account_businesses, keyed by Akahu's account id). Re-linking gives the
+ * account a new id, so an account Akahu lists now that has no allocation takes
+ * the one saved for the same bank account number.
+ */
+async function carryBusinessAllocations(accountId: string, accounts: Record<string, any>[]) {
+  const saved = (await supabase("bank_account_businesses", {
+    query: `select=akahu_account_id,bank_account_number,business_id&account_id=eq.${encodeFilter(accountId)}`,
+  })) as Array<{ akahu_account_id: string; bank_account_number: string | null; business_id: string }>;
+  if (!saved.length) return;
+  const have = new Set(saved.map((row) => row.akahu_account_id));
+  const carried = accounts.flatMap((account) => {
+    const id = cleanString(account?._id, "", 120);
+    const number = cleanString(account?.formatted_account, "", 60);
+    const match = id && number && !have.has(id) ? saved.find((row) => row.bank_account_number === number) : null;
+    return match
+      ? [{ account_id: accountId, akahu_account_id: id, bank_account_number: number, business_id: match.business_id }]
+      : [];
+  });
+  if (!carried.length) return;
+  await supabase("bank_account_businesses", {
+    method: "POST",
+    query: "on_conflict=account_id,akahu_account_id",
+    prefer: "resolution=merge-duplicates,return=minimal",
+    body: carried,
   });
 }
 

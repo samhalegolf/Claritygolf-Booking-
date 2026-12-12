@@ -5509,5 +5509,18 @@
   "Income Log": "Inntektslogg",
   "Money in the bank": "Penger i banken",
   "Stripe payouts": "Stripe-utbetalinger",
-  "Sales before fees; {fees} of fees added to income and to expenses": "Salg før gebyrer; {fees} i gebyrer lagt til i inntekter og utgifter"
+  "Sales before fees; {fees} of fees added to income and to expenses": "Salg før gebyrer; {fees} i gebyrer lagt til i inntekter og utgifter",
+  "Business:": "Virksomhet:",
+  "All together": "Alle samlet",
+  "Invoices always belong to {mainName}. Count income by Money in the bank to see this business's income.": "Fakturaer tilhører alltid {mainName}. Tell inntekter etter Penger i banken for å se denne virksomhetens inntekter.",
+  "Business names": "Virksomhetsnavn",
+  "Could not save the business name.": "Kunne ikke lagre virksomhetsnavnet.",
+  "Keep a second set of books under another name, like a rental property. Reports can then show one business at a time. Everything belongs to {mainName} unless you allocate it below.": "Før et ekstra regnskap under et annet navn, for eksempel en utleiebolig. Rapporter kan da vise én virksomhet om gangen. Alt tilhører {mainName} med mindre du fordeler det nedenfor.",
+  "e.g. Rental property": "f.eks. Utleiebolig",
+  "Add business name": "Legg til virksomhetsnavn",
+  "Remove business name {name}": "Fjern virksomhetsnavnet {name}",
+  "Remove. What was allocated to it goes back to {mainName}.": "Fjern. Det som var fordelt til den, går tilbake til {mainName}.",
+  "Allocate by bank account, by category, or both. Where both say something, the category wins.": "Fordel etter bankkonto, kategori eller begge. Hvis begge sier noe, vinner kategorien.",
+  "Bank accounts": "Bankkontoer",
+  "No bank accounts connected.": "Ingen bankkontoer tilkoblet."
 }

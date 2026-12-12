@@ -28,6 +28,7 @@ import {
 // so a voucher and the invoice row beside it name the sale identically.
 import { chargeInvoiceNumber } from "./_shared/stripe-billing.mts";
 import { payoutsForBankCredits } from "./_shared/stripe-payouts.mts";
+import { getAkahuAccountMap } from "./_shared/akahu.mts";
 import { requireCoachActor, resolvePublicAccount } from "./_shared/coach-auth.mts";
 import { SETTINGS_UPSERT_QUERY, settingsSelectQuery, settingsUpsertRows } from "./_shared/settings-scope.mts";
 import {
@@ -1004,6 +1005,179 @@ async function saveIncomeCategory(accountId: string, id: string, body: Record<st
     throw error;
   }
 }
+
+// --- Business names -------------------------------------------------------------
+// Extra business names for reports (a rental property beside the coaching
+// business). A name owns nothing; money is allocated to it by category, by
+// bank account, or both, and a category's business wins over the account's.
+// Whatever is allocated to none belongs to the main business, which is the
+// account's own name and has no row. See migration 20261213000100.
+
+async function mainBusinessName(accountId: string) {
+  const rows = await supabase("settings", {
+    query: settingsSelectQuery(accountId, { select: "key,value", filters: [`key=eq.${encodeFilter("accountBusinessName")}`] }),
+  });
+  return cleanString(rows[0]?.value, "", 140) || "Main business";
+}
+
+/** Everything the Business Names screen shows: the names, and what can be allocated. */
+async function listBusinessNames(accountId: string) {
+  const account = `account_id=eq.${encodeFilter(accountId)}`;
+  const [mainName, businesses, expenseCategories, incomeCategories, allocated, bankAccounts] = await Promise.all([
+    mainBusinessName(accountId),
+    supabase("billing_businesses", { query: `select=id,name&${account}&order=name.asc` }),
+    supabase("billing_expense_categories", { query: `select=id,name,business_id&${account}&order=name.asc` }),
+    supabase("billing_income_categories", { query: `select=id,name,business_id&${account}&order=name.asc` }),
+    supabase("bank_account_businesses", { query: `select=akahu_account_id,business_id&${account}` }),
+    // No bank feed, or Akahu is down: there are simply no accounts to allocate.
+    getAkahuAccountMap(accountId).catch(() => ({}) as Awaited<ReturnType<typeof getAkahuAccountMap>>),
+  ]);
+  const accountBusiness = new Map<string, string>(
+    allocated.map((row: Record<string, string>) => [row.akahu_account_id, row.business_id]),
+  );
+  const category = (row: Record<string, unknown>) => ({ id: row.id, name: row.name, businessId: row.business_id || "" });
+  return {
+    mainName,
+    businesses: businesses.map((row: Record<string, unknown>) => ({ id: row.id, name: row.name })),
+    bankAccounts: Object.entries(bankAccounts).map(([id, info]) => ({
+      id,
+      name: info.name || info.formatted || id,
+      number: info.formatted || "",
+      businessId: accountBusiness.get(id) || "",
+    })),
+    expenseCategories: expenseCategories.map(category),
+    incomeCategories: incomeCategories.map(category),
+  };
+}
+
+/** Create a business name, or rename the one with this id. */
+async function saveBusinessName(accountId: string, id: string, body: Record<string, unknown>) {
+  const name = cleanString(body?.name, "", 140);
+  if (!name) throw Object.assign(new Error("Business name is required."), { status: 400 });
+  try {
+    const rows = id
+      ? await supabase("billing_businesses", {
+          method: "PATCH",
+          query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+          body: { name, updated_at: nowIso() },
+          prefer: "return=representation",
+        })
+      : await supabase("billing_businesses", {
+          method: "POST",
+          body: [{ id: randomUUID(), account_id: accountId, name }],
+          prefer: "return=representation",
+        });
+    if (!rows.length) throw Object.assign(new Error("Business name not found."), { status: 404 });
+    return { business: { id: rows[0].id, name: rows[0].name } };
+  } catch (error) {
+    if ((error as { supabaseStatus?: number })?.supabaseStatus === 409) {
+      throw Object.assign(new Error(`A business named "${name}" already exists.`), { status: 409 });
+    }
+    throw error;
+  }
+}
+
+/** Remove a business name. What was allocated to it goes back to the main business. */
+async function deleteBusinessName(accountId: string, id: string) {
+  const mine = `account_id=eq.${encodeFilter(accountId)}&business_id=eq.${encodeFilter(id)}`;
+  await Promise.all([
+    supabase("billing_expense_categories", { method: "PATCH", query: mine, body: { business_id: null } }),
+    supabase("billing_income_categories", { method: "PATCH", query: mine, body: { business_id: null } }),
+    supabase("bank_account_businesses", { method: "DELETE", query: mine }),
+  ]);
+  await supabase("billing_businesses", {
+    method: "DELETE",
+    query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+  });
+  return { ok: true, id };
+}
+
+/** Allocate one bank account or category to a business; an empty businessId is the main business. */
+async function allocateToBusiness(accountId: string, body: Record<string, unknown>) {
+  const id = cleanString(body?.id, "", 200);
+  const businessId = cleanString(body?.businessId, "", 200);
+  if (!id) throw Object.assign(new Error("Nothing to allocate."), { status: 400 });
+  if (businessId) {
+    const found = await supabase("billing_businesses", {
+      query: `select=id&id=eq.${encodeFilter(businessId)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
+    });
+    if (!found.length) throw Object.assign(new Error("Business name not found."), { status: 400 });
+  }
+  if (body?.kind === "bank-account") {
+    if (!businessId) {
+      await supabase("bank_account_businesses", {
+        method: "DELETE",
+        query: `account_id=eq.${encodeFilter(accountId)}&akahu_account_id=eq.${encodeFilter(id)}`,
+      });
+    } else {
+      // The bank's own account number rides along so the allocation survives a re-link.
+      const accounts = await getAkahuAccountMap(accountId).catch(() => ({}) as Awaited<ReturnType<typeof getAkahuAccountMap>>);
+      await supabase("bank_account_businesses", {
+        method: "POST",
+        query: "on_conflict=account_id,akahu_account_id",
+        prefer: "resolution=merge-duplicates,return=minimal",
+        body: [
+          {
+            account_id: accountId,
+            akahu_account_id: id,
+            bank_account_number: accounts[id]?.formatted || null,
+            business_id: businessId,
+            updated_at: nowIso(),
+          },
+        ],
+      });
+    }
+    return { ok: true };
+  }
+  const table =
+    body?.kind === "expense-category" ? "billing_expense_categories" : body?.kind === "income-category" ? "billing_income_categories" : "";
+  if (!table) throw Object.assign(new Error("Unknown allocation."), { status: 400 });
+  await supabase(table, {
+    method: "PATCH",
+    query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+    body: { business_id: businessId || null, updated_at: nowIso() },
+  });
+  return { ok: true };
+}
+
+/**
+ * Which business a report is for, and how to tell whose a row is.
+ *
+ * null means every business together (no `business` in the URL). Otherwise
+ * `includes` answers for one row from its category's business and its bank
+ * account, the category winning; "main" keeps what is allocated to nobody.
+ */
+async function reportBusinessFilter(accountId: string, url: URL) {
+  const wanted = cleanString(url.searchParams.get("business"), "", 200);
+  if (!wanted || wanted === "all") return null;
+  const account = `account_id=eq.${encodeFilter(accountId)}`;
+  const [mainName, businesses, expenseCategories, incomeCategories, allocated] = await Promise.all([
+    mainBusinessName(accountId),
+    supabase("billing_businesses", { query: `select=id,name&${account}` }),
+    supabase("billing_expense_categories", { query: `select=id,business_id&${account}&business_id=not.is.null` }),
+    supabase("billing_income_categories", { query: `select=id,business_id&${account}&business_id=not.is.null` }),
+    supabase("bank_account_businesses", { query: `select=akahu_account_id,business_id&${account}` }),
+  ]);
+  const business = businesses.find((row: Record<string, string>) => row.id === wanted);
+  if (wanted !== "main" && !business) throw Object.assign(new Error("Business name not found."), { status: 400 });
+  // Only businesses that still exist count; a stray id falls back to main.
+  const live = new Set<string>(businesses.map((row: Record<string, string>) => row.id));
+  const byId = (rows: Array<Record<string, string>>, key: string) =>
+    new Map<string, string>(rows.filter((row) => live.has(row.business_id)).map((row) => [row[key], row.business_id]));
+  const categories = new Map([...byId(expenseCategories, "id"), ...byId(incomeCategories, "id")]);
+  const bankAccounts = byId(allocated, "akahu_account_id");
+  const selected = business ? (business.id as string) : "";
+  return {
+    isMain: !selected,
+    name: business ? (business.name as string) : mainName,
+    includes(categoryId: unknown, bankAccountId: unknown) {
+      const owner = categories.get(String(categoryId || "")) || bankAccounts.get(String(bankAccountId || "")) || "";
+      return owner === selected;
+    },
+  };
+}
+
+type ReportBusinessFilter = Awaited<ReturnType<typeof reportBusinessFilter>>;
 
 // --- Expenses ------------------------------------------------------------------
 // Simple outgoing-spend tracking: what the coach paid for, when, and roughly
@@ -2183,10 +2357,21 @@ type ReportIncomeRow = {
  * _shared/stripe-payouts.mts) is counted before fees, and the fees come back
  * as expense rows, so net profit is the same either way.
  */
-async function bankIncomeRows(accountId: string, rangeStart: string, rangeEnd: string, taxRate: number, gross: boolean) {
-  const credits = (await supabase("bank_transactions", {
-    query: `select=id,date,amount,description,merchant_name,status,matched_invoice_id,income_label,income_category_id,income_category_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.in&status=in.(reconciled,income)&date=gte.${encodeFilter(rangeStart)}&date=lte.${encodeFilter(rangeEnd)}&limit=5000`,
+async function bankIncomeRows(
+  accountId: string,
+  rangeStart: string,
+  rangeEnd: string,
+  taxRate: number,
+  gross: boolean,
+  business: ReportBusinessFilter,
+) {
+  const allCredits = (await supabase("bank_transactions", {
+    query: `select=id,date,amount,description,merchant_name,status,matched_invoice_id,income_label,income_category_id,income_category_name,akahu_account_id&account_id=eq.${encodeFilter(accountId)}&direction=eq.in&status=in.(reconciled,income)&date=gte.${encodeFilter(rangeStart)}&date=lte.${encodeFilter(rangeEnd)}&limit=5000`,
   })) as Array<Record<string, any>>;
+  // A credit matched to an invoice has no income category, so its bank account decides.
+  const credits = business
+    ? allCredits.filter((credit) => business.includes(credit.income_category_id, credit.akahu_account_id))
+    : allCredits;
   const invoiceIds = [...new Set(credits.map((credit) => credit.matched_invoice_id).filter(Boolean))] as string[];
   const invoiceBatches: string[][] = [];
   for (let start = 0; start < invoiceIds.length; start += 100) invoiceBatches.push(invoiceIds.slice(start, start + 100));
@@ -2255,7 +2440,7 @@ async function bankIncomeRows(accountId: string, rangeStart: string, rangeEnd: s
   }
   return { rows, feeRows, stripePayouts: { linked: payoutCount, gross: gross && fees > 0, fees: round2(fees) } };
 }
-type ReportExpenseRow = { id: string; description: string; vendor: string | null; expense_date: string; amount: unknown; category_id: string | null; category_name_snapshot: string | null };
+type ReportExpenseRow = { id: string; description: string; vendor: string | null; expense_date: string; amount: unknown; category_id: string | null; category_name_snapshot: string | null; external_ref?: string | null };
 type ReportAgingRow = { invoice_number: string; customer_name: string; issue_date: string; due_date: string | null; total: unknown; amount_paid: unknown };
 
 async function buildReportSummary(accountId: string, url: URL) {
@@ -2270,12 +2455,15 @@ async function buildReportSummary(accountId: string, url: URL) {
 
   const tax = await resolveReportTaxConfig(accountId);
   const basis = parseReportBasis(url);
+  const business = await reportBusinessFilter(accountId, url);
+  // Invoices are always the main business's: an extra business has none.
+  const noInvoices = Boolean(business && !business.isMain);
   // paid_at is a UTC timestamp; the viewer's zone decides which local day it
   // was paid on (a 9am NZ payment on 1 April is still 31 March in UTC).
   const timeZone = url.searchParams.get("timeZone");
   const DAY_MS = 86400000;
   const invoiceQuery =
-    basis === "bank"
+    basis === "bank" || noInvoices
       ? // No invoices are read: income comes from the bank below. id=is.null matches none.
         "&id=is.null"
       : basis === "payment"
@@ -2283,24 +2471,41 @@ async function buildReportSummary(accountId: string, url: URL) {
         `&status=eq.paid&paid_at=gte.${encodeFilter(formatDateOnly(new Date(rangeStartDate.getTime() - DAY_MS)))}&paid_at=lt.${encodeFilter(formatDateOnly(new Date(rangeEndDate.getTime() + 2 * DAY_MS)))}`
       : `&status=in.(${REVENUE_STATUSES.join(",")})&issue_date=gte.${encodeFilter(rangeStart)}&issue_date=lte.${encodeFilter(rangeEnd)}`;
 
-  const [rawInvoiceRows, loggedExpenseRows, outstandingRows] = (await Promise.all([
+  const [rawInvoiceRows, allExpenseRows, allOutstandingRows] = (await Promise.all([
     supabase("billing_invoices", {
       query: `select=id,invoice_number,issue_date,paid_at,total,tax_total,amount_paid,status,customer_name&account_id=eq.${encodeFilter(accountId)}${invoiceQuery}`,
     }),
     supabase("billing_expenses", {
-      query: `select=id,description,vendor,expense_date,amount,category_id,category_name_snapshot&account_id=eq.${encodeFilter(accountId)}&voided=is.false&expense_date=gte.${encodeFilter(rangeStart)}&expense_date=lte.${encodeFilter(rangeEnd)}`,
+      query: `select=id,description,vendor,expense_date,amount,category_id,category_name_snapshot,external_ref&account_id=eq.${encodeFilter(accountId)}&voided=is.false&expense_date=gte.${encodeFilter(rangeStart)}&expense_date=lte.${encodeFilter(rangeEnd)}`,
     }),
     supabase("billing_invoices", {
       query: `select=invoice_number,customer_name,issue_date,due_date,total,amount_paid&account_id=eq.${encodeFilter(accountId)}&status=in.(${AGING_STATUSES.join(",")})`,
     }),
   ])) as [ReportInvoiceRow[], ReportExpenseRow[], ReportAgingRow[]];
+  const outstandingRows = noInvoices ? [] : allOutstandingRows;
+
+  // One business only: an expense is its category's business, else the business
+  // of the bank account it was paid from (an expense from the bank feed carries
+  // its bank transaction's id), else the main business.
+  let loggedExpenseRows = allExpenseRows;
+  if (business) {
+    const refs = allExpenseRows.map((row) => row.external_ref).filter(Boolean) as string[];
+    const paidFrom = new Map<string, string>();
+    for (let start = 0; start < refs.length; start += 100) {
+      const batch = (await supabase("bank_transactions", {
+        query: `select=id,akahu_account_id&account_id=eq.${encodeFilter(accountId)}&id=in.(${refs.slice(start, start + 100).map(encodeFilter).join(",")})`,
+      })) as Array<{ id: string; akahu_account_id: string | null }>;
+      for (const txn of batch) paidFrom.set(txn.id, txn.akahu_account_id || "");
+    }
+    loggedExpenseRows = allExpenseRows.filter((row) => business.includes(row.category_id, paidFrom.get(row.external_ref || "")));
+  }
 
   // One shape for both bases: the date the income lands on, the amount, and
   // its share of tax. On a payment basis that's the amount received (tax
   // pro-rated to it); an older paid invoice with no amount_paid counts in full.
   const bank =
     basis === "bank"
-      ? await bankIncomeRows(accountId, rangeStart, rangeEnd, tax.taxRate, url.searchParams.get("stripe") === "gross")
+      ? await bankIncomeRows(accountId, rangeStart, rangeEnd, tax.taxRate, url.searchParams.get("stripe") === "gross", business)
       : null;
   const expenseRows = bank ? [...loggedExpenseRows, ...bank.feeRows] : loggedExpenseRows;
   const invoiceRows: ReportIncomeRow[] = bank
@@ -2444,6 +2649,8 @@ async function buildReportSummary(accountId: string, url: URL) {
     rangeStart,
     rangeEnd,
     basis,
+    // The one business this report is for; empty when it covers them all.
+    businessName: business ? business.name : "",
     generatedAt: nowIso(),
     income: {
       total: round2(incomeTotal),
@@ -4040,7 +4247,7 @@ async function renderReportPdf(
   if (logo) page.drawImage(logo, { x: margin, y: headerTop - logoH, width: logoW, height: logoH });
   const nameX = logo ? margin + logoW + 12 : margin;
   const nameY = logo ? headerTop - logoH / 2 - 6 : headerTop - 4;
-  text(branding.businessName, nameX, nameY, { size: 16, bold: true });
+  text(summary.businessName || branding.businessName, nameX, nameY, { size: 16, bold: true });
   textRight("FINANCIAL REPORT", contentRight, headerTop - 4, { size: 15, bold: true, color: brand });
   y = headerTop - Math.max(logoH, 22) - 8;
   textRight(`${summary.rangeStart} to ${summary.rangeEnd} · ${summary.basis === "bank" ? `Money in the bank${summary.stripePayouts.gross ? ", Stripe before fees" : ""}` : summary.basis === "payment" ? "Payment received date" : "Invoice date"}`, contentRight, y, { size: 9, color: muted });
@@ -8570,6 +8777,16 @@ export default async function handler(req: Request) {
     }
 
     if (action === "discounts" && req.method === "GET") return json(await listDiscounts(accountId));
+    if (action === "business-names" && req.method === "GET") return json(await listBusinessNames(accountId));
+    if (action === "business-names" && req.method === "POST") return json(await saveBusinessName(accountId, "", await parseBody(req)));
+    if (action === "business-names/allocate" && req.method === "PUT") return json(await allocateToBusiness(accountId, await parseBody(req)));
+    if (action.startsWith("business-names/") && req.method === "PUT") {
+      return json(await saveBusinessName(accountId, action.slice("business-names/".length), await parseBody(req)));
+    }
+    if (action.startsWith("business-names/") && req.method === "DELETE") {
+      return json(await deleteBusinessName(accountId, action.slice("business-names/".length)));
+    }
+
     if (action === "income-categories" && req.method === "GET") return json(await listIncomeCategories(accountId));
     if (action === "income-categories" && req.method === "POST") {
       return json(await saveIncomeCategory(accountId, "", await parseBody(req)));
