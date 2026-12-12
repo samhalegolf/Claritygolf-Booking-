@@ -5465,5 +5465,8 @@
   "Search your bank transactions": "Hae pankkitapahtumistasi",
   "Auto Approve": "Automaattinen hyväksyntä",
   "Add to Auto Approve": "Lisää automaattiseen hyväksyntään",
-  "Auto approve": "Hyväksy automaattisesti"
+  "Auto approve": "Hyväksy automaattisesti",
+  "Custom period:": "Oma ajanjakso:",
+  "Pull transactions": "Hae tapahtumat",
+  "Choose a start date that is before the end date.": "Valitse alkupäivä, joka on ennen loppupäivää."
 }

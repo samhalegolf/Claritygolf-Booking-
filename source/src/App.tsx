@@ -2080,10 +2080,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [bankSort, setBankSort] = useState<BankExpenseSort>({ key: "date", direction: "desc" });
   const [selectedBankIds, setSelectedBankIds] = useState<Set<string>>(() => new Set());
   const [bankBulkBusy, setBankBulkBusy] = useState(false);
-  const [bankBackfillBusy, setBankBackfillBusy] = useState<number | null>(null);
+  // Which pull is running: "3" / "6" / "12" (months) or "custom".
+  const [bankBackfillBusy, setBankBackfillBusy] = useState<string | null>(null);
+  const [bankPullFrom, setBankPullFrom] = useState("");
+  const [bankPullTo, setBankPullTo] = useState("");
   // How many candidates the list requests. Starts at the newest 150; "Load
-  // older" pages up to the server cap (1000). A backfill jumps straight to the
-  // cap so freshly-pulled older transactions are actually visible.
+  // older" pages up to the server cap (1000). A pull jumps straight to the
+  // cap so what it brought in is actually visible.
   const [bankListLimit, setBankListLimit] = useState(150);
   const [bankListBusy, setBankListBusy] = useState(false);
   // Akahu payment reconciliation: money-in transactions matched to invoices.
@@ -9180,7 +9183,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
 
   // Akahu bank feed → expense review. Money-out transactions the coach hasn't
   // actioned yet; approving one creates a billing_expenses row, dismissing hides it.
-  async function fetchBankCandidates(limit = bankListLimit): Promise<BankExpenseCandidate[] | null> {
+  // The From/To dates go to the server, so a period further back than the
+  // newest rows can be listed.
+  async function fetchBankCandidates(
+    limit = bankListLimit,
+    range = { from: bankDateFromFilter, to: bankDateToFilter },
+  ): Promise<BankExpenseCandidate[] | null> {
     setBankCandidatesLoadState("loading");
     try {
       const response = await fetch("/api/akahu-expenses", {
@@ -9188,7 +9196,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         cache: "no-store",
-        body: JSON.stringify({ action: "list", limit }),
+        body: JSON.stringify({ action: "list", limit, from: range.from || undefined, to: range.to || undefined }),
       });
       if (response.status === 401) {
         setAuthStatus("guest");
@@ -9291,28 +9299,23 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     }
   }
 
-  // Pull older money-out transactions from Akahu (last N months). Akahu only
-  // holds ~12 months of history and each sync must fit the ~26s function
-  // timeout, so we walk backwards in 3-month windows; windows past Akahu's
-  // history limit error out and are skipped, not fatal. Afterwards we reload at
-  // the full cap so freshly-pulled older rows are actually visible, and report
-  // the resulting review total (not the raw fetched count, which double-counts
-  // transactions already imported).
-  async function backfillBankTransactions(months: number) {
-    setBankBackfillBusy(months);
+  // Pull money-out transactions from Akahu for a period: one of the "last N
+  // months" buttons, or the custom From/To dates. Akahu only holds ~12 months
+  // of history and each sync must fit the function timeout, so the period is
+  // walked in 3-month windows; windows past Akahu's history limit error out
+  // and are skipped, not fatal. Afterwards the list is reloaded on that period
+  // so what was pulled is on screen, and the toast reports the review total
+  // (not the raw fetched count, which double-counts transactions already held).
+  async function pullBankTransactions(busyKey: string, from: Date, to: Date | null) {
+    setBankBackfillBusy(busyKey);
     try {
-      const now = new Date();
-      const windowMonths = 3;
+      const end = to ?? new Date();
       let syncedOut = 0;
       let skippedWindows = 0;
-      for (let startAgo = months; startAgo > 0; startAgo -= windowMonths) {
-        const endAgo = Math.max(0, startAgo - windowMonths);
-        const since = new Date(now);
-        since.setMonth(since.getMonth() - startAgo);
-        since.setHours(0, 0, 0, 0);
-        const until = new Date(now);
-        until.setMonth(until.getMonth() - endAgo);
-        until.setHours(0, 0, 0, 0);
+      for (let since = from; since < end; ) {
+        const next = new Date(since);
+        next.setMonth(next.getMonth() + 3);
+        const last = next >= end;
         try {
           const response = await fetch("/api/akahu-sync", {
             method: "POST",
@@ -9321,7 +9324,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             body: JSON.stringify({
               action: "sync",
               since: since.toISOString(),
-              ...(endAgo > 0 ? { until: until.toISOString() } : {}),
+              // The last window of an open-ended pull runs up to now.
+              ...(last && !to ? {} : { until: (last ? end : next).toISOString() }),
             }),
           });
           if (!response.ok) throw new Error(await readApiFailure(response, t("Window failed.")));
@@ -9331,11 +9335,14 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           console.error("backfill window failed", windowError);
           skippedWindows += 1;
         }
+        since = next;
       }
-      // Reload at the cap so the just-pulled older transactions are visible and
-      // counted, not hidden below the newest-150 window.
+      const range = { from: dateInputValue(from), to: to ? bankPullTo : "" };
+      setBankDateFromFilter(range.from);
+      setBankDateToFilter(range.to);
+      setSelectedBankIds(new Set());
       setBankListLimit(bankListMax);
-      const after = await fetchBankCandidates(bankListMax);
+      const after = await fetchBankCandidates(bankListMax, range);
       const parts: string[] = [
         syncedOut === 1
           ? t("Pulled 1 money-out transaction from the bank.")
@@ -9353,6 +9360,26 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     } finally {
       setBankBackfillBusy(null);
     }
+  }
+
+  function pullBankLastMonths(months: number) {
+    const from = new Date();
+    from.setMonth(from.getMonth() - months);
+    from.setHours(0, 0, 0, 0);
+    void pullBankTransactions(String(months), from, null);
+  }
+
+  // The custom period, both dates included. A "To" of today or later (or none)
+  // is an open-ended pull.
+  function pullBankCustomPeriod() {
+    const from = new Date(`${bankPullFrom}T00:00:00`);
+    const to = bankPullTo ? new Date(`${bankPullTo}T00:00:00`) : null;
+    if (to) to.setDate(to.getDate() + 1);
+    if (Number.isNaN(from.getTime()) || (to && to <= from)) {
+      setToast({ message: t("Choose a start date that is before the end date.") });
+      return;
+    }
+    void pullBankTransactions("custom", from, to && to < new Date() ? to : null);
   }
 
   function toggleBankSelection(id: string) {
@@ -10402,6 +10429,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     if (result !== 0) return bankSort.direction === "asc" ? result : -result;
     return b.date.localeCompare(a.date) || bankCandidateSortText(a.id).localeCompare(bankCandidateSortText(b.id));
   });
+  // The date filters are applied by the server, so changing one reloads the list.
+  useEffect(() => {
+    if (billingSection === "expenses-integrations") void fetchBankCandidates();
+  }, [bankDateFromFilter, bankDateToFilter]);
   const hasBankFilters = Boolean(bankCategoryFilter || bankDateFromFilter || bankDateToFilter || bankSearchQuery);
   const selectedVisibleBankCount = visibleBankCandidates.filter((candidate) =>
     selectedBankIds.has(candidate.id),
@@ -15480,11 +15511,30 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                 className="outline-button"
                 type="button"
                 disabled={bankBackfillBusy !== null}
-                onClick={() => void backfillBankTransactions(months)}
+                onClick={() => pullBankLastMonths(months)}
               >
-                {bankBackfillBusy === months ? t("Pulling…") : t("Last {months} months", { months })}
+                {bankBackfillBusy === String(months) ? t("Pulling…") : t("Last {months} months", { months })}
               </button>
             ))}
+          </div>
+          <div className="bank-backfill-row">
+            <span className="field-help">{t("Custom period:")}</span>
+            <label className="bank-filter">
+              <span className="field-help">{t("From")}</span>
+              <input type="date" value={bankPullFrom} max={bankPullTo || undefined} onChange={(event) => setBankPullFrom(event.target.value)} />
+            </label>
+            <label className="bank-filter">
+              <span className="field-help">{t("To")}</span>
+              <input type="date" value={bankPullTo} min={bankPullFrom || undefined} onChange={(event) => setBankPullTo(event.target.value)} />
+            </label>
+            <button
+              className="outline-button"
+              type="button"
+              disabled={bankBackfillBusy !== null || !bankPullFrom}
+              onClick={() => pullBankCustomPeriod()}
+            >
+              {bankBackfillBusy === "custom" ? t("Pulling…") : t("Pull transactions")}
+            </button>
           </div>
           <p className="field-help bank-backfill-note">{t("The bank feed only reaches back ~12 months (Akahu's history limit). For older expenses, use the CSV import below.")}</p>
           {bankCandidatesLoadState === "loading" && !bankCandidates.length ? (
@@ -15492,7 +15542,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           ) : bankCandidatesLoadState === "error" ? (
             <p>{t("Couldn't load the bank feed.")}{" "}<button className="outline-button" type="button" onClick={() => void fetchBankCandidates()}>{t("Try again")}</button>
             </p>
-          ) : bankCandidates.length ? (
+          ) : bankCandidates.length || bankDateFromFilter || bankDateToFilter ? (
             <>
               <div className="bank-toolbar">
                 <div className="bank-filter bank-filter-group">

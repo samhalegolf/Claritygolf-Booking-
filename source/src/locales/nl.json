@@ -5465,5 +5465,8 @@
   "Search your bank transactions": "Zoek in je banktransacties",
   "Auto Approve": "Automatisch goedkeuren",
   "Add to Auto Approve": "Toevoegen aan automatisch goedkeuren",
-  "Auto approve": "Automatisch goedkeuren"
+  "Auto approve": "Automatisch goedkeuren",
+  "Custom period:": "Aangepaste periode:",
+  "Pull transactions": "Transacties ophalen",
+  "Choose a start date that is before the end date.": "Kies een begindatum die vóór de einddatum ligt."
 }

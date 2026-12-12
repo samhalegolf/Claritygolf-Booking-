@@ -20,7 +20,7 @@ import { json } from "./_shared/http.mts";
 // ignores. Admin-only, same session check as the other billing endpoints.
 //
 // POST /api/akahu-expenses
-//   { action: "list" }
+//   { action: "list", limit?, from?, to? }   from/to: YYYY-MM-DD, inclusive
 //   { action: "approve", id, categoryId?, categoryName?, description?, vendor? }
 //   { action: "ignore", id }
 //   { action: "approveMany", ids, categoryId?, categoryName? }
@@ -51,7 +51,13 @@ export default async function handler(req: Request) {
     const action = String(body?.action || "list");
 
     if (action === "list") {
-      return json({ candidates: await listBankExpenseCandidates(accountId, { limit: Number(body?.limit) || undefined }) });
+      return json({
+        candidates: await listBankExpenseCandidates(accountId, {
+          limit: Number(body?.limit) || undefined,
+          from: body?.from,
+          to: body?.to,
+        }),
+      });
     }
     if (action === "approve") {
       const id = cleanId(body?.id);

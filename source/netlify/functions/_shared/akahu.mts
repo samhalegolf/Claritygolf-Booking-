@@ -301,10 +301,17 @@ export async function getAkahuAccountMap(accountId: string) {
  * candidates the coach approves; nothing is written to billing_expenses until
  * they do.
  */
-export async function listBankExpenseCandidates(accountId: string, opts: { limit?: number } = {}) {
+export async function listBankExpenseCandidates(
+  accountId: string,
+  opts: { limit?: number; from?: string; to?: string } = {},
+) {
   const limit = Math.max(1, Math.min(1000, Number(opts.limit) || 150));
+  // Optional date range (YYYY-MM-DD, both ends included), so a period further
+  // back than the newest `limit` rows can still be listed.
+  const isDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const range = `${isDate(opts.from) ? `&date=gte.${opts.from}` : ""}${isDate(opts.to) ? `&date=lte.${opts.to}` : ""}`;
   const rows = await supabase("bank_transactions", {
-    query: `select=id,date,amount,description,merchant_name,category_name,type,akahu_account_id&account_id=eq.${encodeFilter(accountId)}&direction=eq.out&status=eq.unreviewed&order=date.desc&limit=${limit}`,
+    query: `select=id,date,amount,description,merchant_name,category_name,type,akahu_account_id&account_id=eq.${encodeFilter(accountId)}&direction=eq.out&status=eq.unreviewed${range}&order=date.desc&limit=${limit}`,
   });
   let accMap: Record<string, { name: string | null }> = {};
   try {

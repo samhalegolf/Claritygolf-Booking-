@@ -5465,5 +5465,8 @@
   "Search your bank transactions": "銀行取引を検索",
   "Auto Approve": "自動承認",
   "Add to Auto Approve": "自動承認に追加",
-  "Auto approve": "自動承認する"
+  "Auto approve": "自動承認する",
+  "Custom period:": "期間を指定：",
+  "Pull transactions": "取引を取得",
+  "Choose a start date that is before the end date.": "終了日より前の開始日を選択してください。"
 }

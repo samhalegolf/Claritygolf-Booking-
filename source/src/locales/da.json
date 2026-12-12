@@ -5465,5 +5465,8 @@
   "Search your bank transactions": "Søg i dine banktransaktioner",
   "Auto Approve": "Automatisk godkendelse",
   "Add to Auto Approve": "Føj til automatisk godkendelse",
-  "Auto approve": "Godkend automatisk"
+  "Auto approve": "Godkend automatisk",
+  "Custom period:": "Egen periode:",
+  "Pull transactions": "Hent transaktioner",
+  "Choose a start date that is before the end date.": "Vælg en startdato, der ligger før slutdatoen."
 }
