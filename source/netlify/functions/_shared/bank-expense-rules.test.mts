@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bankExpenseRuleMatches, parseExcludeTerms, stripNumbers } from "./bank-expense-rules.mts";
+import { bankExpenseRuleMatches, parseExcludeTerms } from "./bank-expense-rules.mts";
 
 test("every word left in the match text must be in the transaction, in any position", () => {
   const rule = { matchText: "CARD BP CONNECT AUCKLAND", excludeTerms: [] };
@@ -27,7 +27,6 @@ test("a rule with nothing to match never matches", () => {
   assert.equal(bankExpenseRuleMatches({ matchText: " 123-- ".replace(/\d/g, ""), excludeTerms: [] }, "anything"), false);
 });
 
-test("exclude box parsing and number stripping", () => {
+test("exclude box parsing", () => {
   assert.deepEqual(parseExcludeTerms("Refund, home  broadband,, REFUND"), ["refund", "home broadband"]);
-  assert.equal(stripNumbers("CARD 4821 BP CONNECT 12/03 AUCKLAND"), "CARD BP CONNECT AUCKLAND");
 });

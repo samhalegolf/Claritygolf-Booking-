@@ -485,22 +485,51 @@ export async function deleteBankExpenseRule(accountId: string, id: string) {
   return { ok: true, id };
 }
 
+/** Every money-out transaction still waiting for review, newest first. */
+async function waitingMoneyOut(accountId: string) {
+  const all: Record<string, any>[] = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const rows = (await supabase("bank_transactions", {
+      query: `select=id,date,amount,description,merchant_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.out&status=eq.unreviewed&order=date.desc,id.asc&limit=${pageSize}&offset=${offset}`,
+    })) as Record<string, any>[];
+    all.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return all;
+}
+
+/** What a wording would cover before it is saved: how many waiting
+ *  transactions it matches, what they add up to, and the newest few. */
+export async function previewBankExpenseRule(accountId: string, input: Record<string, unknown>) {
+  const rule = {
+    matchText: cleanString(input.matchText, "", 500),
+    excludeTerms: parseExcludeTerms(input.excludeTerms),
+  };
+  const matches = (await waitingMoneyOut(accountId)).filter((row) =>
+    bankExpenseRuleMatches(rule, bankTransactionRuleText({ description: row.description, merchant: row.merchant_name })),
+  );
+  return {
+    count: matches.length,
+    total: round2(matches.reduce((sum, row) => sum + Math.abs(Number(row.amount) || 0), 0)),
+    sample: matches.slice(0, 8).map((row) => ({
+      id: row.id as string,
+      date: row.date as string,
+      amount: round2(Math.abs(Number(row.amount) || 0)),
+      description: (row.description || row.merchant_name || null) as string | null,
+    })),
+  };
+}
+
 /** Approve every waiting money-out transaction a favourite matches. */
 export async function autoApproveBankExpenses(accountId: string) {
   const rules = await listBankExpenseRules(accountId);
   if (!rules.length) return { ok: true, approved: 0 };
   const idsByRule = new Map<BankExpenseRule, string[]>();
-  const pageSize = 1000;
-  for (let offset = 0; ; offset += pageSize) {
-    const rows = (await supabase("bank_transactions", {
-      query: `select=id,description,merchant_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.out&status=eq.unreviewed&order=id.asc&limit=${pageSize}&offset=${offset}`,
-    })) as Record<string, any>[];
-    for (const row of rows) {
-      const text = bankTransactionRuleText({ description: row.description, merchant: row.merchant_name });
-      const rule = rules.find((candidate) => bankExpenseRuleMatches(candidate, text));
-      if (rule) idsByRule.set(rule, [...(idsByRule.get(rule) || []), row.id]);
-    }
-    if (rows.length < pageSize) break;
+  for (const row of await waitingMoneyOut(accountId)) {
+    const text = bankTransactionRuleText({ description: row.description, merchant: row.merchant_name });
+    const rule = rules.find((candidate) => bankExpenseRuleMatches(candidate, text));
+    if (rule) idsByRule.set(rule, [...(idsByRule.get(rule) || []), row.id]);
   }
   let approved = 0;
   for (const [rule, ids] of idsByRule) {

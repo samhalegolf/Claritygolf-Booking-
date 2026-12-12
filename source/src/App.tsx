@@ -2069,7 +2069,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [bankCandidatesLoadState, setBankCandidatesLoadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [bankCandidateBusy, setBankCandidateBusy] = useState<string | null>(null);
   // The row "Auto expense" was pressed on: opens the favourite popup on it.
-  const [autoExpenseCandidate, setAutoExpenseCandidate] = useState<BankExpenseCandidate | null>(null);
+  const [autoExpenseText, setAutoExpenseText] = useState("");
   // Classification filter (hidden category labels), tick-box selection, and
   // busy flags for the bulk approve/dismiss and the older-period backfill.
   // Active category filter: "" = show all; otherwise isolate one classification.
@@ -15659,7 +15659,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                             type="button"
                             disabled={bankCandidateBusy === candidate.id || bankBulkBusy}
                             title={t("Always approve transactions like this one")}
-                            onClick={() => setAutoExpenseCandidate(candidate)}
+                            onClick={() => {
+                              setAutoExpenseText(candidate.description || candidate.merchant || "");
+                              switchBillingSection("expenses-favourites");
+                            }}
                           >{t("Auto expense")}</button>{" "}
                           <button
                             className="outline-button"
@@ -15706,18 +15709,70 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           )}
         </article>
         )}
-        {(billingSection === "expenses-integrations") && (
+        {(billingSection === "expenses-favourites") && (
           <BankAutoExpense
-            candidates={bankCandidates}
             expenseCategories={expenseCategories}
-            pickedCandidate={autoExpenseCandidate}
-            onClosePicked={() => setAutoExpenseCandidate(null)}
-            onApplied={() => {
-              void fetchBankCandidates();
-              void fetchExpenses();
-            }}
+            startText={autoExpenseText}
+            onApplied={() => void fetchExpenses()}
             onToast={(message) => setToast({ message })}
           />
+        )}
+        {(billingSection === "expenses-categories") && (
+        <article className="data-card">
+          <div className="data-card-header">
+            <div>
+              <span>{t("Expenses")}</span>
+              <h2>{t("Expense Categories")}</h2>
+            </div>
+          </div>
+          <p className="field-help">{t("Optional categories for logging expenses (Range fees, Coaching supplies, Travel, Software, etc). Every expense can also be left Uncategorised.")}</p>
+          <div className="billing-catalog-editor">
+            <label className="settings-field">
+              <span>{t("Name")}</span>
+              <input
+                className="w-name"
+                value={expenseCategoryEditor.name}
+                onChange={(event) => setExpenseCategoryEditor((current) => ({ ...current, name: event.target.value }))}
+                placeholder={t("e.g. Range fees")}
+              />
+            </label>
+            <button
+              className="outline-button"
+              disabled={expenseCategorySaveState === "saving"}
+              onClick={() => void addExpenseCategory()}
+              type="button"
+            >
+              <Plus size={16} />
+              {expenseCategorySaveState === "saving"
+                ? t("Saving...")
+                : expenseCategoryEditor.id
+                  ? t("Save Changes")
+                  : t("Add Category")}
+            </button>
+            {Boolean(expenseCategoryEditor.id) && (
+              <button className="text-button" onClick={() => setExpenseCategoryEditor({ id: "", name: "" })} type="button">{t("Cancel Edit")}</button>
+            )}
+          </div>
+          <div className="billing-catalog-list">
+            {expenseCategories.length ? (
+              expenseCategories.map((category) => (
+                <div key={category.id} className={`billing-catalog-list-item${category.active === false ? " inactive" : ""}`}>
+                  <button onClick={() => setExpenseCategoryEditor(category)} type="button">
+                    <span>
+                      <strong>{category.name}</strong>
+                      {category.active === false && <em>{t("Inactive")}</em>}
+                    </span>
+                  </button>
+                  <button className="text-link-button" onClick={() => void toggleExpenseCategoryActive(category)} type="button">
+                    {category.active === false ? t("Reactivate") : t("Deactivate")}
+                  </button>
+                </div>
+              ))
+            ) : (
+              <p>{t("No expense categories yet.")}</p>
+            )}
+          </div>
+        </article>
         )}
         {(billingSection === "expenses-integrations") && (
         <article className="data-card">
@@ -17806,15 +17861,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   stripeResyncProgress={stripeResyncProgress}
                   billingSettingsEditor={billingSettingsEditor}
                   discountSaveState={discountSaveState}
-                  expenseCategoryEditor={expenseCategoryEditor}
-                  setExpenseCategoryEditor={setExpenseCategoryEditor}
-                  expenseCategorySaveState={expenseCategorySaveState}
                   clarityPayReturn={clarityPayReturn}
                   stripeResyncResult={stripeResyncResult}
                   posMethodSaveState={posMethodSaveState}
                   posPaymentMethods={posPaymentMethods}
                   discountPresets={discountPresets}
-                  expenseCategories={expenseCategories}
                   activeView={activeView}
                   workspaceOverlay={workspaceOverlay}
                   setClarityPayReturn={setClarityPayReturn}
@@ -17832,8 +17883,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   setPosPaymentMethodActive={setPosPaymentMethodActive}
                   addDiscountPreset={addDiscountPreset}
                   toggleDiscountActive={toggleDiscountActive}
-                  addExpenseCategory={addExpenseCategory}
-                  toggleExpenseCategoryActive={toggleExpenseCategoryActive}
                 />
               </Suspense>
             )}

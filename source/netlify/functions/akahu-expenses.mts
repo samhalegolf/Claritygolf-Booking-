@@ -9,6 +9,7 @@ import {
   ignoreManyBankExpenseCandidates,
   listBankExpenseCandidates,
   listBankExpenseRules,
+  previewBankExpenseRule,
   saveBankExpenseRule,
 } from "./_shared/akahu.mts";
 import { json } from "./_shared/http.mts";
@@ -28,6 +29,7 @@ import { json } from "./_shared/http.mts";
 //   { action: "listRules" }
 //   { action: "saveRule", rule: { id?, label, matchText, excludeTerms, categoryId?, categoryName? } }
 //   { action: "deleteRule", id }
+//   { action: "previewRule", matchText, excludeTerms }   what a wording covers
 //   { action: "applyRules" }   approve what the favourites match right now
 
 
@@ -92,6 +94,9 @@ export default async function handler(req: Request) {
       const id = cleanId(body?.id);
       if (!id) return json({ error: "bad_request", message: "Missing favourite id." }, 400);
       return json(await deleteBankExpenseRule(accountId, id));
+    }
+    if (action === "previewRule") {
+      return json(await previewBankExpenseRule(accountId, body && typeof body === "object" ? body : {}));
     }
     if (action === "applyRules") {
       return json(await autoApproveBankExpenses(accountId));

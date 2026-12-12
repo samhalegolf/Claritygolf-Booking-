@@ -5,7 +5,7 @@
 import { t } from "../../lib/i18n";
 import { EditableSettingsBlock, SettingsGroup, SettingsGroups } from "../settings/SettingsLayout";
 import { Nfc, Percent, Plus, RefreshCw } from "lucide-react";
-import { ClarityInvoices, ClarityPayments, ClaritySettings, ClarityStore } from "../shared/ClarityIcons";
+import { ClarityPayments, ClaritySettings, ClarityStore } from "../shared/ClarityIcons";
 import { clarityPayFeeLabel, formatMoney, parseMoneyInput, parseQuantityInput } from "../../lib/money";
 import { Suspense, lazy } from "react";
 import { Loading } from "../shared/Loading";
@@ -17,7 +17,7 @@ import type { EditableBlockStatus } from "../settings/SettingsLayout";
 import type { View, WorkspaceOverlay } from "../shared/appView";
 import type { CoachAccount } from "../workspace/workspaceModel";
 import type { ClarityPayReturn } from "./ClarityPayReturnBanner";
-import type { BillingDiscount, BillingDiscountType, BillingExpenseCategory, InvoiceSettings, PosPaymentMethod } from "./types";
+import type { BillingDiscount, BillingDiscountType, InvoiceSettings, PosPaymentMethod } from "./types";
 import type { Dispatch, SetStateAction } from "react";
 const TapToPaySetup = lazy(() =>
   import("./TapToPaySetup").then((module) => ({ default: module.TapToPaySetup })),
@@ -40,15 +40,11 @@ export type BillingSettingsPanelProps = {
   stripeResyncProgress: { done: number; total: number; } | null;
   billingSettingsEditor: { savedValue: CoachAccount; draftValue: CoachAccount; status: EditableBlockStatus; dirty: boolean; errorMessage: string | null; edit: () => void; cancel: () => void; setDraftValue: (next: CoachAccount | ((current: CoachAccount) => CoachAccount)) => void; save: () => Promise<boolean>; };
   discountSaveState: "idle" | "saving";
-  expenseCategoryEditor: { id: string; name: string; };
-  setExpenseCategoryEditor: Dispatch<SetStateAction<{ id: string; name: string; }>>;
-  expenseCategorySaveState: "idle" | "saving";
   clarityPayReturn: ClarityPayReturn | null;
   stripeResyncResult: string;
   posMethodSaveState: "idle" | "saving";
   posPaymentMethods: PosPaymentMethod[];
   discountPresets: BillingDiscount[];
-  expenseCategories: BillingExpenseCategory[];
   activeView: View;
   workspaceOverlay: WorkspaceOverlay | null;
   setClarityPayReturn: Dispatch<SetStateAction<ClarityPayReturn | null>>;
@@ -66,8 +62,6 @@ export type BillingSettingsPanelProps = {
   setPosPaymentMethodActive: (method: PosPaymentMethod, active: boolean) => Promise<void>;
   addDiscountPreset: () => Promise<void>;
   toggleDiscountActive: (discount: BillingDiscount) => Promise<void>;
-  addExpenseCategory: () => Promise<void>;
-  toggleExpenseCategoryActive: (category: BillingExpenseCategory) => Promise<void>;
   /** The business as its public pages name it, for the shop's link. */
   publicBusinessSlug: string;
 };
@@ -89,15 +83,11 @@ export function BillingSettingsPanel(props: BillingSettingsPanelProps) {
     stripeResyncProgress,
     billingSettingsEditor,
     discountSaveState,
-    expenseCategoryEditor,
-    setExpenseCategoryEditor,
-    expenseCategorySaveState,
     clarityPayReturn,
     stripeResyncResult,
     posMethodSaveState,
     posPaymentMethods,
     discountPresets,
-    expenseCategories,
     activeView,
     workspaceOverlay,
     setClarityPayReturn,
@@ -115,8 +105,6 @@ export function BillingSettingsPanel(props: BillingSettingsPanelProps) {
     setPosPaymentMethodActive,
     addDiscountPreset,
     toggleDiscountActive,
-    addExpenseCategory,
-    toggleExpenseCategoryActive,
     publicBusinessSlug,
   } = props;
   return (
@@ -488,58 +476,6 @@ export function BillingSettingsPanel(props: BillingSettingsPanelProps) {
             ))
           ) : (
             <p>{t("No discount presets yet.")}</p>
-          )}
-        </div>
-      </SettingsGroup>
-
-      <SettingsGroup id="billing-expense-categories" section="billing" icon={ClarityInvoices} title={t("Expense Categories")}>
-        <p className="field-help">{t("Optional categories for logging expenses (Range fees, Coaching supplies, Travel, Software, etc). Every expense can also be left Uncategorised.")}</p>
-        <div className="billing-catalog-editor">
-          <label className="settings-field">
-            <span>{t("Name")}</span>
-            <input
-              className="w-name"
-              value={expenseCategoryEditor.name}
-              onChange={(event) => setExpenseCategoryEditor((current) => ({ ...current, name: event.target.value }))}
-              placeholder={t("e.g. Range fees")}
-            />
-          </label>
-          <button
-            className="outline-button"
-            disabled={expenseCategorySaveState === "saving"}
-            onClick={addExpenseCategory}
-            type="button"
-          >
-            <Plus size={16} />
-            {expenseCategoryEditor.id
-              ? expenseCategorySaveState === "saving"
-                ? t("Saving...")
-                : t("Save Changes")
-              : expenseCategorySaveState === "saving"
-                ? t("Saving...")
-                : t("Add Category")}
-          </button>
-          {Boolean(expenseCategoryEditor.id) && (
-            <button className="text-button" onClick={() => setExpenseCategoryEditor({ id: "", name: "" })} type="button">{t("Cancel Edit")}</button>
-          )}
-        </div>
-        <div className="billing-catalog-list">
-          {expenseCategories.length ? (
-            expenseCategories.map((category) => (
-              <div key={category.id} className={`billing-catalog-list-item${category.active === false ? " inactive" : ""}`}>
-                <button onClick={() => setExpenseCategoryEditor(category)} type="button">
-                  <span>
-                    <strong>{category.name}</strong>
-                    {category.active === false && <em>{t("Inactive")}</em>}
-                  </span>
-                </button>
-                <button className="text-link-button" onClick={() => toggleExpenseCategoryActive(category)} type="button">
-                  {category.active === false ? t("Reactivate") : t("Deactivate")}
-                </button>
-              </div>
-            ))
-          ) : (
-            <p>{t("No expense categories yet.")}</p>
           )}
         </div>
       </SettingsGroup>
