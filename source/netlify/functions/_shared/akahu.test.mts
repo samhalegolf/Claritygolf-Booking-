@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { creditPostdatesInvoice, isNonCustomerCredit, mapAkahuTransaction } from "./akahu.mts";
+import { creditIsSoonAfterInvoice, creditPostdatesInvoice, isNonCustomerCredit, mapAkahuTransaction, pickAutoMatch } from "./akahu.mts";
 
 function txn(overrides: Record<string, any> = {}) {
   return {
@@ -123,4 +123,30 @@ test("same-day and later credits can pay an invoice", () => {
 test("a missing date on either side is not treated as payable", () => {
   assert.equal(creditPostdatesInvoice(credit({ date: null }), invoice()), false);
   assert.equal(creditPostdatesInvoice(credit(), invoice({ issue_date: "" })), false);
+});
+
+function scored(inv: Record<string, any>, refMatch: boolean) {
+  return { invoice: inv as any, score: refMatch ? 150 : 50, refMatch, amountMatch: true, outstanding: Number(inv.total) };
+}
+
+test("an amount-only guess needs the credit to land soon after the invoice", () => {
+  assert.equal(creditIsSoonAfterInvoice(credit({ date: "2026-10-30" }), invoice()), true);
+  assert.equal(creditIsSoonAfterInvoice(credit({ date: "2027-03-01" }), invoice()), false);
+  assert.equal(creditIsSoonAfterInvoice(credit({ date: "2026-09-01" }), invoice()), false);
+});
+
+test("a weekly credit does not auto-pay an old invoice that happens to be the same amount", () => {
+  const rent = credit({ date: "2026-12-02", amount: 600, description: "T Laws Rent", meta_particulars: null });
+  const old = invoice({ invoice_number: "SHG-0291", total: 600, issue_date: "2024-08-02" });
+  assert.equal(pickAutoMatch(rent, [scored(old, false)]), null);
+});
+
+test("an invoice number in the reference is trusted however old the invoice", () => {
+  const old = invoice({ issue_date: "2024-08-02" });
+  assert.equal(pickAutoMatch(credit(), [scored(old, true)])?.invoice.id, "inv-1");
+});
+
+test("a recent single exact-amount match is still auto-applied", () => {
+  const plain = credit({ description: "Direct Credit T Shaw", meta_particulars: null });
+  assert.equal(pickAutoMatch(plain, [scored(invoice(), false)])?.invoice.id, "inv-1");
 });
