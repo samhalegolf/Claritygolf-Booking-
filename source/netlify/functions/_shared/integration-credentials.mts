@@ -35,7 +35,7 @@ import { trimmedEnv } from "./values.mts";
 export type CredentialReader = (name: string) => string;
 
 /** Integrations a business connects itself, and so may store credentials for. */
-export const TENANT_INTEGRATION_IDS = ["optix", "akahu", "resource-webhook"] as const;
+export const TENANT_INTEGRATION_IDS = ["optix", "akahu", "stripe-accounting", "resource-webhook"] as const;
 export type TenantIntegrationId = (typeof TENANT_INTEGRATION_IDS)[number];
 
 export function isTenantIntegration(id: string): id is TenantIntegrationId {

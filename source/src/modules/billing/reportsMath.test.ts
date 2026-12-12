@@ -50,6 +50,7 @@ function summary(): BillingReportSummary {
     basis: "invoice",
     generatedAt: "2026-07-18T00:00:00.000Z",
     income: { total: 1000, invoiceCount: 3, byStatus: { sent: 400, paid: 500, overdue: 100 }, items: [] },
+    stripePayouts: { linked: 0, gross: false, fees: 0 },
     expenses: {
       total: 230,
       count: 2,

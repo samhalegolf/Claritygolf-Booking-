@@ -1,8 +1,9 @@
-// Billing › Expenses › Auto Approve.
+// Billing › Expenses › Auto Approve, and Billing › Income › Auto Approve.
 //
 // A favourite is a saved wording for one other party (a supplier, a
-// subscription, "Golf Club"). Money-out bank transactions that contain every
-// word of it are approved as expenses without being reviewed.
+// subscription, "Golf Club"). Bank transactions that contain every word of it
+// are approved without being reviewed: money out as expenses, money in as
+// income. `direction` says which, and a favourite only ever sees its own.
 //
 // The coach types a wording into the search bar and sees how many waiting
 // transactions it covers, counted by the server with the same matching the
@@ -15,7 +16,6 @@ import { Search, Trash2 } from "lucide-react";
 import { t, tn } from "../../lib/i18n";
 import { formatMoney } from "../../lib/money";
 import { parseExcludeTerms, ruleWords } from "../../../netlify/functions/_shared/bank-expense-rules.mts";
-import type { BillingExpenseCategory } from "./types";
 
 type AutoExpenseRule = {
   id: string;
@@ -36,7 +36,7 @@ type RulePreview = {
 
 const EMPTY_DRAFT: RuleDraft = { id: "", label: "", matchText: "", exclude: "", categoryId: "" };
 
-async function rulesApi<T>(body: Record<string, unknown>, fallback: string): Promise<T> {
+async function bankRulesApi<T>(body: Record<string, unknown>, fallback: string): Promise<T> {
   const response = await fetch("/api/akahu-expenses", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -49,13 +49,17 @@ async function rulesApi<T>(body: Record<string, unknown>, fallback: string): Pro
   return data;
 }
 
-export function BankAutoExpense({
-  expenseCategories,
+export function BankAutoApprove({
+  direction,
+  categories,
   startText,
   onApplied,
   onToast,
 }: {
-  expenseCategories: BillingExpenseCategory[];
+  /** "out": favourites for expenses. "in": favourites for income. */
+  direction: "in" | "out";
+  /** The categories this direction files under. */
+  categories: Array<{ id: string; name: string; active: boolean }>;
   /** Text to open the search bar on: the bank row "Auto approve" was pressed on. */
   startText: string;
   /** Favourites approved some transactions: reload the bank feed and the expenses. */
@@ -66,11 +70,13 @@ export function BankAutoExpense({
   const [draft, setDraft] = useState<RuleDraft>({ ...EMPTY_DRAFT, matchText: startText });
   const [preview, setPreview] = useState<RulePreview | null>(null);
   const [saving, setSaving] = useState(false);
+  const rulesApi = <T,>(body: Record<string, unknown>, fallback: string) =>
+    bankRulesApi<T>({ ...body, direction }, fallback);
 
   useEffect(() => {
     rulesApi<{ rules?: AutoExpenseRule[] }>({ action: "listRules" }, "")
       .then((data) => setRules(Array.isArray(data.rules) ? data.rules : []))
-      .catch((error) => console.error("auto expense favourites failed to load", error));
+      .catch((error) => console.error("auto approve favourites failed to load", error));
   }, []);
 
   useEffect(() => {
@@ -91,7 +97,7 @@ export function BankAutoExpense({
         .then((data) => {
           if (!stale) setPreview(data);
         })
-        .catch((error) => console.error("auto expense preview failed", error));
+        .catch((error) => console.error("auto approve preview failed", error));
     }, 350);
     return () => {
       stale = true;
@@ -102,7 +108,7 @@ export function BankAutoExpense({
   async function saveDraft() {
     setSaving(true);
     try {
-      const category = expenseCategories.find((item) => item.id === draft.categoryId);
+      const category = categories.find((item) => item.id === draft.categoryId);
       const { rule } = await rulesApi<{ rule: AutoExpenseRule }>(
         {
           action: "saveRule",
@@ -127,9 +133,11 @@ export function BankAutoExpense({
       );
       setDraft(EMPTY_DRAFT);
       onToast(
-        approved
-          ? tn(approved, "Favourite saved. Approved {count} expense.", "Favourite saved. Approved {count} expenses.")
-          : t("Favourite saved."),
+        !approved
+          ? t("Favourite saved.")
+          : direction === "in"
+            ? tn(approved, "Favourite saved. Approved {count} payment as income.", "Favourite saved. Approved {count} payments as income.")
+            : tn(approved, "Favourite saved. Approved {count} expense.", "Favourite saved. Approved {count} expenses."),
       );
       if (approved) onApplied();
     } catch (error) {
@@ -158,7 +166,11 @@ export function BankAutoExpense({
             <h2>{draft.id ? t("Edit favourite") : t("Add to Auto Approve")}</h2>
           </div>
         </div>
-        <p className="field-help">{t("Type the wording a supplier shows up as on your bank statement, like Golf Club. Every word has to be in a transaction for it to be approved.")}</p>
+        <p className="field-help">
+          {direction === "in"
+            ? t("Type the wording a payer shows up as on your bank statement, like Stripe. Every word has to be in a transaction for it to be approved as income. A payment that matches one invoice still goes to the invoice.")
+            : t("Type the wording a supplier shows up as on your bank statement, like Golf Club. Every word has to be in a transaction for it to be approved.")}
+        </p>
         <div className="auto-expense-form">
           <label className="auto-expense-search">
             <Search size={18} aria-hidden="true" />
@@ -204,14 +216,14 @@ export function BankAutoExpense({
               <input
                 value={draft.label}
                 onChange={(event) => setDraft({ ...draft, label: event.target.value })}
-                placeholder={draft.matchText.trim() || t("Who this is paid to")}
+                placeholder={draft.matchText.trim() || (direction === "in" ? t("Who this is from") : t("Who this is paid to"))}
               />
             </label>
             <label className="settings-field">
               <span>{t("Category")}</span>
               <select value={draft.categoryId} onChange={(event) => setDraft({ ...draft, categoryId: event.target.value })}>
                 <option value="">{t("Uncategorised")}</option>
-                {expenseCategories
+                {categories
                   .filter((category) => category.active || category.id === draft.categoryId)
                   .map((category) => (
                     <option key={category.id} value={category.id}>

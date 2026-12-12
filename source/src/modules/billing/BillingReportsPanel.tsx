@@ -47,6 +47,9 @@ export type BillingReportsPanelProps = {
   onSelectPreset: (preset: ReportRangePreset) => void;
   basis: BillingReportBasis;
   onSelectBasis: (basis: BillingReportBasis) => void;
+  /** Bank basis: show Stripe payouts before fees, with the fees as an expense. */
+  stripeGross: boolean;
+  onSelectStripeGross: (gross: boolean) => void;
   customStart: string;
   customEnd: string;
   onCustomStartChange: (value: string) => void;
@@ -70,6 +73,8 @@ export function BillingReportsPanel({
   onSelectPreset,
   basis,
   onSelectBasis,
+  stripeGross,
+  onSelectStripeGross,
   customStart,
   customEnd,
   onCustomStartChange,
@@ -141,7 +146,7 @@ export function BillingReportsPanel({
         </div>
         <div className="report-section-toggle" role="group" aria-label={t("Income counted by")}>
           <span className="report-toggle-label">{t("Income counted by:")}</span>
-          {(["invoice", "payment"] as const).map((option) => (
+          {(["invoice", "payment", "bank"] as const).map((option) => (
             <button
               key={option}
               type="button"
@@ -153,6 +158,23 @@ export function BillingReportsPanel({
             </button>
           ))}
         </div>
+        {basis === "bank" && (
+          <div className="report-section-toggle" role="group" aria-label={t("Stripe payouts counted as")}>
+            <span className="report-toggle-label">{t("Stripe payouts counted as:")}</span>
+            <button type="button" className={stripeGross ? "" : "active"} aria-pressed={!stripeGross} onClick={() => onSelectStripeGross(false)}>
+              {t("Amount landed")}
+            </button>
+            <button type="button" className={stripeGross ? "active" : ""} aria-pressed={stripeGross} onClick={() => onSelectStripeGross(true)}>
+              {t("Sales before fees")}
+            </button>
+            {stripeGross && summary && !summary.stripePayouts.linked && (
+              <span className="field-help">{t("No Stripe payout details for this range, so payouts show as the amount landed. Connect Stripe (accounting) in Integrations to read them.")}</span>
+            )}
+            {summary?.stripePayouts.gross && (
+              <span className="field-help">{t("{fees} of Stripe fees added to income and to expenses.", { fees: formatMoney(summary.stripePayouts.fees, summary.currency) })}</span>
+            )}
+          </div>
+        )}
         {preset === "custom" && (
           <div className="report-custom-range">
             <label className="settings-field">
@@ -216,7 +238,9 @@ export function BillingReportsPanel({
                     <span>{t("Income")}</span>
                     <strong>{money(summary.income.total)}</strong>
                     <small>
-                      {summary.basis === "payment"
+                      {summary.basis === "bank"
+                        ? tn(summary.income.invoiceCount, "{count} payment landed", "{count} payments landed")
+                        : summary.basis === "payment"
                         ? tn(summary.income.invoiceCount, "{count} invoice paid", "{count} invoices paid")
                         : tn(summary.income.invoiceCount, "{count} invoice", "{count} invoices")}
                     </small>
@@ -248,7 +272,7 @@ export function BillingReportsPanel({
               <div className="data-card-header">
                 <div>
                   <span>{t("Income")}</span>
-                  <h2>{summary.basis === "payment" ? t("Invoices paid") : t("Invoices issued")}</h2>
+                  <h2>{summary.basis === "bank" ? t("Money landed") : summary.basis === "payment" ? t("Invoices paid") : t("Invoices issued")}</h2>
                 </div>
                 <strong>{money(summary.income.total)}</strong>
               </div>
@@ -257,8 +281,8 @@ export function BillingReportsPanel({
                   <thead>
                     <tr>
                       <th>{summary.basis === "payment" ? t("Paid") : t("Date")}</th>
-                      <th>{t("Invoice")}</th>
-                      <th>{t("Customer")}</th>
+                      <th>{summary.basis === "bank" ? t("Invoice or category") : t("Invoice")}</th>
+                      <th>{summary.basis === "bank" ? t("From") : t("Customer")}</th>
                       <th className="report-num">{summary.taxName}</th>
                       <th className="report-num">{t("Amount")}</th>
                     </tr>
@@ -267,7 +291,7 @@ export function BillingReportsPanel({
                     {summary.income.items.map((item) => (
                       <tr key={item.id}>
                         <td>{item.date}</td>
-                        <td>{item.invoiceNumber}</td>
+                        <td>{item.invoiceNumber || item.categoryName}</td>
                         <td>{item.customerName}</td>
                         <td className="report-num">{money(item.tax)}</td>
                         <td className="report-num">{money(item.amount)}</td>
@@ -404,7 +428,7 @@ export function BillingReportsPanel({
               <div className="data-card-header">
                 <div>
                   <span>{t("Income")}</span>
-                  <h2>{t("Top customers")}</h2>
+                  <h2>{summary.basis === "bank" ? t("Top payers") : t("Top customers")}</h2>
                 </div>
               </div>
               {summary.topCustomers.length ? (
@@ -413,7 +437,12 @@ export function BillingReportsPanel({
                     <li key={customer.customerName}>
                       <span>
                         {customer.customerName}
-                        <small>{" "}{tn(customer.invoiceCount, "· {count} invoice", "· {count} invoices")}</small>
+                        <small>
+                          {" "}
+                          {summary.basis === "bank"
+                            ? tn(customer.invoiceCount, "· {count} payment", "· {count} payments")
+                            : tn(customer.invoiceCount, "· {count} invoice", "· {count} invoices")}
+                        </small>
                       </span>
                       <strong>{money(customer.total)}</strong>
                     </li>

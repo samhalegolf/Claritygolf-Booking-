@@ -148,6 +148,7 @@ export type IntegrationId =
   | "google-calendar"
   | "google-drive"
   | "stripe"
+  | "stripe-accounting"
   | "akahu"
   | "resend"
   | "caddy";
@@ -240,7 +241,7 @@ export type FieldSpec = {
  * description of what is there, not a framework laid over it.
  *
  *   webhook-in     they push to us          Optix
- *   api-token      we call with a token     Optix, Resend, Caddy
+ *   api-token      we call with a token     Optix, Resend, Caddy, Stripe (accounting)
  *   api-key-pair   two keys, two jobs       Akahu
  *   oauth2         they hand us a token     Google, Stripe
  *   service-link   shared secret with a peer Caddy

@@ -2,21 +2,31 @@ import type { Config } from "@netlify/functions";
 import { requireCoachActor } from "./_shared/coach-auth.mts";
 import {
   applyReconciliation,
+  approveBankIncome,
+  autoApproveBankIncome,
   autoReconcileCredits,
+  ignoreManyReconcileCandidates,
   ignoreReconcileCandidate,
+  listBankIncome,
   listReconcileCandidates,
+  unapproveBankIncome,
 } from "./_shared/akahu.mts";
 import { json } from "./_shared/http.mts";
 
-// Phase 3 of the Akahu bank feed: native payment reconciliation. Matches
-// money-in bank transactions to open invoices and marks them paid LOCALLY only
-// — it never calls Stripe. Admin-only.
+// Money in from the Akahu bank feed. A credit is matched to an open invoice
+// (which is marked paid LOCALLY only — it never calls Stripe), approved as
+// income that has no invoice, or dismissed. Admin-only.
 //
 // POST /api/akahu-reconcile
-//   { action: "list" }                       -> credits + suggested invoice matches
-//   { action: "auto" }                       -> apply every unambiguous match
-//   { action: "apply", id, invoiceId }       -> confirm one match
-//   { action: "ignore", id }                 -> dismiss a credit (not a payment)
+//   { action: "list", limit? }               -> credits + suggested invoice matches
+//   { action: "auto" }                       -> apply every unambiguous invoice match,
+//                                               then what the income favourites match
+//   { action: "apply", id, invoiceId }       -> confirm one invoice match
+//   { action: "ignore", id }                 -> dismiss a credit (not income)
+//   { action: "ignoreMany", ids }
+//   { action: "approveIncome", ids, categoryId?, label? } -> income with no invoice
+//   { action: "listIncome", limit? }         -> the credits approved as income
+//   { action: "unapproveIncome", id }        -> back to waiting for review
 
 
 function cleanId(value: unknown) {
@@ -37,10 +47,32 @@ export default async function handler(req: Request) {
     const action = String(body?.action || "list");
 
     if (action === "list") {
-      return json({ candidates: await listReconcileCandidates(accountId) });
+      return json({ candidates: await listReconcileCandidates(accountId, { limit: Number(body?.limit) || undefined }) });
     }
     if (action === "auto") {
-      return json(await autoReconcileCredits(accountId));
+      const reconciled = await autoReconcileCredits(accountId);
+      const income = await autoApproveBankIncome(accountId);
+      return json({ ...reconciled, incomeApproved: income.approved });
+    }
+    if (action === "approveIncome" || action === "ignoreMany") {
+      const ids = Array.isArray(body?.ids) ? body.ids.map(cleanId).filter(Boolean) : [];
+      if (!ids.length) return json({ error: "bad_request", message: "No transaction ids supplied." }, 400);
+      if (ids.length > 500) return json({ error: "bad_request", message: "Too many transactions in one request." }, 400);
+      if (action === "ignoreMany") return json(await ignoreManyReconcileCandidates(accountId, ids));
+      return json(
+        await approveBankIncome(accountId, ids, {
+          categoryId: typeof body?.categoryId === "string" ? body.categoryId : undefined,
+          label: typeof body?.label === "string" ? body.label : undefined,
+        }),
+      );
+    }
+    if (action === "listIncome") {
+      return json({ income: await listBankIncome(accountId, { limit: Number(body?.limit) || undefined }) });
+    }
+    if (action === "unapproveIncome") {
+      const id = cleanId(body?.id);
+      if (!id) return json({ error: "bad_request", message: "Missing transaction id." }, 400);
+      return json(await unapproveBankIncome(accountId, id));
     }
     if (action === "apply") {
       const id = cleanId(body?.id);
