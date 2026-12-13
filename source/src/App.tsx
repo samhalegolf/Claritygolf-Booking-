@@ -210,6 +210,7 @@ import type {
   BillingDiscountType,
   BillingDiscount,
   BillingExpenseCategory,
+  BillingBusinessTag,
   BillingExpense,
   PosPaymentMethod,
   PosTransaction,
@@ -278,7 +279,8 @@ import { ClarityPayReturnBanner, type ClarityPayReturn } from "./modules/billing
 import { BankAutoApprove } from "./modules/billing/BankAutoApprove";
 import { loadBusinessNames, type BusinessName } from "./modules/billing/BusinessNames";
 import { BankIncomeLog, BankIncomeReview, IncomeAutoApprove, IncomeCategories } from "./modules/billing/BankIncome";
-import { ExpenseReceiptModal, GstBadge, GstRegister } from "./modules/billing/ExpenseGst";
+import { ExpenseReceiptModal, GstBadge } from "./modules/billing/ExpenseGst";
+import { AddToBusinessModal, BusinessProfiles, BusinessTag } from "./modules/billing/BusinessProfiles";
 import { formatDateForDisplay } from "./lib/date";
 import {
   BILLING_GROUPS,
@@ -788,6 +790,8 @@ type BankExpenseCandidate = {
   amount: number;
   description: string | null;
   merchant: string | null;
+  /** The business profile it belongs to, or null when it matches none. */
+  business: BillingBusinessTag | null;
   type: string | null;
   suggestedCategory: string | null;
   accountId: string | null;
@@ -2040,10 +2044,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [bankCandidates, setBankCandidates] = useState<BankExpenseCandidate[]>([]);
   const [bankCandidatesLoadState, setBankCandidatesLoadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [bankCandidateBusy, setBankCandidateBusy] = useState<string | null>(null);
-  // The text of the row "Auto approve" was pressed on: what its search bar opens with.
-  const [autoExpenseText, setAutoExpenseText] = useState("");
-  // The same for Billing › Income › Auto Approve.
-  const [autoIncomeText, setAutoIncomeText] = useState("");
+  // The wording of the bank row "Add to business" was pressed on; null when closed.
+  const [addToBusinessText, setAddToBusinessText] = useState<string | null>(null);
   // Classification filter (hidden category labels), tick-box selection, and
   // busy flags for the bulk approve/dismiss and the older-period backfill.
   // Active category filter: "" = show all; otherwise isolate one classification.
@@ -15374,16 +15376,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               void fetchAllInvoices();
               void fetchRecentInvoices();
             }}
-            onAutoApprove={(text) => {
-              setAutoIncomeText(text);
-              switchBillingSection("income-favourites");
-            }}
             onToast={(message) => setToast({ message })}
           />
         )}
         {billingSection === "income-log" && <BankIncomeLog onToast={(message) => setToast({ message })} />}
-        {billingSection === "income-favourites" && (
-          <IncomeAutoApprove startText={autoIncomeText} onToast={(message) => setToast({ message })} />
+        {billingSection === "income-keywords" && (
+          <IncomeAutoApprove onToast={(message) => setToast({ message })} />
         )}
         {billingSection === "income-categories" && (
           <IncomeCategories taxName={invoiceSettings.taxName} onToast={(message) => setToast({ message })} />
@@ -15591,7 +15589,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                         <td>{candidate.date}</td>
                         <td>{candidate.account || "—"}</td>
                         <td>
-                          {candidate.description || candidate.merchant || "—"}
+                          {candidate.business ? (
+                            <BusinessTag business={candidate.business} detail={candidate.description || candidate.merchant} />
+                          ) : (
+                            candidate.description || candidate.merchant || "—"
+                          )}
                           {candidate.suggestedCategory ? (
                             <span className="field-help"> · {candidate.suggestedCategory}</span>
                           ) : null}
@@ -15604,16 +15606,17 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                             disabled={bankCandidateBusy === candidate.id || bankBulkBusy}
                             onClick={() => void actionBankCandidate(candidate, "approve")}
                           >{t("Approve")}</button>{" "}
-                          <button
-                            className="outline-button"
-                            type="button"
-                            disabled={bankCandidateBusy === candidate.id || bankBulkBusy}
-                            title={t("Always approve transactions like this one")}
-                            onClick={() => {
-                              setAutoExpenseText(candidate.description || candidate.merchant || "");
-                              switchBillingSection("expenses-favourites");
-                            }}
-                          >{t("Auto approve")}</button>{" "}
+                          {!candidate.business && (
+                            <>
+                              <button
+                                className="outline-button"
+                                type="button"
+                                disabled={bankCandidateBusy === candidate.id || bankBulkBusy}
+                                title={t("Say which business this is from")}
+                                onClick={() => setAddToBusinessText(candidate.description || candidate.merchant || "")}
+                              >{t("Add to business")}</button>{" "}
+                            </>
+                          )}
                           <button
                             className="outline-button"
                             type="button"
@@ -15659,19 +15662,34 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           )}
         </article>
         )}
-        {(billingSection === "expenses-favourites") && (
+        {(billingSection === "expenses-keywords") && (
           <BankAutoApprove
             direction="out"
             categories={expenseCategories}
-            startText={autoExpenseText}
             onApplied={() => void fetchExpenses()}
             onToast={(message) => setToast({ message })}
           />
         )}
-        {(billingSection === "expenses-gst") && (
-          <GstRegister
+        {(billingSection === "expenses-businesses") && (
+          <BusinessProfiles
+            expenseCategories={expenseCategories}
             currency={invoiceSettings.currency}
-            onChanged={() => void fetchExpenses()}
+            onChanged={() => {
+              void fetchBankCandidates();
+              void fetchExpenses();
+            }}
+            onToast={(message) => setToast({ message })}
+          />
+        )}
+        {addToBusinessText !== null && (
+          <AddToBusinessModal
+            text={addToBusinessText}
+            direction="out"
+            onClose={() => setAddToBusinessText(null)}
+            onDone={() => {
+              void fetchBankCandidates();
+              void fetchExpenses();
+            }}
             onToast={(message) => setToast({ message })}
           />
         )}
@@ -16025,7 +16043,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                       <button className="text-link-button" onClick={() => editExpense(expense)} type="button">
                         {expense.description}
                       </button>
-                      {expense.vendor && <em className="expense-vendor">{expense.vendor}</em>}
+                      {expense.business ? (
+                        <BusinessTag business={expense.business} />
+                      ) : (
+                        expense.vendor && <em className="expense-vendor">{expense.vendor}</em>
+                      )}
                     </td>
                     <td>{expense.categoryName || t("Uncategorised")}</td>
                     <td>{formatMoney(expense.amount, invoiceSettings.currency)}</td>

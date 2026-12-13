@@ -30,14 +30,14 @@ export type BillingSection =
   | "products-integrations"
   | "income-bank"
   | "income-log"
-  | "income-favourites"
+  | "income-keywords"
   | "income-categories"
   | "expenses-log"
   | "expenses-records"
   | "expenses-integrations"
-  | "expenses-favourites"
+  | "expenses-keywords"
   | "expenses-categories"
-  | "expenses-gst"
+  | "expenses-businesses"
   | "vouchers-issue"
   | "vouchers-edit"
   | "vouchers-records"
@@ -81,14 +81,14 @@ export const BILLING_SECTION_NAV: Array<{
   { key: "products-integrations", label: t("Integrations"), icon: ClarityIntegrations, group: "products" },
   { key: "income-bank", label: t("Money In"), icon: ClarityIntegrations, group: "income" },
   { key: "income-log", label: t("Income Log"), icon: ClarityStore, group: "income" },
-  { key: "income-favourites", label: t("Auto Approve"), icon: Sparkles, group: "income" },
+  { key: "income-keywords", label: t("Auto Approve"), icon: Sparkles, group: "income" },
   { key: "income-categories", label: t("Income Categories"), icon: ClarityInvoices, group: "income" },
   { key: "expenses-log", label: t("Log An Expense"), icon: Plus, group: "expenses" },
   { key: "expenses-records", label: t("Expense Log"), icon: ClarityStore, group: "expenses" },
   { key: "expenses-integrations", label: t("Integrations"), icon: ClarityIntegrations, group: "expenses" },
-  { key: "expenses-favourites", label: t("Auto Approve"), icon: Sparkles, group: "expenses" },
+  { key: "expenses-keywords", label: t("Auto Approve"), icon: Sparkles, group: "expenses" },
   { key: "expenses-categories", label: t("Expense Categories"), icon: ClarityInvoices, group: "expenses" },
-  { key: "expenses-gst", label: t("GST Register"), icon: ClarityReports, group: "expenses" },
+  { key: "expenses-businesses", label: t("Business Profiles"), icon: ClarityStore, group: "expenses" },
   { key: "vouchers-issue", label: t("Issue Voucher"), icon: Plus, group: "vouchers" },
   { key: "vouchers-edit", label: t("Create or Edit Vouchers"), icon: ClarityProducts, group: "vouchers" },
   { key: "vouchers-records", label: t("Voucher Records"), icon: ClarityPassesCredits, group: "vouchers" },

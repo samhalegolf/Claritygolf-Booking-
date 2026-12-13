@@ -520,16 +520,16 @@ export type BillingExpense = {
   /** The receipt kept for this expense, if any. */
   receiptId: string;
   gst: BillingExpenseGst;
+  /** The business profile it belongs to, or null when it matches none. */
+  business: BillingBusinessTag | null;
 };
 
 // Whether GST was paid on an expense, and what that answer rests on.
 // Worked out by the server: netlify/functions/_shared/expense-gst.mts.
 export type BillingExpenseGst = {
   status: "paid" | "none" | "unknown";
-  basis: "manual" | "receipt" | "register" | "transaction" | "unknown";
+  basis: "manual" | "receipt" | "profile" | "transaction" | "unknown";
   amount: number;
-  vendorId: string;
-  vendorName: string;
 };
 
 // A receipt kept natively, with a link back to the original.
@@ -553,17 +553,31 @@ export type BillingExpenseReceipt = {
   note: string;
 };
 
-// One row of the GST register: a business, and whether it charges GST.
-export type BillingGstVendor = {
+// What a row shows of the business it belongs to: logo, name, GST mark.
+// Worked out by the server: netlify/functions/_shared/business-profiles.mts.
+export type BillingBusinessTag = {
   id: string;
   name: string;
-  matchText: string;
-  excludeTerms: string[];
-  gstStatus: "paid" | "none";
-  basis: string;
+  /** The coach's own logo, else the bank feed's, else "". */
+  logoUrl: string;
+  gstStatus: "paid" | "none" | "unknown";
+};
+
+// One business the coach buys from or is paid by.
+export type BillingBusinessProfile = BillingBusinessTag & {
+  hasOwnLogo: boolean;
+  gstBasis: string;
   gstNumber: string;
   nzbn: string;
   note: string;
+  expenseCategoryId: string;
+  expenseCategoryName: string;
+  incomeCategoryId: string;
+  /** Approve its bank transactions without review: never, always, or only for aliases that say so. */
+  approveOut: "off" | "all" | "alias";
+  approveIn: "off" | "all" | "alias";
+  /** The wordings it shows up as on a bank statement. */
+  aliases: Array<{ id: string; matchText: string; excludeTerms: string[]; autoApprove: boolean }>;
   expenseCount: number;
   receiptCount: number;
 };

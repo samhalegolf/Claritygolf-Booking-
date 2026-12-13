@@ -11445,6 +11445,56 @@
   font-style: normal;
 }
 
+/* A row from a known business: its logo, its name, a GST mark, and the bank's
+   own wording underneath. A row without one shows the bank's wording alone. */
+.business-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+}
+
+.business-logo {
+  flex: none;
+  border-radius: 50%;
+  object-fit: contain;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+}
+
+.business-logo-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-color: transparent;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.business-gst-mark {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--c-accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: 1px;
+}
+
+.business-logo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.business-section-title {
+  margin: 8px 0 0;
+  font-size: 15px;
+}
+
 .csv-import-uploader {
   display: flex;
   align-items: center;

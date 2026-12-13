@@ -15,6 +15,15 @@ import { integrationCredentials } from "./integration-credentials.mts";
 import { randomUUID } from "node:crypto";
 import { cleanString, env, nowIso } from "./values.mts";
 import { bankExpenseRuleMatches, bankTransactionRuleText, parseExcludeTerms, ruleWords } from "./bank-expense-rules.mts";
+import {
+  autoApproval,
+  businessProfileFromRow,
+  businessTag,
+  findBusiness,
+  type AutoApproval,
+  type BankDirection,
+  type BusinessProfile,
+} from "./business-profiles.mts";
 
 function round2(value: unknown) {
   return Math.round((Number(value) || 0) * 100) / 100;
@@ -215,7 +224,7 @@ export function mapAkahuTransaction(txn: Record<string, any>, accountId: string)
 // ones already approved or dismissed would come back for review. The database
 // function compares against the accounts Akahu lists now and moves the spare
 // copy to 'duplicate'. A failure here is thrown on purpose: carrying on would
-// let the favourites approve the copies.
+// let Auto Approve approve the copies.
 async function upsertTransactions(accountId: string, rows: Record<string, any>[]) {
   if (!rows.length) return;
   await supabase("bank_transactions", {
@@ -349,17 +358,33 @@ export async function listBankExpenseCandidates(
   } catch {
     accMap = {};
   }
+  const profiles = await loadBusinessProfiles(accountId);
   return (Array.isArray(rows) ? rows : []).map((r: Record<string, any>) => ({
     id: r.id,
     date: r.date,
     amount: round2(Math.abs(Number(r.amount) || 0)),
     description: r.description,
     merchant: r.merchant_name,
+    business: transactionBusinessTag(profiles, r),
     type: r.type,
     suggestedCategory: r.category_name,
     accountId: r.akahu_account_id,
     account: accMap[r.akahu_account_id]?.name || null,
   }));
+}
+
+/** The business's profiles, each with its aliases. */
+async function loadBusinessProfiles(accountId: string): Promise<BusinessProfile[]> {
+  const rows = await supabase("billing_business_profiles", {
+    query: `select=*,aliases:billing_business_aliases(id,match_text,exclude_terms,auto_approve)&account_id=eq.${encodeFilter(accountId)}`,
+  });
+  return (Array.isArray(rows) ? rows : []).map(businessProfileFromRow);
+}
+
+/** The business a bank transaction belongs to, as a row shows it, or null. */
+function transactionBusinessTag(profiles: BusinessProfile[], row: Record<string, any>) {
+  const match = findBusiness(profiles, bankTransactionRuleText({ description: row.description, merchant: row.merchant_name }));
+  return match ? businessTag(match.profile) : null;
 }
 
 type BankExpenseOverrides = {
@@ -449,13 +474,14 @@ export async function approveManyBankExpenseCandidates(
   return { ok: true, approved: approved.length, skipped: ids.length - approved.length };
 }
 
-// --- Auto Approve favourites -------------------------------------------------
-// Saved rules that approve matching transactions without review: money out as
-// expenses, money in as income. One table (bank_expense_rules, named before it
-// held both) and one matcher, bank-expense-rules.mts, shared with the app's
-// preview. A favourite belongs to one direction and never matches the other.
-
-export type BankDirection = "in" | "out";
+// --- Auto Approve ------------------------------------------------------------
+// A waiting transaction is approved without review, money out as an expense
+// and money in as income, when its business profile approves it or an Auto
+// Approve keyword matches it: see autoApproval in business-profiles.mts.
+//
+// The keywords are saved wordings ("golf", "fitness") in bank_expense_rules, a
+// table named before it held both directions. A keyword belongs to one
+// direction and never matches the other.
 
 export function bankDirection(value: unknown): BankDirection {
   return value === "in" ? "in" : "out";
@@ -488,12 +514,12 @@ export async function listBankRules(accountId: string, direction: BankDirection)
   return (Array.isArray(rows) ? rows : []).map(ruleFromRow);
 }
 
-/** Create a favourite, or update the one with this id. A favourite keeps the
+/** Create a keyword, or update the one with this id. A keyword keeps the
  *  direction it was created with. */
 export async function saveBankRule(accountId: string, direction: BankDirection, input: Record<string, unknown>) {
   const label = cleanString(input.label, "", 200);
   const matchText = ruleWords(cleanString(input.matchText, "", 500)).join(" ");
-  if (!label) throw Object.assign(new Error("Give the favourite a label."), { status: 400 });
+  if (!label) throw Object.assign(new Error("Give the keyword a label."), { status: 400 });
   if (!matchText) {
     throw Object.assign(new Error("Leave at least one word of the transaction text to match on."), { status: 400 });
   }
@@ -519,7 +545,7 @@ export async function saveBankRule(accountId: string, direction: BankDirection, 
         body: [{ id: randomUUID(), account_id: accountId, direction, ...fields }],
       });
   const row = Array.isArray(rows) ? rows[0] : null;
-  if (!row) throw Object.assign(new Error("Favourite not found."), { status: 404 });
+  if (!row) throw Object.assign(new Error("Keyword not found."), { status: 404 });
   return ruleFromRow(row);
 }
 
@@ -567,23 +593,39 @@ export async function previewBankRule(accountId: string, direction: BankDirectio
   };
 }
 
-/** Approve every waiting money-out transaction a favourite matches. */
-export async function autoApproveBankExpenses(accountId: string) {
-  const rules = await listBankRules(accountId, "out");
-  if (!rules.length) return { ok: true, approved: 0 };
-  const idsByRule = new Map<BankExpenseRule, string[]>();
-  for (const row of await waitingMoney(accountId, "out")) {
+/** The waiting transactions that are approved without review, grouped by
+ *  what they are approved as so each group is one write. */
+function groupAutoApprovals(
+  rows: Record<string, any>[],
+  profiles: BusinessProfile[],
+  keywords: BankExpenseRule[],
+  direction: BankDirection,
+) {
+  const groups = new Map<string, { approval: AutoApproval; ids: string[] }>();
+  for (const row of rows) {
     const text = bankTransactionRuleText({ description: row.description, merchant: row.merchant_name });
-    const rule = rules.find((candidate) => bankExpenseRuleMatches(candidate, text));
-    if (rule) idsByRule.set(rule, [...(idsByRule.get(rule) || []), row.id]);
+    const approval = autoApproval(profiles, keywords, text, direction);
+    if (!approval) continue;
+    const key = JSON.stringify(approval);
+    const group = groups.get(key) || { approval, ids: [] };
+    group.ids.push(row.id);
+    groups.set(key, group);
   }
+  return [...groups.values()];
+}
+
+/** Approve every waiting money-out transaction a business profile or a
+ *  keyword approves. */
+export async function autoApproveBankExpenses(accountId: string) {
+  const [profiles, keywords] = await Promise.all([loadBusinessProfiles(accountId), listBankRules(accountId, "out")]);
+  if (!keywords.length && !profiles.some((profile) => profile.approveOut !== "off")) return { ok: true, approved: 0 };
   let approved = 0;
-  for (const [rule, ids] of idsByRule) {
+  for (const { approval, ids } of groupAutoApprovals(await waitingMoney(accountId, "out"), profiles, keywords, "out")) {
     const done = await approveBankTransactions(accountId, ids, {
-      categoryId: rule.categoryId || undefined,
-      categoryName: rule.categoryName || undefined,
-      vendor: rule.label,
-      note: `Imported from bank feed (Akahu) · auto-approved by favourite "${rule.label}"`,
+      categoryId: approval.categoryId || undefined,
+      categoryName: approval.categoryName || undefined,
+      vendor: approval.label,
+      note: `Imported from bank feed (Akahu) · auto-approved by ${approval.approvedBy}`,
     });
     approved += done.length;
   }
@@ -732,6 +774,7 @@ export async function listReconcileCandidates(accountId: string, opts: { limit?:
   } catch {
     accMap = {};
   }
+  const profiles = await loadBusinessProfiles(accountId);
   return credits.map((txn) => {
     const scored = scoreCreditMatches(txn, invoices);
     const auto = pickAutoMatch(txn, scored);
@@ -741,6 +784,7 @@ export async function listReconcileCandidates(accountId: string, opts: { limit?:
       amount: round2(Math.abs(Number(txn.amount) || 0)),
       description: txn.description,
       merchant: txn.merchant_name,
+      business: transactionBusinessTag(profiles, txn),
       account: accMap[txn.akahu_account_id]?.name || null,
       reference: [txn.meta_particulars, txn.meta_code, txn.meta_reference].filter(Boolean).join(" ") || null,
       // Akahu's enrichment (same signals the expense review uses): the txn type
@@ -940,11 +984,13 @@ export async function listBankIncome(accountId: string, opts: { limit?: number }
   const rows = await supabase("bank_transactions", {
     query: `select=id,date,amount,description,merchant_name,income_label,income_category_name&account_id=eq.${encodeFilter(accountId)}&direction=eq.in&status=eq.income&order=date.desc&limit=${limit}`,
   });
+  const profiles = await loadBusinessProfiles(accountId);
   return (Array.isArray(rows) ? rows : []).map((row: Record<string, any>) => ({
     id: row.id as string,
     date: row.date as string,
     amount: round2(Math.abs(Number(row.amount) || 0)),
     description: (row.description || row.merchant_name || null) as string | null,
+    business: transactionBusinessTag(profiles, row),
     label: (row.income_label || null) as string | null,
     categoryName: (row.income_category_name || null) as string | null,
   }));
@@ -966,26 +1012,20 @@ export async function unapproveBankIncome(accountId: string, txnId: string) {
   return { ok: true, txnId };
 }
 
-/** Approve as income every waiting credit an income favourite matches.
+/** Approve as income every waiting credit a business profile or a keyword
+ *  approves.
  *
  *  Runs after autoReconcileCredits, and still leaves alone any credit that has
  *  one clear invoice to pay: that one belongs to the invoice, and approving it
  *  as income would leave the invoice showing unpaid. */
 export async function autoApproveBankIncome(accountId: string) {
-  const rules = await listBankRules(accountId, "in");
-  if (!rules.length) return { ok: true, approved: 0 };
+  const [profiles, keywords] = await Promise.all([loadBusinessProfiles(accountId), listBankRules(accountId, "in")]);
+  if (!keywords.length && !profiles.some((profile) => profile.approveIn !== "off")) return { ok: true, approved: 0 };
   const [waiting, invoices] = await Promise.all([waitingMoney(accountId, "in"), openInvoices(accountId)]);
-  const idsByRule = new Map<BankExpenseRule, string[]>();
-  for (const row of waiting) {
-    const text = bankTransactionRuleText({ description: row.description, merchant: row.merchant_name });
-    const rule = rules.find((candidate) => bankExpenseRuleMatches(candidate, text));
-    if (!rule) continue;
-    if (pickAutoMatch(row, scoreCreditMatches(row, invoices))) continue;
-    idsByRule.set(rule, [...(idsByRule.get(rule) || []), row.id]);
-  }
+  const forIncome = waiting.filter((row) => !pickAutoMatch(row, scoreCreditMatches(row, invoices)));
   let approved = 0;
-  for (const [rule, ids] of idsByRule) {
-    const done = await approveBankIncome(accountId, ids, { categoryId: rule.categoryId || undefined, label: rule.label });
+  for (const { approval, ids } of groupAutoApprovals(forIncome, profiles, keywords, "in")) {
+    const done = await approveBankIncome(accountId, ids, { categoryId: approval.categoryId || undefined, label: approval.label });
     approved += done.approved;
   }
   return { ok: true, approved };
