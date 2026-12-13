@@ -59,7 +59,7 @@ function summary(): BillingReportSummary {
       byCategory: [{ categoryId: "c1", categoryName: "Travel, gear", total: 230, count: 2 }],
     },
     netProfit: 770,
-    gst: { collected: 130.43, onExpenses: 30, net: 100.43 },
+    gst: { collected: 130.43, onExpenses: 30, net: 100.43 , unclassified: { count: 0, total: 0 } },
     months: [{ label: "Apr 26", monthStart: "2026-04-01", income: 1000, expenses: 230, net: 770 }],
     topCustomers: [{ customerName: "Golf HQ", total: 1000, invoiceCount: 3 }],
     aging: {

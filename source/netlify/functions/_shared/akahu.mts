@@ -612,7 +612,7 @@ function creditReferenceText(txn: Record<string, any>) {
     .toLowerCase();
 }
 
-type ScoredMatch = {
+export type ScoredMatch = {
   invoice: ReconcileInvoice;
   score: number;
   refMatch: boolean;
@@ -670,28 +670,43 @@ export function creditPostdatesInvoice(txn: Record<string, any>, invoice: Reconc
   return credit >= issued;
 }
 
+// An invoice older than this is not paid off by an amount-only guess: a weekly
+// rent credit once "paid" a two-year-old invoice for the same sum.
+const AMOUNT_ONLY_MATCH_DAYS = 120;
+
+/** A credit landing on or after the invoice's issue date, and not long after. */
+export function creditIsSoonAfterInvoice(txn: Record<string, any>, invoice: ReconcileInvoice) {
+  if (!creditPostdatesInvoice(txn, invoice)) return false;
+  const credit = Date.parse(`${String(txn.date).slice(0, 10)}T00:00:00Z`);
+  const issued = Date.parse(`${String(invoice.issue_date).slice(0, 10)}T00:00:00Z`);
+  return (credit - issued) / 86400000 <= AMOUNT_ONLY_MATCH_DAYS;
+}
+
 /** Auto-apply only when a single unambiguous invoice matches: one reference
  *  hit (invoice numbers are unique), else one and only one exact-amount hit.
  *
  *  A reference hit is trusted on its own - the payer typed our invoice number,
  *  so neither guard below applies. An amount-only hit is a guess, and is only
  *  auto-applied when the credit could actually be this customer paying: not one
- *  of our own payouts/transfers, and not dated before the invoice was issued. */
-function pickAutoMatch(txn: Record<string, any>, scored: ScoredMatch[]): ScoredMatch | null {
+ *  of our own payouts/transfers, and landing within a few months of the
+ *  invoice being issued. Anything else stays a suggestion to confirm by hand. */
+export function pickAutoMatch(txn: Record<string, any>, scored: ScoredMatch[]): ScoredMatch | null {
   const refMatches = scored.filter((s) => s.refMatch);
   if (refMatches.length === 1) return refMatches[0];
   if (refMatches.length === 0) {
     if (isNonCustomerCredit(txn)) return null;
-    const amountMatches = scored.filter((s) => s.amountMatch && creditPostdatesInvoice(txn, s.invoice));
+    const amountMatches = scored.filter((s) => s.amountMatch && creditIsSoonAfterInvoice(txn, s.invoice));
     if (amountMatches.length === 1) return amountMatches[0];
   }
   return null;
 }
 
+const OPEN_INVOICE_STATUSES = ["draft", "sent", "overdue"];
+
 /** Invoices a bank credit could still be paying. */
 async function openInvoices(accountId: string) {
   const invoices = await supabase("billing_invoices", {
-    query: `select=id,invoice_number,customer_name,total,amount_paid,status,issue_date&account_id=eq.${encodeFilter(accountId)}&status=in.(draft,sent,overdue)&reconciled_locally=eq.false&order=issue_date.desc&limit=500`,
+    query: `select=id,invoice_number,customer_name,total,amount_paid,status,issue_date&account_id=eq.${encodeFilter(accountId)}&status=in.(${OPEN_INVOICE_STATUSES.join(",")})&reconciled_locally=eq.false&order=issue_date.desc&limit=500`,
   });
   return (Array.isArray(invoices) ? invoices : []) as ReconcileInvoice[];
 }
@@ -766,29 +781,57 @@ export async function applyReconciliation(accountId: string, txnId: string, invo
   }
   if (!invoice) throw Object.assign(new Error("Invoice not found."), { status: 404 });
 
+  // One credit pays one thing, once. A credit already matched, approved as
+  // income or dismissed is not counted again, and an invoice that is already
+  // paid takes no more money.
+  if (txn.status !== "unreviewed") {
+    throw Object.assign(new Error("This bank transaction has already been dealt with."), { status: 409 });
+  }
   const credit = round2(Math.abs(Number(txn.amount) || 0));
   const total = round2(Number(invoice.total) || 0);
-  const newPaid = round2(Math.min(total, (Number(invoice.amount_paid) || 0) + credit));
+  const alreadyPaid = round2(Number(invoice.amount_paid) || 0);
+  if (!OPEN_INVOICE_STATUSES.includes(invoice.status) || (total > 0 && alreadyPaid + 0.01 >= total)) {
+    throw Object.assign(new Error(`Invoice ${invoice.invoice_number} is already paid.`), { status: 409 });
+  }
+  const newPaid = round2(Math.min(total, alreadyPaid + credit));
   const paidAt = txn.posted_at || (txn.date ? new Date(`${txn.date}T00:00:00Z`).toISOString() : nowIso());
   const nowPaid = newPaid + 0.01 >= total;
 
-  await supabase("billing_invoices", {
+  // Claim the credit first, and only if it is still waiting: two runs at once
+  // (a bank webhook and the page) cannot both use it. The database refuses the
+  // match if other credits already cover the invoice, and sets a re-issued
+  // copy of a credit that is already counted aside as a duplicate.
+  const claimed = await supabase("bank_transactions", {
     method: "PATCH",
-    query: `id=eq.${encodeFilter(invoiceId)}&account_id=eq.${encodeFilter(accountId)}`,
-    body: {
-      amount_paid: newPaid,
-      status: nowPaid ? "paid" : invoice.status,
-      paid_at: nowPaid ? paidAt : invoice.paid_at,
-      reconciled_locally: true,
-      reconciled_bank_txn_id: txnId,
-      updated_at: nowIso(),
-    },
-  });
-  await supabase("bank_transactions", {
-    method: "PATCH",
-    query: `id=eq.${encodeFilter(txnId)}&account_id=eq.${encodeFilter(accountId)}`,
+    query: `id=eq.${encodeFilter(txnId)}&account_id=eq.${encodeFilter(accountId)}&status=eq.unreviewed&select=id,status`,
+    prefer: "return=representation",
     body: { status: "reconciled", matched_invoice_id: invoiceId, updated_at: nowIso() },
   });
+  if (!Array.isArray(claimed) || claimed[0]?.status !== "reconciled") {
+    throw Object.assign(new Error("This bank transaction has already been dealt with."), { status: 409 });
+  }
+  try {
+    await supabase("billing_invoices", {
+      method: "PATCH",
+      query: `id=eq.${encodeFilter(invoiceId)}&account_id=eq.${encodeFilter(accountId)}`,
+      body: {
+        amount_paid: newPaid,
+        status: nowPaid ? "paid" : invoice.status,
+        paid_at: nowPaid ? paidAt : invoice.paid_at,
+        reconciled_locally: true,
+        reconciled_bank_txn_id: txnId,
+        updated_at: nowIso(),
+      },
+    });
+  } catch (error) {
+    // The invoice was not marked paid, so the credit goes back to waiting.
+    await supabase("bank_transactions", {
+      method: "PATCH",
+      query: `id=eq.${encodeFilter(txnId)}&account_id=eq.${encodeFilter(accountId)}&status=eq.reconciled`,
+      body: { status: "unreviewed", matched_invoice_id: null, updated_at: nowIso() },
+    });
+    throw error;
+  }
   return { ok: true, txnId, invoiceId, invoiceNumber: invoice.invoice_number, amountPaid: newPaid, paid: nowPaid };
 }
 
@@ -811,10 +854,16 @@ export async function autoReconcileCredits(accountId: string, maxApplies = 40) {
   const candidates = await listReconcileCandidates(accountId);
   const matchable = candidates.filter((candidate) => candidate.autoInvoiceId);
   let autoApplied = 0;
+  // The matches were worked out before any was applied, so two credits of the
+  // same amount can both point at one invoice. Only the first gets it.
+  const usedInvoices = new Set<string>();
   for (const candidate of matchable) {
     if (autoApplied >= maxApplies) break;
+    const invoiceId = candidate.autoInvoiceId as string;
+    if (usedInvoices.has(invoiceId)) continue;
+    usedInvoices.add(invoiceId);
     try {
-      await applyReconciliation(accountId, candidate.id, candidate.autoInvoiceId as string);
+      await applyReconciliation(accountId, candidate.id, invoiceId);
       autoApplied += 1;
     } catch (error) {
       console.error("auto_reconcile_failed", candidate.id, error instanceof Error ? error.message : error);

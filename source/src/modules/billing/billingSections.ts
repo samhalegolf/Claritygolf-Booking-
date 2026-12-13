@@ -37,6 +37,7 @@ export type BillingSection =
   | "expenses-integrations"
   | "expenses-favourites"
   | "expenses-categories"
+  | "expenses-gst"
   | "vouchers-issue"
   | "vouchers-edit"
   | "vouchers-records"
@@ -87,6 +88,7 @@ export const BILLING_SECTION_NAV: Array<{
   { key: "expenses-integrations", label: t("Integrations"), icon: ClarityIntegrations, group: "expenses" },
   { key: "expenses-favourites", label: t("Auto Approve"), icon: Sparkles, group: "expenses" },
   { key: "expenses-categories", label: t("Expense Categories"), icon: ClarityInvoices, group: "expenses" },
+  { key: "expenses-gst", label: t("GST Register"), icon: ClarityReports, group: "expenses" },
   { key: "vouchers-issue", label: t("Issue Voucher"), icon: Plus, group: "vouchers" },
   { key: "vouchers-edit", label: t("Create or Edit Vouchers"), icon: ClarityProducts, group: "vouchers" },
   { key: "vouchers-records", label: t("Voucher Records"), icon: ClarityPassesCredits, group: "vouchers" },

@@ -278,6 +278,7 @@ import { ClarityPayReturnBanner, type ClarityPayReturn } from "./modules/billing
 import { BankAutoApprove } from "./modules/billing/BankAutoApprove";
 import { loadBusinessNames, type BusinessName } from "./modules/billing/BusinessNames";
 import { BankIncomeLog, BankIncomeReview, IncomeAutoApprove, IncomeCategories } from "./modules/billing/BankIncome";
+import { ExpenseReceiptModal, GstBadge, GstRegister } from "./modules/billing/ExpenseGst";
 import { formatDateForDisplay } from "./lib/date";
 import {
   BILLING_GROUPS,
@@ -2072,7 +2073,9 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     expenseDate: string;
     categoryId: string;
     note: string;
-  }>({ id: "", description: "", vendor: "", amount: 0, expenseDate: dateInputValue(), categoryId: "", note: "" });
+    gstOverride: "" | "paid" | "none";
+  }>({ id: "", description: "", vendor: "", amount: 0, expenseDate: dateInputValue(), categoryId: "", note: "", gstOverride: "" });
+  const [expenseReceiptId, setExpenseReceiptId] = useState("");
   const [expenseSaveState, setExpenseSaveState] = useState<"idle" | "saving">("idle");
   const [expenseImportFileName, setExpenseImportFileName] = useState("");
   const [expenseImportHasHeader, setExpenseImportHasHeader] = useState(true);
@@ -10567,7 +10570,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   }
 
   function resetExpenseDraft() {
-    setExpenseDraft({ id: "", description: "", vendor: "", amount: 0, expenseDate: dateInputValue(), categoryId: "", note: "" });
+    setExpenseDraft({ id: "", description: "", vendor: "", amount: 0, expenseDate: dateInputValue(), categoryId: "", note: "", gstOverride: "" });
   }
 
   async function handleExpenseCsvFile(file: File) {
@@ -10667,6 +10670,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           expenseDate: expenseDraft.expenseDate,
           categoryId: expenseDraft.categoryId || null,
           note: expenseDraft.note.trim(),
+          gstOverride: expenseDraft.gstOverride,
         }),
       });
       if (response.status === 401) {
@@ -10700,6 +10704,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       expenseDate: expense.expenseDate,
       categoryId: expense.categoryId,
       note: expense.note,
+      gstOverride: expense.gstOverride || "",
     });
   }
 
@@ -15663,6 +15668,14 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             onToast={(message) => setToast({ message })}
           />
         )}
+        {(billingSection === "expenses-gst") && (
+          <GstRegister
+            currency={invoiceSettings.currency}
+            onChanged={() => void fetchExpenses()}
+            onToast={(message) => setToast({ message })}
+          />
+        )}
+        {expenseReceiptId && <ExpenseReceiptModal receiptId={expenseReceiptId} onClose={() => setExpenseReceiptId("")} />}
         {(billingSection === "expenses-categories") && (
         <article className="data-card">
           <div className="data-card-header">
@@ -15945,6 +15958,22 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               />
             </label>
             <label className="settings-field">
+              <span>{invoiceSettings.taxName || t("GST")}</span>
+              <select
+                value={expenseDraft.gstOverride}
+                onChange={(event) =>
+                  setExpenseDraft((current) => ({
+                    ...current,
+                    gstOverride: event.target.value === "paid" || event.target.value === "none" ? event.target.value : "",
+                  }))
+                }
+              >
+                <option value="">{t("Work it out (receipt, then GST register)")}</option>
+                <option value="paid">{t("GST paid")}</option>
+                <option value="none">{t("No GST")}</option>
+              </select>
+            </label>
+            <label className="settings-field">
               <span>{t("Note")}</span>
               <textarea
                 className="w-prose"
@@ -15984,6 +16013,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   <th>{t("Description")}</th>
                   <th>{t("Category")}</th>
                   <th>{t("Amount")}</th>
+                  <th>{invoiceSettings.taxName || t("GST")}</th>
                   <th />
                 </tr>
               </thead>
@@ -15999,6 +16029,17 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                     </td>
                     <td>{expense.categoryName || t("Uncategorised")}</td>
                     <td>{formatMoney(expense.amount, invoiceSettings.currency)}</td>
+                    <td>
+                      <GstBadge gst={expense.gst} />
+                      {expense.receiptId && (
+                        <>
+                          {" "}
+                          <button className="text-link-button" onClick={() => setExpenseReceiptId(expense.receiptId)} type="button">
+                            {t("Receipt")}
+                          </button>
+                        </>
+                      )}
+                    </td>
                     <td>
                       <button className="text-link-button" onClick={() => toggleExpenseVoided(expense)} type="button">
                         {expense.voided ? t("Restore") : t("Void")}

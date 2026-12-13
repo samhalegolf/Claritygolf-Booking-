@@ -162,7 +162,10 @@ export function buildReportCsv(
   if (shown.has("gst")) {
     lines.push(csvRow([t("{taxName} summary ({taxRate}%)", { taxName: summary.taxName, taxRate: summary.taxRate }), t("Amount")]));
     lines.push(csvRow([t("{taxName} collected on income", { taxName: summary.taxName }), money(summary.gst.collected)]));
-    lines.push(csvRow([t("{taxName} on expenses (est.)", { taxName: summary.taxName }), money(summary.gst.onExpenses)]));
+    lines.push(csvRow([t("{taxName} on expenses", { taxName: summary.taxName }), money(summary.gst.onExpenses)]));
+    if (summary.gst.unclassified.count) {
+      lines.push(csvRow([t("Expenses not yet classified for {taxName} (none claimed)", { taxName: summary.taxName }), money(summary.gst.unclassified.total)]));
+    }
     lines.push(csvRow([t("Net {taxName}", { taxName: summary.taxName }), money(summary.gst.net)]));
     lines.push("");
   }
