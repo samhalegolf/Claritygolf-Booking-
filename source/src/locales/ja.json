@@ -5599,5 +5599,7 @@
   "No business profiles yet.": "事業者プロフィールはまだありません。",
   "Not in a business yet": "事業者が未設定",
   "Expenses that match no business profile. Add one to a business and every expense worded the same way follows.": "どの事業者プロフィールにも一致しない経費です。1件を事業者に追加すると、同じ表記の経費はすべてその事業者に分類されます。",
-  "from the business profile": "事業者プロフィールから"
+  "from the business profile": "事業者プロフィールから",
+  "Same as the business": "事業者と同じ",
+  "Choose a category…": "カテゴリを選択…"
 }

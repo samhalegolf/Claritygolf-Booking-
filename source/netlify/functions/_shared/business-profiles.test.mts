@@ -26,6 +26,8 @@ function profile(id: string, name: string, aliases: Array<[string, boolean?]>, e
       matchText,
       excludeTerms: [],
       autoApprove: autoApprove === true,
+      expenseCategoryId: "",
+      expenseCategoryName: "",
     })),
     ...extra,
   };
@@ -62,6 +64,17 @@ test("per-alias approval only approves the aliases that say so", () => {
     approvedBy: 'business profile "Golf HQ"',
   });
   assert.equal(autoApproval(profiles, [], "GOLF HQ ALBANY", "out"), null);
+});
+
+test("an alias with its own category files its expenses there", () => {
+  const station = profile("bp", "BP", [["bp"], ["bp cafe"]], { approveOut: "all", expenseCategoryId: "cat-fuel", expenseCategoryName: "Fuel" });
+  station.aliases[1].expenseCategoryId = "cat-food";
+  station.aliases[1].expenseCategoryName = "Food";
+  assert.equal(autoApproval([station], [], "BP CONNECT 1234", "out")?.categoryName, "Fuel");
+  assert.deepEqual(
+    [autoApproval([station], [], "BP CAFE 1234", "out")?.categoryId, autoApproval([station], [], "BP CAFE 1234", "out")?.categoryName],
+    ["cat-food", "Food"],
+  );
 });
 
 test("approval is per direction", () => {
@@ -105,7 +118,9 @@ test("a row reads into a profile, the coach's logo before the bank's", () => {
   });
   assert.equal(read.logoUrl, "https://cdn.example/bunnings.png");
   assert.deepEqual([read.gstStatus, read.approveOut, read.approveIn], ["paid", "all", "off"]);
-  assert.deepEqual(read.aliases, [{ id: "a1", matchText: "bunnings", excludeTerms: ["refund"], autoApprove: true }]);
+  assert.deepEqual(read.aliases, [
+    { id: "a1", matchText: "bunnings", excludeTerms: ["refund"], autoApprove: true, expenseCategoryId: "", expenseCategoryName: "" },
+  ]);
   assert.equal(businessProfileFromRow({ id: "p2", name: "X", logo_url: "data:image/png;base64,AA", bank_logo_url: "b" }).logoUrl, "data:image/png;base64,AA");
   assert.equal(businessProfileFromRow({ id: "p3", name: "Y" }).gstStatus, "unknown");
 });

@@ -306,7 +306,8 @@ export function AddToBusinessModal({
 
 // --- The list ----------------------------------------------------------------------
 
-type AliasDraft = { matchText: string; exclude: string; autoApprove: boolean };
+type AliasDraft = { matchText: string; exclude: string; autoApprove: boolean; expenseCategoryId: string };
+const NEW_ALIAS: AliasDraft = { matchText: "", exclude: "", autoApprove: false, expenseCategoryId: "" };
 type ProfileDraft = {
   id: string;
   name: string;
@@ -333,7 +334,7 @@ const NEW_DRAFT: ProfileDraft = {
   incomeCategoryId: "",
   approveOut: "off",
   approveIn: "off",
-  aliases: [{ matchText: "", exclude: "", autoApprove: false }],
+  aliases: [NEW_ALIAS],
 };
 
 function draftOf(profile: BillingBusinessProfile): ProfileDraft {
@@ -352,20 +353,14 @@ function draftOf(profile: BillingBusinessProfile): ProfileDraft {
       matchText: alias.matchText,
       exclude: alias.excludeTerms.join(", "),
       autoApprove: alias.autoApprove,
+      expenseCategoryId: alias.expenseCategoryId,
     })),
   };
 }
 
-function approveSummary(profile: BillingBusinessProfile) {
-  const part = (mode: ApproveMode, all: string, some: string) => (mode === "all" ? all : mode === "alias" ? some : "");
-  return (
-    [
-      part(profile.approveOut, t("Money out"), t("Money out, chosen aliases")),
-      part(profile.approveIn, t("Money in"), t("Money in, chosen aliases")),
-    ]
-      .filter(Boolean)
-      .join(" · ") || t("Off")
-  );
+/** Every expense category a business files under: the profile's own, then its aliases'. */
+function expenseCategoryNames(profile: BillingBusinessProfile) {
+  return [...new Set([profile.expenseCategoryName, ...profile.aliases.map((alias) => alias.expenseCategoryName)].filter(Boolean))];
 }
 
 function ApproveModeSelect({ label, value, onChange }: { label: string; value: ApproveMode; onChange: (mode: ApproveMode) => void }) {
@@ -458,6 +453,7 @@ export function BusinessProfiles({
           matchText: alias.matchText,
           excludeTerms: parseExcludeTerms(alias.exclude),
           autoApprove: alias.autoApprove,
+          expenseCategoryId: alias.expenseCategoryId,
         })),
       };
       await profilesApi(current.id ? `/${encodeURIComponent(current.id)}` : "", current.id ? "PUT" : "POST", body);
@@ -466,6 +462,44 @@ export function BusinessProfiles({
         ? tn(approved, "Saved. Approved {count} transaction.", "Saved. Approved {count} transactions.")
         : t("Business profile saved.");
     });
+  }
+
+  /** A switch or the category picker on the list: save that one thing, and show it at once. */
+  async function quickSet(profile: BillingBusinessProfile, patch: Partial<Pick<BillingBusinessProfile, "approveOut" | "approveIn" | "expenseCategoryId">>) {
+    try {
+      const { profile: saved } = await profilesApi<{ profile: BillingBusinessProfile }>(`/${encodeURIComponent(profile.id)}`, "PATCH", patch);
+      setData((current) =>
+        current ? { ...current, profiles: current.profiles.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)) } : current,
+      );
+      // Switching approval on approves what is already waiting.
+      const turnedOn = (patch.approveOut && patch.approveOut !== "off") || (patch.approveIn && patch.approveIn !== "off");
+      const approved = turnedOn ? await applyAutoApprovals() : 0;
+      if (approved) onToast(tn(approved, "Saved. Approved {count} transaction.", "Saved. Approved {count} transactions."));
+      onChanged();
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : t("Could not save the business profile."));
+    }
+  }
+
+  /** The list's approve switch for one direction. On is "all", or "chosen
+   *  aliases" when some of the business's aliases are ticked to approve. */
+  function approveSwitch(profile: BillingBusinessProfile, field: "approveOut" | "approveIn") {
+    const mode = profile[field];
+    const label = field === "approveOut" ? t("Money out") : t("Money in");
+    return (
+      <label className="business-approve-switch">
+        <input
+          type="checkbox"
+          checked={mode !== "off"}
+          onChange={(event) =>
+            void quickSet(profile, {
+              [field]: !event.target.checked ? "off" : profile.aliases.some((alias) => alias.autoApprove) ? "alias" : "all",
+            })
+          }
+        />
+        <span>{mode !== "alias" ? label : field === "approveOut" ? t("Money out, chosen aliases") : t("Money in, chosen aliases")}</span>
+      </label>
+    );
   }
 
   function merge(current: ProfileDraft) {
@@ -592,6 +626,7 @@ export function BusinessProfiles({
                 <tr>
                   <th>{t("Shows up as")}</th>
                   <th>{t("Skip if it includes")}</th>
+                  <th>{t("Expense category")}</th>
                   {perAlias && <th>{t("Auto approve")}</th>}
                   <th aria-label={t("Actions")} />
                 </tr>
@@ -614,6 +649,22 @@ export function BusinessProfiles({
                         onChange={(event) => setAlias(index, { exclude: event.target.value })}
                         placeholder={t("e.g. refund, personal")}
                       />
+                    </td>
+                    <td>
+                      <select
+                        aria-label={t("Expense category")}
+                        value={alias.expenseCategoryId}
+                        onChange={(event) => setAlias(index, { expenseCategoryId: event.target.value })}
+                      >
+                        <option value="">{t("Same as the business")}</option>
+                        {expenseCategories
+                          .filter((category) => category.active || category.id === alias.expenseCategoryId)
+                          .map((category) => (
+                            <option key={category.id} value={category.id}>
+                              {category.name}
+                            </option>
+                          ))}
+                      </select>
                     </td>
                     {perAlias && (
                       <td>
@@ -643,7 +694,7 @@ export function BusinessProfiles({
               <button
                 className="outline-button"
                 type="button"
-                onClick={() => setDraft({ ...draft, aliases: [...draft.aliases, { matchText: "", exclude: "", autoApprove: false }] })}
+                onClick={() => setDraft({ ...draft, aliases: [...draft.aliases, NEW_ALIAS] })}
               >
                 <Plus size={15} /> {t("Add alias")}
               </button>
@@ -708,6 +759,7 @@ export function BusinessProfiles({
                 <tr>
                   <th>{t("Business")}</th>
                   <th>{t("GST")}</th>
+                  <th>{t("Category")}</th>
                   <th>{t("Auto approve")}</th>
                   <th>{t("Expenses")}</th>
                   <th aria-label={t("Actions")} />
@@ -728,7 +780,30 @@ export function BusinessProfiles({
                         </em>
                       )}
                     </td>
-                    <td>{approveSummary(profile)}</td>
+                    <td>
+                      {expenseCategoryNames(profile).length ? (
+                        expenseCategoryNames(profile).join(" · ")
+                      ) : (
+                        <select
+                          aria-label={t("Expense category")}
+                          value=""
+                          onChange={(event) => void quickSet(profile, { expenseCategoryId: event.target.value })}
+                        >
+                          <option value="">{t("Choose a category…")}</option>
+                          {expenseCategories
+                            .filter((category) => category.active)
+                            .map((category) => (
+                              <option key={category.id} value={category.id}>
+                                {category.name}
+                              </option>
+                            ))}
+                        </select>
+                      )}
+                    </td>
+                    <td>
+                      {approveSwitch(profile, "approveOut")}
+                      {approveSwitch(profile, "approveIn")}
+                    </td>
                     <td>{profile.expenseCount}</td>
                     <td style={{ textAlign: "right" }}>
                       <button className="outline-button" type="button" onClick={() => setDraft(draftOf(profile))}>{t("Edit")}</button>

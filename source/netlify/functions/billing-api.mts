@@ -1362,7 +1362,8 @@ async function getExpenseReceipt(accountId: string, id: string) {
 
 const GST_BASES = ["receipt", "nz_registered", "overseas", "exempt", "manual"];
 const APPROVE_MODES = ["off", "all", "alias"];
-const BUSINESS_PROFILE_SELECT = "*,aliases:billing_business_aliases(id,match_text,exclude_terms,auto_approve)";
+const BUSINESS_PROFILE_SELECT =
+  "*,aliases:billing_business_aliases(id,match_text,exclude_terms,auto_approve,expense_category_id,expense_category_name)";
 // A logo is resized in the browser before it is sent, so this is generous.
 const MAX_LOGO_CHARS = 120_000;
 
@@ -1482,20 +1483,39 @@ async function getBusinessProfileRow(accountId: string, id: string) {
   return rows[0];
 }
 
-type AliasInput = { match_text: string; exclude_terms: string[]; auto_approve: boolean };
+type AliasInput = {
+  match_text: string;
+  exclude_terms: string[];
+  auto_approve: boolean;
+  expense_category_id: string | null;
+  expense_category_name: string | null;
+};
 
-/** The aliases a request asks for: wordings tidied, blanks and repeats dropped. */
-function cleanAliasInputs(value: unknown): AliasInput[] {
+/** The aliases a request asks for: wordings tidied, blanks and repeats dropped.
+ *  An alias's own category is named from the business's expense categories. */
+async function cleanAliasInputs(accountId: string, value: unknown): Promise<AliasInput[]> {
+  const inputs = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
+  const categoryNames = new Map<string, string>();
+  if (inputs.some((raw) => cleanString(raw?.expenseCategoryId, "", 200))) {
+    const categories = (await supabase("billing_expense_categories", {
+      query: `select=id,name&account_id=eq.${encodeFilter(accountId)}`,
+    })) as Array<{ id: string; name: string }>;
+    for (const category of categories) categoryNames.set(category.id, category.name);
+  }
   const seen = new Set<string>();
   const aliases: AliasInput[] = [];
-  for (const raw of Array.isArray(value) ? (value as Record<string, unknown>[]) : []) {
+  for (const raw of inputs) {
     const matchText = ruleWords(cleanString(raw?.matchText, "", 200)).join(" ");
     if (!matchText || seen.has(matchText)) continue;
     seen.add(matchText);
+    const categoryId = cleanString(raw?.expenseCategoryId, "", 200);
+    if (categoryId && !categoryNames.has(categoryId)) throw Object.assign(new Error("Expense category not found."), { status: 400 });
     aliases.push({
       match_text: matchText,
       exclude_terms: parseExcludeTerms(raw?.excludeTerms),
       auto_approve: raw?.autoApprove === true,
+      expense_category_id: categoryId || null,
+      expense_category_name: categoryId ? categoryNames.get(categoryId) || null : null,
     });
   }
   return aliases.slice(0, 60);
@@ -1560,8 +1580,8 @@ async function saveBusinessProfile(accountId: string, id: string, body: Record<s
   }
 
   // aliases: left out keeps them. A new business with none is matched by its name.
-  let aliases = body?.aliases === undefined ? null : cleanAliasInputs(body.aliases);
-  if (!existing && !aliases?.length) aliases = cleanAliasInputs([{ matchText: name }]);
+  let aliases = body?.aliases === undefined ? null : await cleanAliasInputs(accountId, body.aliases);
+  if (!existing && !aliases?.length) aliases = await cleanAliasInputs(accountId, [{ matchText: name }]);
   if (aliases) {
     await assertAliasesFree(accountId, profileId, aliases);
     row.bank_logo_checked_at = null;
@@ -1617,10 +1637,30 @@ async function saveBusinessProfile(accountId: string, id: string, body: Record<s
   return { profile: businessProfileRowToApi(await getBusinessProfileRow(accountId, profileId)) };
 }
 
+// The switches and the category picker on the list: change only what is sent.
+async function quickSetBusinessProfile(accountId: string, id: string, body: Record<string, unknown>) {
+  const patch: Record<string, unknown> = { updated_at: nowIso() };
+  if (APPROVE_MODES.includes(String(body?.approveOut))) patch.approve_out = body.approveOut;
+  if (APPROVE_MODES.includes(String(body?.approveIn))) patch.approve_in = body.approveIn;
+  if (body?.expenseCategoryId !== undefined) {
+    const category = await resolveExpenseCategorySnapshot(accountId, body.expenseCategoryId);
+    patch.expense_category_id = category.category_id;
+    patch.expense_category_name = category.category_name_snapshot;
+  }
+  const rows = await supabase("billing_business_profiles", {
+    method: "PATCH",
+    query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}&select=id`,
+    body: patch,
+    prefer: "return=representation",
+  });
+  if (!rows.length) throw Object.assign(new Error("Business profile not found."), { status: 404 });
+  return { profile: businessProfileRowToApi(await getBusinessProfileRow(accountId, id)) };
+}
+
 // "Add to business" on a transaction: one more wording for a profile.
 async function addBusinessAlias(accountId: string, profileId: string, body: Record<string, unknown>) {
   const profile = await getBusinessProfileRow(accountId, profileId);
-  const [alias] = cleanAliasInputs([body]);
+  const [alias] = await cleanAliasInputs(accountId, [body]);
   if (!alias) throw Object.assign(new Error("Give at least one word to match on."), { status: 400 });
   await assertAliasesFree(accountId, profileId, [alias]);
   if (!(profile.aliases as Array<{ match_text: string }>).some((have) => have.match_text === alias.match_text)) {
@@ -9267,9 +9307,8 @@ export default async function handler(req: Request) {
       const [profileId, step] = action.slice("business-profiles/".length).split("/");
       if (step === "aliases" && req.method === "POST") return json(await addBusinessAlias(accountId, profileId, await parseBody(req)), 201);
       if (step === "merge" && req.method === "POST") return json(await mergeBusinessProfiles(accountId, profileId, await parseBody(req)));
-      if (!step && (req.method === "PUT" || req.method === "PATCH")) {
-        return json(await saveBusinessProfile(accountId, profileId, await parseBody(req)));
-      }
+      if (!step && req.method === "PUT") return json(await saveBusinessProfile(accountId, profileId, await parseBody(req)));
+      if (!step && req.method === "PATCH") return json(await quickSetBusinessProfile(accountId, profileId, await parseBody(req)));
       if (!step && req.method === "DELETE") return json(await deleteBusinessProfile(accountId, profileId));
     }
 

@@ -5599,5 +5599,7 @@
   "No business profiles yet.": "Ainda não há perfis de empresa.",
   "Not in a business yet": "Ainda sem empresa",
   "Expenses that match no business profile. Add one to a business and every expense worded the same way follows.": "Despesas que não correspondem a nenhum perfil de empresa. Adicione uma a uma empresa e todas as despesas com a mesma descrição seguem-na.",
-  "from the business profile": "do perfil de empresa"
+  "from the business profile": "do perfil de empresa",
+  "Same as the business": "Igual à empresa",
+  "Choose a category…": "Escolha uma categoria…"
 }

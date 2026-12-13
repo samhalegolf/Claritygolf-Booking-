@@ -15,7 +15,7 @@ function profile(id: string, name: string, matchText: string, gstStatus: Busines
     incomeCategoryId: "",
     approveOut: "off",
     approveIn: "off",
-    aliases: [{ id: `${id}-alias`, matchText, excludeTerms: [], autoApprove: false }],
+    aliases: [{ id: `${id}-alias`, matchText, excludeTerms: [], autoApprove: false, expenseCategoryId: "", expenseCategoryName: "" }],
   };
 }
 
