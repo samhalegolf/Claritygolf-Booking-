@@ -5599,5 +5599,7 @@
   "No business profiles yet.": "Ancora nessun profilo dell'attività.",
   "Not in a business yet": "Non ancora in un'attività",
   "Expenses that match no business profile. Add one to a business and every expense worded the same way follows.": "Spese che non corrispondono a nessun profilo dell'attività. Aggiungine una a un'attività e ogni spesa con la stessa dicitura la seguirà.",
-  "from the business profile": "dal profilo dell'attività"
+  "from the business profile": "dal profilo dell'attività",
+  "Same as the business": "Come l'attività",
+  "Choose a category…": "Scegli una categoria…"
 }

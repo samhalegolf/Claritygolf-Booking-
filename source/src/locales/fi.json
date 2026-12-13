@@ -5599,5 +5599,7 @@
   "No business profiles yet.": "Ei vielä yritysprofiileja.",
   "Not in a business yet": "Ei vielä missään yrityksessä",
   "Expenses that match no business profile. Add one to a business and every expense worded the same way follows.": "Kulut, jotka eivät vastaa mitään yritysprofiilia. Lisää yksi yritykseen, niin jokainen samalla tavalla muotoiltu kulu seuraa perässä.",
-  "from the business profile": "yritysprofiilista"
+  "from the business profile": "yritysprofiilista",
+  "Same as the business": "Sama kuin yrityksellä",
+  "Choose a category…": "Valitse luokka…"
 }

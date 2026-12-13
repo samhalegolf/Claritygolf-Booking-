@@ -577,7 +577,15 @@ export type BillingBusinessProfile = BillingBusinessTag & {
   approveOut: "off" | "all" | "alias";
   approveIn: "off" | "all" | "alias";
   /** The wordings it shows up as on a bank statement. */
-  aliases: Array<{ id: string; matchText: string; excludeTerms: string[]; autoApprove: boolean }>;
+  aliases: Array<{
+    id: string;
+    matchText: string;
+    excludeTerms: string[];
+    autoApprove: boolean;
+    /** Its own expense category; "" follows the profile's. */
+    expenseCategoryId: string;
+    expenseCategoryName: string;
+  }>;
   expenseCount: number;
   receiptCount: number;
 };

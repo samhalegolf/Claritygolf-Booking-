@@ -5599,5 +5599,7 @@
   "No business profiles yet.": "Inga företagsprofiler än.",
   "Not in a business yet": "Inte i något företag än",
   "Expenses that match no business profile. Add one to a business and every expense worded the same way follows.": "Utgifter som inte matchar någon företagsprofil. Lägg till en i ett företag så följer alla utgifter med samma formulering med.",
-  "from the business profile": "från företagsprofilen"
+  "from the business profile": "från företagsprofilen",
+  "Same as the business": "Samma som företaget",
+  "Choose a category…": "Välj en kategori…"
 }

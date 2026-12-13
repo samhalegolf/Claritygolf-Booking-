@@ -376,7 +376,7 @@ export async function listBankExpenseCandidates(
 /** The business's profiles, each with its aliases. */
 async function loadBusinessProfiles(accountId: string): Promise<BusinessProfile[]> {
   const rows = await supabase("billing_business_profiles", {
-    query: `select=*,aliases:billing_business_aliases(id,match_text,exclude_terms,auto_approve)&account_id=eq.${encodeFilter(accountId)}`,
+    query: `select=*,aliases:billing_business_aliases(id,match_text,exclude_terms,auto_approve,expense_category_id,expense_category_name)&account_id=eq.${encodeFilter(accountId)}`,
   });
   return (Array.isArray(rows) ? rows : []).map(businessProfileFromRow);
 }

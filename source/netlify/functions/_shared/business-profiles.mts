@@ -19,6 +19,9 @@ export type BankDirection = "in" | "out";
 export type BusinessAlias = BankExpenseRuleMatcher & {
   id: string;
   autoApprove: boolean;
+  /** Its own expense category; "" follows the profile's. */
+  expenseCategoryId: string;
+  expenseCategoryName: string;
 };
 
 export type BusinessProfile = {
@@ -67,6 +70,8 @@ export function businessProfileFromRow(row: Record<string, any>): BusinessProfil
       matchText: String(alias.match_text || ""),
       excludeTerms: parseExcludeTerms(alias.exclude_terms),
       autoApprove: alias.auto_approve === true,
+      expenseCategoryId: String(alias.expense_category_id || ""),
+      expenseCategoryName: String(alias.expense_category_name || ""),
     })),
   };
 }
@@ -117,7 +122,8 @@ export type AutoApproval = {
  *
  * It is approved when its business profile approves it, or failing that when
  * an Auto Approve keyword matches. Either way a transaction that belongs to a
- * business is named after the business and takes its category when it has one.
+ * business is named after the business and takes its category when it has
+ * one: for an expense the matched alias's own, else the profile's.
  */
 export function autoApproval(
   profiles: BusinessProfile[],
@@ -130,15 +136,18 @@ export function autoApproval(
   const present = new Set(ruleWords(text));
   const keyword = byBusiness ? undefined : keywords.find((candidate) => ruleMatchesWords(candidate, present));
   if (!byBusiness && !keyword) return null;
-  const businessCategoryId = match ? (direction === "in" ? match.profile.incomeCategoryId : match.profile.expenseCategoryId) : "";
+  // An income category is looked up by id when the income is approved, so it has no name here.
+  const business = !match
+    ? { id: "", name: "" }
+    : direction === "in"
+      ? { id: match.profile.incomeCategoryId, name: "" }
+      : match.alias.expenseCategoryId
+        ? { id: match.alias.expenseCategoryId, name: match.alias.expenseCategoryName }
+        : { id: match.profile.expenseCategoryId, name: match.profile.expenseCategoryName };
   return {
     label: match ? match.profile.name : keyword!.label,
-    categoryId: businessCategoryId || keyword?.categoryId || "",
-    categoryName: businessCategoryId
-      ? direction === "in"
-        ? ""
-        : match!.profile.expenseCategoryName
-      : keyword?.categoryName || "",
+    categoryId: business.id || keyword?.categoryId || "",
+    categoryName: business.id ? business.name : keyword?.categoryName || "",
     approvedBy: byBusiness ? `business profile "${match!.profile.name}"` : `keyword "${keyword!.label}"`,
   };
 }
