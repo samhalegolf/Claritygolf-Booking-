@@ -65,8 +65,9 @@ import { canHoldCredit, voucherRedemption, voucherSaleLines } from "./_shared/vo
 import { currencyForAccountSettings, localeForCountry } from "./_shared/locale.mts";
 import { cleanMessageLanguage, messageText } from "./_shared/message-language.mts";
 import { taxDefaultsForCountry } from "./_shared/region.mts";
-import { parseExcludeTerms, ruleWords } from "./_shared/bank-expense-rules.mts";
-import { resolveExpenseGst, type GstVendor } from "./_shared/expense-gst.mts";
+import { bankTransactionRuleText, parseExcludeTerms, ruleWords } from "./_shared/bank-expense-rules.mts";
+import { businessProfileFromRow, businessTag, findBusiness, type BusinessProfile } from "./_shared/business-profiles.mts";
+import { expenseBusinessText, resolveExpenseGst } from "./_shared/expense-gst.mts";
 import { receiptHtml, receiptPage, receiptTax, receiptText, type ReceiptModel } from "./_shared/pos-receipt.mts";
 import {
   createStripeCheckoutSession as createStripeCheckoutSessionWith,
@@ -1214,11 +1215,11 @@ function cleanExpensePayload(raw: Record<string, unknown>) {
 // An expense row read with its receipt embedded (billing_expenses.receipt_id).
 const EXPENSE_SELECT = "*,receipt:billing_expense_receipts(id,gst_status,gst_amount,total,vendor_name)";
 
-type ExpenseGstContext = { vendors: GstVendor[]; taxRate: number };
+type ExpenseGstContext = { profiles: BusinessProfile[]; taxRate: number };
 
 async function loadExpenseGstContext(accountId: string): Promise<ExpenseGstContext> {
-  const [vendors, tax] = await Promise.all([listGstVendorRows(accountId), resolveReportTaxConfig(accountId)]);
-  return { vendors: vendors.map(gstVendorRowToApi), taxRate: tax.taxRate };
+  const [profiles, tax] = await Promise.all([loadBusinessProfiles(accountId), resolveReportTaxConfig(accountId)]);
+  return { profiles, taxRate: tax.taxRate };
 }
 
 function expenseGst(row: Record<string, unknown>, context: ExpenseGstContext) {
@@ -1233,13 +1234,16 @@ function expenseGst(row: Record<string, unknown>, context: ExpenseGstContext) {
         ? { gstStatus: String(receipt.gst_status), gstAmount: Number(receipt.gst_amount) || 0, total: Number(receipt.total) || 0 }
         : null,
     },
-    context.vendors,
+    context.profiles,
     context.taxRate,
   );
 }
 
 function expenseRowToApi(row: Record<string, unknown>, context: ExpenseGstContext) {
+  const business = findBusiness(context.profiles, expenseBusinessText(row as { vendor?: string; description?: string }));
   return {
+    // The business profile it belongs to, for the logo and name on its row.
+    business: business ? businessTag(business.profile) : null,
     gstOverride: row.gst_override === "paid" || row.gst_override === "none" ? row.gst_override : "",
     receiptId: row.receipt_id || "",
     gst: expenseGst(row, context),
@@ -1350,115 +1354,342 @@ async function getExpenseReceipt(accountId: string, id: string) {
   };
 }
 
-// --- GST register ----------------------------------------------------------------
-// One row per business bought from, saying whether it charges GST. An expense
-// with no receipt of its own takes its answer from the row whose wording it
-// matches (see _shared/expense-gst.mts).
+// --- Business profiles ---------------------------------------------------------
+// One profile per business bought from or paid by: its name, logo, whether it
+// charges GST, and the wordings (aliases) it shows up as on a bank statement.
+// An expense or bank transaction belongs to the profile whose alias it matches
+// (see _shared/business-profiles.mts); nothing is saved on the expense.
 
-const GST_VENDOR_BASES = ["receipt", "nz_registered", "overseas", "exempt", "manual"];
+const GST_BASES = ["receipt", "nz_registered", "overseas", "exempt", "manual"];
+const APPROVE_MODES = ["off", "all", "alias"];
+const BUSINESS_PROFILE_SELECT = "*,aliases:billing_business_aliases(id,match_text,exclude_terms,auto_approve)";
+// A logo is resized in the browser before it is sent, so this is generous.
+const MAX_LOGO_CHARS = 120_000;
 
-async function listGstVendorRows(accountId: string) {
-  return (await supabase("billing_gst_vendors", {
-    query: `select=*&account_id=eq.${encodeFilter(accountId)}&order=name.asc`,
-  })) as Record<string, unknown>[];
+async function listBusinessProfileRows(accountId: string) {
+  return (await supabase("billing_business_profiles", {
+    query: `select=${BUSINESS_PROFILE_SELECT}&account_id=eq.${encodeFilter(accountId)}&order=name.asc`,
+  })) as Record<string, any>[];
 }
 
-function gstVendorRowToApi(row: Record<string, unknown>) {
+async function loadBusinessProfiles(accountId: string): Promise<BusinessProfile[]> {
+  return (await listBusinessProfileRows(accountId)).map(businessProfileFromRow);
+}
+
+function businessProfileRowToApi(row: Record<string, any>) {
   return {
-    id: String(row.id),
-    name: String(row.name || ""),
-    matchText: String(row.match_text || ""),
-    excludeTerms: Array.isArray(row.exclude_terms) ? (row.exclude_terms as string[]) : [],
-    gstStatus: row.gst_status === "paid" ? ("paid" as const) : ("none" as const),
-    basis: String(row.basis || "manual"),
+    ...businessProfileFromRow(row),
+    hasOwnLogo: Boolean(row.logo_url),
+    gstBasis: String(row.gst_basis || "manual"),
     gstNumber: String(row.gst_number || ""),
     nzbn: String(row.nzbn || ""),
     note: String(row.note || ""),
   };
 }
 
-// The register, with how many expenses and receipts sit behind each row.
-async function listGstVendors(accountId: string) {
-  const [vendorRows, expenseRows, receiptRows, tax] = await Promise.all([
-    listGstVendorRows(accountId),
+/**
+ * Give profiles the logo the bank feed shows for them.
+ *
+ * Only profiles not yet searched (bank_logo_checked_at is null: new, or their
+ * aliases changed) are looked at, so this costs nothing once every profile has
+ * been. Each takes the logo of the newest bank transaction that belongs to it.
+ * `rows` is updated in place.
+ */
+async function fillBankLogos(accountId: string, rows: Record<string, any>[]) {
+  const unchecked = new Map(rows.filter((row) => !row.bank_logo_checked_at).map((row) => [String(row.id), row]));
+  if (!unchecked.size) return;
+  const transactions = (await supabase("bank_transactions", {
+    query: `select=description,merchant_name,logo:raw_json->meta->>logo&account_id=eq.${encodeFilter(accountId)}&raw_json->meta->>logo=not.is.null&order=date.desc&limit=3000`,
+  })) as Array<{ description: string | null; merchant_name: string | null; logo: string | null }>;
+  const profiles = rows.map(businessProfileFromRow);
+  const found = new Map<string, string>();
+  for (const txn of transactions) {
+    const logo = cleanHttpsUrl(txn.logo);
+    if (!logo) continue;
+    const id = findBusiness(profiles, bankTransactionRuleText({ description: txn.description, merchant: txn.merchant_name }))?.profile.id;
+    if (id && unchecked.has(id) && !found.has(id)) found.set(id, logo);
+  }
+  const checkedAt = nowIso();
+  for (const [id, row] of unchecked) {
+    row.bank_logo_url = found.get(id) || null;
+    row.bank_logo_checked_at = checkedAt;
+  }
+  await supabase("billing_business_profiles", {
+    method: "POST",
+    query: "on_conflict=id",
+    prefer: "resolution=merge-duplicates,return=minimal",
+    body: [...unchecked.values()].map((row) => ({
+      id: row.id,
+      account_id: accountId,
+      name: row.name,
+      bank_logo_url: row.bank_logo_url,
+      bank_logo_checked_at: checkedAt,
+    })),
+  });
+}
+
+// Every profile, with how many expenses and receipts sit behind each, and the
+// expenses that belong to no profile yet (grouped, so one can be added).
+async function listBusinessProfiles(accountId: string) {
+  const [rows, expenseRows, receiptRows] = await Promise.all([
+    listBusinessProfileRows(accountId),
     supabase("billing_expenses", {
-      query: `select=amount,vendor,description,gst_override,receipt:billing_expense_receipts(gst_status,gst_amount,total)&account_id=eq.${encodeFilter(accountId)}&voided=is.false&order=expense_date.desc&limit=5000`,
+      query: `select=amount,vendor,description&account_id=eq.${encodeFilter(accountId)}&voided=is.false&order=expense_date.desc&limit=5000`,
     }) as Promise<Record<string, unknown>[]>,
     supabase("billing_expense_receipts", {
-      query: `select=vendor_id&account_id=eq.${encodeFilter(accountId)}&vendor_id=not.is.null&limit=5000`,
+      query: `select=profile_id&account_id=eq.${encodeFilter(accountId)}&profile_id=not.is.null&limit=5000`,
     }) as Promise<Record<string, unknown>[]>,
-    resolveReportTaxConfig(accountId),
   ]);
-  const vendors = vendorRows.map(gstVendorRowToApi);
-  const context = { vendors, taxRate: tax.taxRate };
+  await fillBankLogos(accountId, rows);
+  const profiles = rows.map(businessProfileRowToApi);
   const expenseCounts = new Map<string, number>();
-  // Expenses nothing answers for, grouped by vendor so they can be added.
-  const unknown = new Map<string, { label: string; count: number; total: number }>();
+  const unallocated = new Map<string, { label: string; count: number; total: number }>();
   for (const row of expenseRows) {
-    const gst = expenseGst(row, context);
-    if (gst.vendorId) expenseCounts.set(gst.vendorId, (expenseCounts.get(gst.vendorId) || 0) + 1);
-    if (gst.status !== "unknown") continue;
+    const business = findBusiness(profiles, expenseBusinessText(row as { vendor?: string; description?: string }))?.profile;
+    if (business) {
+      expenseCounts.set(business.id, (expenseCounts.get(business.id) || 0) + 1);
+      continue;
+    }
     const label = cleanString(row.vendor, "", 140) || cleanString(row.description, "", 140) || "Unnamed";
-    const bucket = unknown.get(label.toLowerCase()) || { label, count: 0, total: 0 };
+    const bucket = unallocated.get(label.toLowerCase()) || { label, count: 0, total: 0 };
     bucket.count += 1;
     bucket.total += Number(row.amount) || 0;
-    unknown.set(label.toLowerCase(), bucket);
+    unallocated.set(label.toLowerCase(), bucket);
   }
   const receiptCounts = new Map<string, number>();
   for (const row of receiptRows) {
-    const id = String(row.vendor_id);
+    const id = String(row.profile_id);
     receiptCounts.set(id, (receiptCounts.get(id) || 0) + 1);
   }
   return {
-    vendors: vendors.map((vendor) => ({
-      ...vendor,
-      expenseCount: expenseCounts.get(vendor.id) || 0,
-      receiptCount: receiptCounts.get(vendor.id) || 0,
+    profiles: profiles.map((profile) => ({
+      ...profile,
+      expenseCount: expenseCounts.get(profile.id) || 0,
+      receiptCount: receiptCounts.get(profile.id) || 0,
     })),
-    unknown: [...unknown.values()]
+    unallocated: [...unallocated.values()]
       .map((bucket) => ({ ...bucket, total: round2(bucket.total) }))
-      .sort((a, b) => b.total - a.total),
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 200),
   };
 }
 
-async function saveGstVendor(accountId: string, id: string, body: Record<string, unknown>) {
-  const name = cleanString(body?.name, "", 140);
-  const matchText = ruleWords(cleanString(body?.matchText, "", 200) || name).join(" ");
-  if (!name) throw Object.assign(new Error("Name the business."), { status: 400 });
-  if (!matchText) throw Object.assign(new Error("Give at least one word to match on."), { status: 400 });
-  if (body?.gstStatus !== "paid" && body?.gstStatus !== "none") {
-    throw Object.assign(new Error("Say whether this business charges GST."), { status: 400 });
+async function getBusinessProfileRow(accountId: string, id: string) {
+  const rows = (await supabase("billing_business_profiles", {
+    query: `select=${BUSINESS_PROFILE_SELECT}&id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
+  })) as Record<string, any>[];
+  if (!rows.length) throw Object.assign(new Error("Business profile not found."), { status: 404 });
+  return rows[0];
+}
+
+type AliasInput = { match_text: string; exclude_terms: string[]; auto_approve: boolean };
+
+/** The aliases a request asks for: wordings tidied, blanks and repeats dropped. */
+function cleanAliasInputs(value: unknown): AliasInput[] {
+  const seen = new Set<string>();
+  const aliases: AliasInput[] = [];
+  for (const raw of Array.isArray(value) ? (value as Record<string, unknown>[]) : []) {
+    const matchText = ruleWords(cleanString(raw?.matchText, "", 200)).join(" ");
+    if (!matchText || seen.has(matchText)) continue;
+    seen.add(matchText);
+    aliases.push({
+      match_text: matchText,
+      exclude_terms: parseExcludeTerms(raw?.excludeTerms),
+      auto_approve: raw?.autoApprove === true,
+    });
   }
-  const basis = cleanString(body?.basis, "manual", 20);
-  const row = {
+  return aliases.slice(0, 60);
+}
+
+/** A wording belongs to one business. Refuse one another profile already has. */
+async function assertAliasesFree(accountId: string, profileId: string, aliases: AliasInput[]) {
+  if (!aliases.length) return;
+  const taken = (await supabase("billing_business_aliases", {
+    query: `select=match_text,profile:billing_business_profiles(name)&account_id=eq.${encodeFilter(accountId)}&profile_id=neq.${encodeFilter(profileId || "-")}&match_text=in.(${aliases.map((alias) => `"${alias.match_text}"`).map(encodeFilter).join(",")})&limit=1`,
+  })) as Array<{ match_text: string; profile: { name: string } | null }>;
+  if (taken.length) {
+    throw Object.assign(new Error(`"${taken[0].match_text}" already belongs to ${taken[0].profile?.name || "another business"}.`), {
+      status: 409,
+    });
+  }
+}
+
+async function saveBusinessProfile(accountId: string, id: string, body: Record<string, unknown>) {
+  const name = cleanString(body?.name, "", 140);
+  if (!name) throw Object.assign(new Error("Name the business."), { status: 400 });
+  const existing = id ? await getBusinessProfileRow(accountId, id) : null;
+  const profileId = existing ? String(existing.id) : randomUUID();
+
+  const gstStatus = body?.gstStatus === "paid" || body?.gstStatus === "none" ? body.gstStatus : null;
+  const givenBasis = cleanString(body?.gstBasis, "", 20);
+  const row: Record<string, unknown> = {
     name,
-    match_text: matchText,
-    exclude_terms: parseExcludeTerms(body?.excludeTerms),
-    gst_status: body.gstStatus,
-    // Saved by the coach, so it is theirs: receipts stop changing it.
-    basis: GST_VENDOR_BASES.includes(basis) ? basis : "manual",
+    gst_status: gstStatus,
+    // An answer the coach changes becomes theirs: receipts stop changing it.
+    gst_basis: GST_BASES.includes(givenBasis)
+      ? givenBasis
+      : existing && (existing.gst_status || null) === gstStatus
+        ? existing.gst_basis
+        : "manual",
     gst_number: cleanString(body?.gstNumber, "", 40) || null,
     nzbn: cleanString(body?.nzbn, "", 20) || null,
     note: cleanString(body?.note, "", 400) || null,
+    approve_out: APPROVE_MODES.includes(String(body?.approveOut)) ? body.approveOut : "off",
+    approve_in: APPROVE_MODES.includes(String(body?.approveIn)) ? body.approveIn : "off",
     updated_at: nowIso(),
   };
-  if (!id) {
-    const created = { id: randomUUID(), account_id: accountId, ...row, created_at: nowIso() };
-    await supabase("billing_gst_vendors", { method: "POST", body: [created], prefer: "return=minimal" });
-    return { vendor: gstVendorRowToApi(created) };
+  const expenseCategory = await resolveExpenseCategorySnapshot(accountId, body?.expenseCategoryId);
+  row.expense_category_id = expenseCategory.category_id;
+  row.expense_category_name = expenseCategory.category_name_snapshot;
+  const incomeCategoryId = cleanString(body?.incomeCategoryId, "", 200);
+  if (incomeCategoryId) {
+    const found = await supabase("billing_income_categories", {
+      query: `select=id&id=eq.${encodeFilter(incomeCategoryId)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
+    });
+    if (!found.length) throw Object.assign(new Error("Income category not found."), { status: 400 });
   }
-  const rows = await supabase("billing_gst_vendors", {
-    method: "PATCH",
-    query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
-    body: row,
-    prefer: "return=representation",
-  });
-  if (!rows.length) throw Object.assign(new Error("Register entry not found."), { status: 404 });
-  return { vendor: gstVendorRowToApi(rows[0]) };
+  row.income_category_id = incomeCategoryId || null;
+
+  // logoUrl: left out keeps the logo, "" removes it, a data URL replaces it.
+  if (typeof body?.logoUrl === "string") {
+    const logo = body.logoUrl.trim();
+    if (logo && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > MAX_LOGO_CHARS)) {
+      throw Object.assign(new Error("That logo could not be used. Try a smaller PNG or JPEG."), { status: 400 });
+    }
+    row.logo_url = logo || null;
+  }
+
+  // aliases: left out keeps them. A new business with none is matched by its name.
+  let aliases = body?.aliases === undefined ? null : cleanAliasInputs(body.aliases);
+  if (!existing && !aliases?.length) aliases = cleanAliasInputs([{ matchText: name }]);
+  if (aliases) {
+    await assertAliasesFree(accountId, profileId, aliases);
+    row.bank_logo_checked_at = null;
+  }
+
+  try {
+    if (existing) {
+      await supabase("billing_business_profiles", {
+        method: "PATCH",
+        query: `id=eq.${encodeFilter(profileId)}&account_id=eq.${encodeFilter(accountId)}`,
+        body: row,
+        prefer: "return=minimal",
+      });
+    } else {
+      await supabase("billing_business_profiles", {
+        method: "POST",
+        body: [{ id: profileId, account_id: accountId, ...row, created_at: nowIso() }],
+        prefer: "return=minimal",
+      });
+    }
+  } catch (error) {
+    if (String((error as Error)?.message).includes("idx_billing_business_profiles_account_name")) {
+      throw Object.assign(new Error(`There is already a business called ${name}. Merge the two, or pick another name.`), { status: 409 });
+    }
+    throw error;
+  }
+
+  if (aliases) {
+    const kept = new Map<string, string>(
+      ((existing?.aliases || []) as Array<{ id: string; match_text: string }>).map((alias) => [alias.match_text, alias.id]),
+    );
+    const wanted = new Set(aliases.map((alias) => alias.match_text));
+    const gone = [...kept].filter(([matchText]) => !wanted.has(matchText)).map(([, aliasId]) => aliasId);
+    if (gone.length) {
+      await supabase("billing_business_aliases", {
+        method: "DELETE",
+        query: `id=in.(${gone.map(encodeFilter).join(",")})&account_id=eq.${encodeFilter(accountId)}`,
+        prefer: "return=minimal",
+      });
+    }
+    await supabase("billing_business_aliases", {
+      method: "POST",
+      query: "on_conflict=id",
+      prefer: "resolution=merge-duplicates,return=minimal",
+      body: aliases.map((alias) => ({
+        ...alias,
+        id: kept.get(alias.match_text) || randomUUID(),
+        account_id: accountId,
+        profile_id: profileId,
+      })),
+    });
+  }
+  return { profile: businessProfileRowToApi(await getBusinessProfileRow(accountId, profileId)) };
 }
 
-async function deleteGstVendor(accountId: string, id: string) {
-  await supabase("billing_gst_vendors", {
+// "Add to business" on a transaction: one more wording for a profile.
+async function addBusinessAlias(accountId: string, profileId: string, body: Record<string, unknown>) {
+  const profile = await getBusinessProfileRow(accountId, profileId);
+  const [alias] = cleanAliasInputs([body]);
+  if (!alias) throw Object.assign(new Error("Give at least one word to match on."), { status: 400 });
+  await assertAliasesFree(accountId, profileId, [alias]);
+  if (!(profile.aliases as Array<{ match_text: string }>).some((have) => have.match_text === alias.match_text)) {
+    await supabase("billing_business_aliases", {
+      method: "POST",
+      body: [{ ...alias, id: randomUUID(), account_id: accountId, profile_id: profileId }],
+      prefer: "return=minimal",
+    });
+    await supabase("billing_business_profiles", {
+      method: "PATCH",
+      query: `id=eq.${encodeFilter(profileId)}&account_id=eq.${encodeFilter(accountId)}`,
+      body: { bank_logo_checked_at: null, updated_at: nowIso() },
+      prefer: "return=minimal",
+    });
+  }
+  return { profile: businessProfileRowToApi(await getBusinessProfileRow(accountId, profileId)) };
+}
+
+/**
+ * Merge one profile into another: `id` goes, `intoId` stays and takes its
+ * aliases and receipts. Whatever the kept profile has no answer for (GST, a
+ * logo, a category) it takes from the one that goes.
+ *
+ * Auto approval carries over alias by alias, so the merge approves exactly
+ * what the two approved apart: an alias that approved still does.
+ */
+async function mergeBusinessProfiles(accountId: string, id: string, body: Record<string, unknown>) {
+  const intoId = cleanString(body?.intoId, "", 120);
+  if (!intoId || intoId === id) throw Object.assign(new Error("Pick the business to merge into."), { status: 400 });
+  const [source, target] = await Promise.all([getBusinessProfileRow(accountId, id), getBusinessProfileRow(accountId, intoId)]);
+  const scope = `account_id=eq.${encodeFilter(accountId)}&profile_id=eq.${encodeFilter(id)}`;
+
+  const sourceApproves = source.approve_out !== "off" || source.approve_in !== "off";
+  const sourceAll = source.approve_out === "all" || source.approve_in === "all";
+  // Under "all" every alias approved; say so on each before it moves. Under
+  // "off" none did, whatever their own switch says.
+  if (sourceAll || !sourceApproves) {
+    await supabase("billing_business_aliases", { method: "PATCH", query: scope, body: { auto_approve: sourceAll }, prefer: "return=minimal" });
+  }
+  await supabase("billing_business_aliases", { method: "PATCH", query: scope, body: { profile_id: intoId }, prefer: "return=minimal" });
+  await supabase("billing_expense_receipts", { method: "PATCH", query: scope, body: { profile_id: intoId }, prefer: "return=minimal" });
+
+  const mergedMode = (kept: string, gone: string) => (kept === "off" && gone !== "off" ? "alias" : kept);
+  await supabase("billing_business_profiles", {
+    method: "PATCH",
+    query: `id=eq.${encodeFilter(intoId)}&account_id=eq.${encodeFilter(accountId)}`,
+    body: {
+      ...(target.gst_status ? {} : { gst_status: source.gst_status, gst_basis: source.gst_basis }),
+      gst_number: target.gst_number || source.gst_number,
+      nzbn: target.nzbn || source.nzbn,
+      note: target.note || source.note,
+      logo_url: target.logo_url || source.logo_url,
+      bank_logo_url: target.bank_logo_url || source.bank_logo_url,
+      ...(target.expense_category_id
+        ? {}
+        : { expense_category_id: source.expense_category_id, expense_category_name: source.expense_category_name }),
+      income_category_id: target.income_category_id || source.income_category_id,
+      approve_out: mergedMode(target.approve_out, source.approve_out),
+      approve_in: mergedMode(target.approve_in, source.approve_in),
+      updated_at: nowIso(),
+    },
+    prefer: "return=minimal",
+  });
+  await deleteBusinessProfile(accountId, id);
+  return { profile: businessProfileRowToApi(await getBusinessProfileRow(accountId, intoId)) };
+}
+
+async function deleteBusinessProfile(accountId: string, id: string) {
+  await supabase("billing_business_profiles", {
     method: "DELETE",
     query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
     prefer: "return=minimal",
@@ -2767,12 +2998,11 @@ async function buildReportSummary(accountId: string, url: URL) {
     .map((category) => category.categoryName);
 
   // GST: collected on income invoices vs the GST inside the expenses. Each
-  // expense answers for itself (its receipt, the GST register, the bank's
+  // expense answers for itself (its receipt, its business profile, the bank's
   // wording: see _shared/expense-gst.mts). One nothing answers for claims no
   // GST and is counted in `unclassified`, so the figure never overstates.
   const gstCollected = round2(taxCollected);
-  const gstVendors = (await listGstVendorRows(accountId)).map(gstVendorRowToApi);
-  const gstContext = { vendors: gstVendors, taxRate: tax.taxRate };
+  const gstContext = { profiles: await loadBusinessProfiles(accountId), taxRate: tax.taxRate };
   const expenseGstById = new Map(
     includedExpenseRows.map((row) => [row.id, expenseGst(row as unknown as Record<string, unknown>, gstContext)]),
   );
@@ -9029,13 +9259,18 @@ export default async function handler(req: Request) {
     if (action.startsWith("receipts/") && req.method === "GET") {
       return json(await getExpenseReceipt(accountId, action.slice("receipts/".length)));
     }
-    if (action === "gst-vendors" && req.method === "GET") return json(await listGstVendors(accountId));
-    if (action === "gst-vendors" && req.method === "POST") return json(await saveGstVendor(accountId, "", await parseBody(req)), 201);
-    if (action.startsWith("gst-vendors/") && (req.method === "PUT" || req.method === "PATCH")) {
-      return json(await saveGstVendor(accountId, action.slice("gst-vendors/".length), await parseBody(req)));
+    if (action === "business-profiles" && req.method === "GET") return json(await listBusinessProfiles(accountId));
+    if (action === "business-profiles" && req.method === "POST") {
+      return json(await saveBusinessProfile(accountId, "", await parseBody(req)), 201);
     }
-    if (action.startsWith("gst-vendors/") && req.method === "DELETE") {
-      return json(await deleteGstVendor(accountId, action.slice("gst-vendors/".length)));
+    if (action.startsWith("business-profiles/")) {
+      const [profileId, step] = action.slice("business-profiles/".length).split("/");
+      if (step === "aliases" && req.method === "POST") return json(await addBusinessAlias(accountId, profileId, await parseBody(req)), 201);
+      if (step === "merge" && req.method === "POST") return json(await mergeBusinessProfiles(accountId, profileId, await parseBody(req)));
+      if (!step && (req.method === "PUT" || req.method === "PATCH")) {
+        return json(await saveBusinessProfile(accountId, profileId, await parseBody(req)));
+      }
+      if (!step && req.method === "DELETE") return json(await deleteBusinessProfile(accountId, profileId));
     }
 
     if (action === "invoices" && req.method === "GET") return json(await listInvoices(accountId, url));

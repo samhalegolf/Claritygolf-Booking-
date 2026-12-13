@@ -10,7 +10,7 @@
 //
 //   BankIncomeReview        the credits waiting, and the three choices above
 //   BankIncomeLog           what was approved as income, with a way back
-//   IncomeAutoApprove       favourites that approve matching credits unasked
+//   IncomeAutoApprove       keywords that approve matching credits unasked
 //   IncomeCategories        categories, and whether each includes GST
 //
 // The "Money in the bank" report counts the first two. Each section owns its
@@ -21,7 +21,8 @@ import { t, tn } from "../../lib/i18n";
 import { formatMoney } from "../../lib/money";
 import { Loading } from "../shared/Loading";
 import { BankAutoApprove } from "./BankAutoApprove";
-import type { BillingIncomeCategory } from "./types";
+import { AddToBusinessModal, BusinessTag } from "./BusinessProfiles";
+import type { BillingBusinessTag, BillingIncomeCategory } from "./types";
 
 type ReconcileSuggestion = {
   invoiceId: string;
@@ -38,6 +39,8 @@ type IncomeCandidate = {
   amount: number;
   description: string | null;
   merchant: string | null;
+  /** The business profile it belongs to, or null when it matches none. */
+  business: BillingBusinessTag | null;
   reference: string | null;
   // Akahu's transaction type (e.g. "TRANSFER"), used by the filter chips.
   type: string | null;
@@ -49,6 +52,7 @@ type IncomeLogRow = {
   date: string;
   amount: number;
   description: string | null;
+  business: BillingBusinessTag | null;
   label: string | null;
   categoryName: string | null;
 };
@@ -110,13 +114,10 @@ const MAX_LOADED = 1000;
 
 export function BankIncomeReview({
   onInvoicesChanged,
-  onAutoApprove,
   onToast,
 }: {
   /** An invoice was marked paid from a bank credit: reload the invoice lists. */
   onInvoicesChanged: () => void;
-  /** "Auto approve" on a row: open the favourites with this text in the bar. */
-  onAutoApprove: (text: string) => void;
   onToast: (message: string) => void;
 }) {
   const [categories] = useIncomeCategories();
@@ -129,6 +130,8 @@ export function BankIncomeReview({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   // The category an approval files the income under.
   const [categoryId, setCategoryId] = useState("");
+  // The wording of the row "Add to business" was pressed on.
+  const [addToBusiness, setAddToBusiness] = useState<string | null>(null);
 
   async function load(nextLimit = limit) {
     setLoadState("loading");
@@ -352,7 +355,7 @@ export function BankIncomeReview({
                       </td>
                       <td>{candidate.date}</td>
                       <td>
-                        {text || "—"}
+                        {candidate.business ? <BusinessTag business={candidate.business} detail={text} /> : text || "—"}
                         {candidate.type ? <span className="field-help"> · {typeLabel(candidate.type)}</span> : null}
                         {candidate.reference ? (
                           <span className="field-help">{" "}{t("· ref: {reference}", { reference: candidate.reference })}</span>
@@ -376,7 +379,11 @@ export function BankIncomeReview({
                           <button className="outline-button" type="button" disabled={busy} onClick={() => void confirmInvoice(candidate, best.invoiceId)}>{t("Confirm")}</button>
                         ) : null}{" "}
                         <button className="outline-button" type="button" disabled={busy} onClick={() => void approveIncome([candidate.id])}>{t("Income")}</button>{" "}
-                        <button className="outline-button" type="button" disabled={busy || !text} onClick={() => onAutoApprove(text)}>{t("Auto approve")}</button>{" "}
+                        {!candidate.business && (
+                          <>
+                            <button className="outline-button" type="button" disabled={busy || !text} onClick={() => setAddToBusiness(text)}>{t("Add to business")}</button>{" "}
+                          </>
+                        )}
                         <button className="outline-button" type="button" disabled={busy} onClick={() => void dismiss([candidate.id])}>{t("Dismiss")}</button>
                       </td>
                     </tr>
@@ -403,6 +410,15 @@ export function BankIncomeReview({
         </>
       ) : (
         <p>{t("No bank payments waiting for review.")}</p>
+      )}
+      {addToBusiness !== null && (
+        <AddToBusinessModal
+          text={addToBusiness}
+          direction="in"
+          onClose={() => setAddToBusiness(null)}
+          onDone={() => void load()}
+          onToast={onToast}
+        />
       )}
     </article>
   );
@@ -462,8 +478,14 @@ export function BankIncomeLog({ onToast }: { onToast: (message: string) => void 
               <tr key={row.id}>
                 <td>{row.date}</td>
                 <td>
-                  {row.label || row.description || "—"}
-                  {row.label && row.description ? <span className="field-help"> · {row.description}</span> : null}
+                  {row.business ? (
+                    <BusinessTag business={row.business} detail={row.description} />
+                  ) : (
+                    <>
+                      {row.label || row.description || "—"}
+                      {row.label && row.description ? <span className="field-help"> · {row.description}</span> : null}
+                    </>
+                  )}
                 </td>
                 <td>{row.categoryName || t("Uncategorised")}</td>
                 <td>{formatMoney(row.amount, "NZD")}</td>
@@ -481,9 +503,9 @@ export function BankIncomeLog({ onToast }: { onToast: (message: string) => void 
   );
 }
 
-export function IncomeAutoApprove({ startText, onToast }: { startText: string; onToast: (message: string) => void }) {
+export function IncomeAutoApprove({ onToast }: { onToast: (message: string) => void }) {
   const [categories] = useIncomeCategories();
-  return <BankAutoApprove direction="in" categories={categories} startText={startText} onApplied={() => undefined} onToast={onToast} />;
+  return <BankAutoApprove direction="in" categories={categories} onApplied={() => undefined} onToast={onToast} />;
 }
 
 const EMPTY_CATEGORY = { id: "", name: "", gstInclusive: true };

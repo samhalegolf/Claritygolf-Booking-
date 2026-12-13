@@ -1,4 +1,7 @@
-// Auto Approve favourites (expenses and income): does a saved rule match a bank transaction?
+// Does a saved wording match a bank transaction?
+//
+// Two things are matched this way: Auto Approve keywords ("golf"), and the
+// aliases of a business profile ("golf hq albany", see business-profiles.mts).
 //
 // Pure. The server uses it both to count what a wording would cover and to
 // approve, so what the count shows is what gets approved.
@@ -34,12 +37,17 @@ export function parseExcludeTerms(value: unknown): string[] {
   return terms.slice(0, 30);
 }
 
-/** True when the transaction should be auto-approved by this rule. A rule with
+/** True when the wording covers the transaction. A rule with
  *  no words left to match never matches: it would approve everything. */
 export function bankExpenseRuleMatches(rule: BankExpenseRuleMatcher, transactionText: string): boolean {
+  return ruleMatchesWords(rule, new Set(ruleWords(transactionText)));
+}
+
+/** The same, for a transaction whose words are already split: one transaction
+ *  is often tried against many wordings. */
+export function ruleMatchesWords(rule: BankExpenseRuleMatcher, present: Set<string>): boolean {
   const needed = ruleWords(rule.matchText);
   if (!needed.length) return false;
-  const present = new Set(ruleWords(transactionText));
   if (!needed.every((word) => present.has(word))) return false;
   for (const term of rule.excludeTerms) {
     const words = ruleWords(term);

@@ -1,16 +1,19 @@
 // Billing › Expenses › Auto Approve, and Billing › Income › Auto Approve.
 //
-// A favourite is a saved wording for one other party (a supplier, a
-// subscription, "Golf Club"). Bank transactions that contain every word of it
-// are approved without being reviewed: money out as expenses, money in as
-// income. `direction` says which, and a favourite only ever sees its own.
+// A keyword is a saved wording ("golf", "fitness"). Bank transactions that
+// contain every word of it are approved without being reviewed: money out as
+// expenses, money in as income. `direction` says which, and a keyword only
+// ever sees its own.
+//
+// Keywords are for what no business profile covers. A transaction from a known
+// business is approved by its profile's own setting (BusinessProfiles.tsx);
+// one a keyword approves still takes its business's name and category.
 //
 // The coach types a wording into the search bar and sees how many waiting
 // transactions it covers, counted by the server with the same matching the
-// approval uses, then saves it. "Auto approve" on a row in the bank feed opens
-// this screen with that transaction's text already in the bar.
+// approval uses, then saves it.
 //
-// Owns the search, the favourites list and their API calls.
+// Owns the search, the keyword list and their API calls.
 import { useEffect, useState } from "react";
 import { Search, Trash2 } from "lucide-react";
 import { t, tn } from "../../lib/i18n";
@@ -52,22 +55,19 @@ async function bankRulesApi<T>(body: Record<string, unknown>, fallback: string):
 export function BankAutoApprove({
   direction,
   categories,
-  startText,
   onApplied,
   onToast,
 }: {
-  /** "out": favourites for expenses. "in": favourites for income. */
+  /** "out": keywords for expenses. "in": keywords for income. */
   direction: "in" | "out";
   /** The categories this direction files under. */
   categories: Array<{ id: string; name: string; active: boolean }>;
-  /** Text to open the search bar on: the bank row "Auto approve" was pressed on. */
-  startText: string;
-  /** Favourites approved some transactions: reload the bank feed and the expenses. */
+  /** Keywords approved some transactions: reload the bank feed and the expenses. */
   onApplied: () => void;
   onToast: (message: string) => void;
 }) {
   const [rules, setRules] = useState<AutoExpenseRule[]>([]);
-  const [draft, setDraft] = useState<RuleDraft>({ ...EMPTY_DRAFT, matchText: startText });
+  const [draft, setDraft] = useState<RuleDraft>(EMPTY_DRAFT);
   const [preview, setPreview] = useState<RulePreview | null>(null);
   const [saving, setSaving] = useState(false);
   const rulesApi = <T,>(body: Record<string, unknown>, fallback: string) =>
@@ -76,12 +76,8 @@ export function BankAutoApprove({
   useEffect(() => {
     rulesApi<{ rules?: AutoExpenseRule[] }>({ action: "listRules" }, "")
       .then((data) => setRules(Array.isArray(data.rules) ? data.rules : []))
-      .catch((error) => console.error("auto approve favourites failed to load", error));
+      .catch((error) => console.error("auto approve keywords failed to load", error));
   }, []);
-
-  useEffect(() => {
-    if (startText) setDraft({ ...EMPTY_DRAFT, matchText: startText });
-  }, [startText]);
 
   // Count what the wording covers, a moment after the typing stops.
   const hasWording = ruleWords(draft.matchText).length > 0;
@@ -121,7 +117,7 @@ export function BankAutoApprove({
             categoryName: category?.name || "",
           },
         },
-        t("Could not save the favourite."),
+        t("Could not save the keyword."),
       );
       setRules((current) =>
         [...current.filter((item) => item.id !== rule.id), rule].sort((a, b) => a.label.localeCompare(b.label)),
@@ -134,14 +130,14 @@ export function BankAutoApprove({
       setDraft(EMPTY_DRAFT);
       onToast(
         !approved
-          ? t("Favourite saved.")
+          ? t("Keyword saved.")
           : direction === "in"
-            ? tn(approved, "Favourite saved. Approved {count} payment as income.", "Favourite saved. Approved {count} payments as income.")
-            : tn(approved, "Favourite saved. Approved {count} expense.", "Favourite saved. Approved {count} expenses."),
+            ? tn(approved, "Keyword saved. Approved {count} payment as income.", "Keyword saved. Approved {count} payments as income.")
+            : tn(approved, "Keyword saved. Approved {count} expense.", "Keyword saved. Approved {count} expenses."),
       );
       if (approved) onApplied();
     } catch (error) {
-      onToast(error instanceof Error ? error.message : t("Could not save the favourite."));
+      onToast(error instanceof Error ? error.message : t("Could not save the keyword."));
     } finally {
       setSaving(false);
     }
@@ -149,11 +145,11 @@ export function BankAutoApprove({
 
   async function deleteRule(rule: AutoExpenseRule) {
     try {
-      await rulesApi({ action: "deleteRule", id: rule.id }, t("Could not remove the favourite."));
+      await rulesApi({ action: "deleteRule", id: rule.id }, t("Could not remove the keyword."));
       setRules((current) => current.filter((item) => item.id !== rule.id));
       if (draft.id === rule.id) setDraft(EMPTY_DRAFT);
     } catch (error) {
-      onToast(error instanceof Error ? error.message : t("Could not remove the favourite."));
+      onToast(error instanceof Error ? error.message : t("Could not remove the keyword."));
     }
   }
 
@@ -163,13 +159,13 @@ export function BankAutoApprove({
         <div className="data-card-header">
           <div>
             <span>{t("Bank feed")}</span>
-            <h2>{draft.id ? t("Edit favourite") : t("Add to Auto Approve")}</h2>
+            <h2>{draft.id ? t("Edit keyword") : t("Add a keyword")}</h2>
           </div>
         </div>
         <p className="field-help">
           {direction === "in"
-            ? t("Type the wording a payer shows up as on your bank statement, like Stripe. Every word has to be in a transaction for it to be approved as income. A payment that matches one invoice still goes to the invoice.")
-            : t("Type the wording a supplier shows up as on your bank statement, like Golf Club. Every word has to be in a transaction for it to be approved.")}
+            ? t("Type a word your income shows up with on your bank statement, like Coaching. Every word has to be in a transaction for it to be approved as income. A payment that matches one invoice still goes to the invoice. For one particular payer, use its business profile instead.")
+            : t("Type a word your expenses show up with on your bank statement, like Golf or Fitness. Every word has to be in a transaction for it to be approved. For one particular supplier, use its business profile instead.")}
         </p>
         <div className="auto-expense-form">
           <label className="auto-expense-search">
@@ -216,7 +212,7 @@ export function BankAutoApprove({
               <input
                 value={draft.label}
                 onChange={(event) => setDraft({ ...draft, label: event.target.value })}
-                placeholder={draft.matchText.trim() || (direction === "in" ? t("Who this is from") : t("Who this is paid to"))}
+                placeholder={draft.matchText.trim() || t("What to call these")}
               />
             </label>
             <label className="settings-field">
@@ -247,7 +243,7 @@ export function BankAutoApprove({
               <button className="outline-button" onClick={() => setDraft(EMPTY_DRAFT)} type="button">{t("Cancel")}</button>
             )}
             <button className="primary-button" disabled={!hasWording || saving} onClick={() => void saveDraft()} type="button">
-              {saving ? t("Saving...") : t("Save favourite")}
+              {saving ? t("Saving...") : t("Save keyword")}
             </button>
           </div>
         </div>
@@ -257,7 +253,7 @@ export function BankAutoApprove({
         <div className="data-card-header">
           <div>
             <span>{t("Bank feed")}</span>
-            <h2>{t("Auto Approve")}</h2>
+            <h2>{t("Auto Approve keywords")}</h2>
           </div>
         </div>
         {rules.length ? (
@@ -295,7 +291,7 @@ export function BankAutoApprove({
                     <button
                       className="icon-button small"
                       type="button"
-                      aria-label={t("Remove favourite {name}", { name: rule.label })}
+                      aria-label={t("Remove keyword {name}", { name: rule.label })}
                       onClick={() => void deleteRule(rule)}
                     >
                       <Trash2 size={16} />
@@ -306,7 +302,7 @@ export function BankAutoApprove({
             </tbody>
           </table>
         ) : (
-          <p>{t("No favourites yet.")}</p>
+          <p>{t("No keywords yet.")}</p>
         )}
       </article>
     </>

@@ -27,13 +27,13 @@ import { json } from "./_shared/http.mts";
 //   { action: "ignore", id }
 //   { action: "approveMany", ids, categoryId?, categoryName? }
 //   { action: "ignoreMany", ids }
-// Auto Approve favourites (rules that approve matching transactions unasked).
+// Auto Approve keywords (wordings that approve matching transactions unasked).
 // Each takes direction: "out" for expenses (the default), "in" for income:
 //   { action: "listRules", direction? }
 //   { action: "saveRule", direction?, rule: { id?, label, matchText, excludeTerms, categoryId?, categoryName? } }
 //   { action: "deleteRule", id }
 //   { action: "previewRule", direction?, matchText, excludeTerms }   what a wording covers
-//   { action: "applyRules", direction? }   approve what the favourites match right now
+//   { action: "applyRules", direction? }   approve what business profiles and keywords approve right now
 
 
 function cleanId(value: unknown) {
@@ -102,7 +102,7 @@ export default async function handler(req: Request) {
     }
     if (action === "deleteRule") {
       const id = cleanId(body?.id);
-      if (!id) return json({ error: "bad_request", message: "Missing favourite id." }, 400);
+      if (!id) return json({ error: "bad_request", message: "Missing keyword id." }, 400);
       return json(await deleteBankRule(accountId, id));
     }
     if (action === "previewRule") {
