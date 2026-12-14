@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { financialYearStart, presetRange, buildReportCsv } from "./reportsMath.ts";
+import { financialYearStart, presetRange, buildReportCsv, favouriteRange } from "./reportsMath.ts";
 import type { BillingReportSummary } from "./types.ts";
 
 const utc = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -147,4 +147,21 @@ test("report presets follow the local day before and after UTC midnight", () => 
     if (original === undefined) delete process.env.TZ;
     else process.env.TZ = original;
   }
+});
+
+test("a favourite covers whole periods, stepped back from the one today is in", () => {
+  // Monday 14 December 2026.
+  const ref = new Date(2026, 11, 14);
+  assert.deepEqual(favouriteRange("month", ref, 0), { start: "2026-12-01", end: "2026-12-31" });
+  assert.deepEqual(favouriteRange("month", ref, -1), { start: "2026-11-01", end: "2026-11-30" });
+  assert.deepEqual(favouriteRange("month", ref, -12), { start: "2025-12-01", end: "2025-12-31" });
+  assert.deepEqual(favouriteRange("week", ref, 0), { start: "2026-12-14", end: "2026-12-20" });
+  assert.deepEqual(favouriteRange("week", ref, -1), { start: "2026-12-07", end: "2026-12-13" });
+  assert.deepEqual(favouriteRange("quarter", ref, -1), { start: "2026-07-01", end: "2026-09-30" });
+  assert.deepEqual(favouriteRange("financial-year", ref, 0), { start: "2026-04-01", end: "2027-03-31" });
+  assert.deepEqual(favouriteRange("financial-year", ref, -1), { start: "2025-04-01", end: "2026-03-31" });
+});
+
+test("a favourite week starts on Monday even when today is Sunday", () => {
+  assert.deepEqual(favouriteRange("week", new Date(2026, 11, 20), 0), { start: "2026-12-14", end: "2026-12-20" });
 });

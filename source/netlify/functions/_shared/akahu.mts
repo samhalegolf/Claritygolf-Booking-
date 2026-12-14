@@ -1030,3 +1030,66 @@ export async function autoApproveBankIncome(accountId: string) {
   }
   return { ok: true, approved };
 }
+
+// --- Reports: are the bank records for a date range all in? ------------------
+
+/** Every stored bank transaction dated inside the range (re-issued spare
+ *  copies aside). */
+async function bankRowsInRange(accountId: string, start: string, end: string) {
+  const all: Array<{ id: string; direction: string; status: string }> = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const rows = (await supabase("bank_transactions", {
+      query: `select=id,direction,status&account_id=eq.${encodeFilter(accountId)}&date=gte.${encodeFilter(start)}&date=lte.${encodeFilter(end)}&status=neq.duplicate&order=id.asc&limit=${pageSize}&offset=${offset}`,
+    })) as Array<{ id: string; direction: string; status: string }>;
+    all.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return all;
+}
+
+/**
+ * Make sure a report's date range has everything the bank has for it, then
+ * say what was found.
+ *
+ * Asks the bank for the whole range again (a day wider at each end, so the
+ * time zone cannot clip it), then runs what the hourly poll runs: credits
+ * matched to invoices, then auto approvals in and out. Anything it added or
+ * approved means the report was short until now. What is still waiting needs
+ * a person to review it.
+ */
+export async function checkBankRange(accountId: string, start: string, end: string) {
+  const day = 86400000;
+  const before = new Set((await bankRowsInRange(accountId, start, end)).map((row) => row.id));
+  const pulled = await syncAkahuTransactions(
+    accountId,
+    new Date(Date.parse(`${start}T00:00:00Z`) - day).toISOString(),
+    new Date(Date.parse(`${end}T00:00:00Z`) + 2 * day).toISOString(),
+  );
+  const reconciled = await autoReconcileCredits(accountId);
+  const income = await autoApproveBankIncome(accountId);
+  const expensed = await autoApproveBankExpenses(accountId);
+  const [after, earliest] = await Promise.all([
+    bankRowsInRange(accountId, start, end),
+    supabase("bank_transactions", {
+      query: `select=date&account_id=eq.${encodeFilter(accountId)}&order=date.asc&limit=1`,
+    }) as Promise<Array<{ date: string }>>,
+  ]);
+  const waiting = after.filter((row) => row.status === "unreviewed");
+  return {
+    ok: true,
+    start,
+    end,
+    inRange: after.length,
+    added: after.filter((row) => !before.has(row.id)).length,
+    matchedToInvoices: reconciled.autoApplied,
+    approvedIn: income.approved,
+    approvedOut: expensed.approved,
+    waitingIn: waiting.filter((row) => row.direction === "in").length,
+    waitingOut: waiting.filter((row) => row.direction !== "in").length,
+    // The first day the bank feed holds anything for. A range that starts
+    // before it cannot be complete.
+    earliestRecord: earliest[0]?.date || null,
+    found: pulled.found,
+  };
+}

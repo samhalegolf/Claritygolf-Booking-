@@ -253,6 +253,18 @@ export type BillingReportAgingInvoice = {
 // (credits matched to an invoice or approved as income; invoices not counted).
 export type BillingReportBasis = "invoice" | "payment" | "bank";
 
+// A saved way of looking at Reports. It holds the kind of period, not dates.
+export type BillingReportFavourite = {
+  id: string;
+  name: string;
+  period: "week" | "month" | "quarter" | "financial-year";
+  basis: BillingReportBasis;
+  business: string;
+  stripeGross: boolean;
+  sections: string[];
+  excludedCategories: string[];
+};
+
 export type BillingReportSummary = {
   currency: string;
   taxName: string;

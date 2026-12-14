@@ -7,14 +7,17 @@ import { Loading } from "../shared/Loading";
 // The only state here is which headline card is open to its line items.
 
 import { useState } from "react";
-import { Download } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Star } from "lucide-react";
 import { ClarityBookingPages } from "../shared/ClarityIcons";
-import type { BillingReportBasis, BillingReportSummary } from "./types";
+import type { BillingReportBasis, BillingReportFavourite, BillingReportSummary } from "./types";
+import { ReportRecordsCheck } from "./ReportRecordsCheck";
 import type { BusinessName } from "./BusinessNames";
 import {
   REPORT_BASIS_LABELS,
+  REPORT_FAVOURITE_PERIODS,
   REPORT_PRESET_LABELS,
   REPORT_SECTIONS,
+  type ReportFavouritePeriod,
   type ReportRangePreset,
   type ReportSectionKey,
 } from "./reportsMath";
@@ -46,6 +49,22 @@ export type BillingReportsPanelProps = {
   loadState: "idle" | "loading" | "loaded" | "error";
   preset: ReportRangePreset;
   onSelectPreset: (preset: ReportRangePreset) => void;
+  /** Saved reports, shown as tabs after the built-in periods. */
+  favourites: BillingReportFavourite[];
+  /** The favourite on show, or null when a built-in period is. */
+  activeFavourite: BillingReportFavourite | null;
+  /** What the favourite's period is called ("November 2026"). */
+  favouritePeriodLabel: string;
+  /** False when it already points at the period today is in. */
+  canStepFavouriteForward: boolean;
+  onSelectFavourite: (id: string) => void;
+  onStepFavourite: (by: -1 | 1) => void;
+  /** Saves the options on show under a name. Resolves true once saved. */
+  onSaveFavourite: (name: string, period: ReportFavouritePeriod) => Promise<boolean>;
+  onDeleteFavourite: (id: string) => void;
+  /** The range on show, for the records check. */
+  rangeStart: string;
+  rangeEnd: string;
   basis: BillingReportBasis;
   onSelectBasis: (basis: BillingReportBasis) => void;
   /** The extra business names, and the main business's own name. Empty when there are none. */
@@ -78,6 +97,16 @@ export function BillingReportsPanel({
   loadState,
   preset,
   onSelectPreset,
+  favourites,
+  activeFavourite,
+  favouritePeriodLabel,
+  canStepFavouriteForward,
+  onSelectFavourite,
+  onStepFavourite,
+  onSaveFavourite,
+  onDeleteFavourite,
+  rangeStart,
+  rangeEnd,
   basis,
   onSelectBasis,
   businesses,
@@ -102,6 +131,16 @@ export function BillingReportsPanel({
   formatMoney,
 }: BillingReportsPanelProps) {
   const [expandedStat, setExpandedStat] = useState<StatKey | null>(null);
+  // The "Save as favourite" form: closed (null) or the name and period typed so far.
+  const [favouriteDraft, setFavouriteDraft] = useState<{ name: string; period: ReportFavouritePeriod } | null>(null);
+  const [savingFavourite, setSavingFavourite] = useState(false);
+  async function saveFavourite() {
+    if (!favouriteDraft?.name.trim()) return;
+    setSavingFavourite(true);
+    const saved = await onSaveFavourite(favouriteDraft.name.trim(), favouriteDraft.period);
+    setSavingFavourite(false);
+    if (saved) setFavouriteDraft(null);
+  }
   const toggleStat = (key: StatKey) => setExpandedStat((current) => (current === key ? null : key));
   const statProps = (key: StatKey) => ({
     type: "button" as const,
@@ -145,16 +184,79 @@ export function BillingReportsPanel({
           {PRESET_ORDER.map((option) => (
             <button
               key={option}
-              className={preset === option ? "active" : ""}
+              className={!activeFavourite && preset === option ? "active" : ""}
               onClick={() => onSelectPreset(option)}
               role="tab"
-              aria-selected={preset === option}
+              aria-selected={!activeFavourite && preset === option}
               type="button"
             >
               {option === "custom" ? t("Custom") : REPORT_PRESET_LABELS[option]}
             </button>
           ))}
+          {favourites.map((favourite) => (
+            <button
+              key={favourite.id}
+              className={`report-favourite-tab${activeFavourite?.id === favourite.id ? " active" : ""}`}
+              onClick={() => onSelectFavourite(favourite.id)}
+              role="tab"
+              aria-selected={activeFavourite?.id === favourite.id}
+              type="button"
+            >
+              <Star size={13} aria-hidden="true" />{" "}{favourite.name}
+            </button>
+          ))}
+          <button
+            className="report-favourite-add"
+            type="button"
+            onClick={() => setFavouriteDraft(favouriteDraft ? null : { name: activeFavourite?.name ?? "", period: activeFavourite?.period ?? "month" })}
+            aria-expanded={!!favouriteDraft}
+          >
+            {t("+ Save as favourite")}
+          </button>
         </div>
+        {favouriteDraft && (
+          <div className="report-custom-range">
+            <label className="settings-field">
+              <span>{t("Favourite name")}</span>
+              <input
+                type="text"
+                maxLength={60}
+                value={favouriteDraft.name}
+                placeholder={t("e.g. Monthly GST")}
+                onChange={(event) => setFavouriteDraft({ ...favouriteDraft, name: event.target.value })}
+              />
+            </label>
+            <label className="settings-field">
+              <span>{t("It covers")}</span>
+              <select
+                value={favouriteDraft.period}
+                onChange={(event) => setFavouriteDraft({ ...favouriteDraft, period: event.target.value as ReportFavouritePeriod })}
+              >
+                {REPORT_FAVOURITE_PERIODS.map((option) => (
+                  <option key={option.key} value={option.key}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+            <button className="outline-button" type="button" onClick={() => void saveFavourite()} disabled={savingFavourite || !favouriteDraft.name.trim()}>
+              {savingFavourite ? t("Saving…") : t("Save")}
+            </button>
+            <span className="field-help">{t("Saves the options chosen below (business, how income is counted, sections and left-out categories). Saving under a name already used replaces that favourite.")}</span>
+          </div>
+        )}
+        {activeFavourite && (
+          <div className="report-favourite-period">
+            <button className="outline-button" type="button" onClick={() => onStepFavourite(-1)} aria-label={t("Earlier period")}>
+              <ChevronLeft size={16} />
+            </button>
+            <strong>{favouritePeriodLabel}</strong>
+            <button className="outline-button" type="button" onClick={() => onStepFavourite(1)} disabled={!canStepFavouriteForward} aria-label={t("Later period")}>
+              <ChevronRight size={16} />
+            </button>
+            <button className="text-button" type="button" onClick={() => onDeleteFavourite(activeFavourite.id)}>
+              {t("Remove this favourite")}
+            </button>
+          </div>
+        )}
         {businesses.length > 0 && (
           <div className="report-section-toggle" role="group" aria-label={t("Business")}>
             <span className="report-toggle-label">{t("Business:")}</span>
@@ -205,7 +307,7 @@ export function BillingReportsPanel({
             )}
           </div>
         )}
-        {preset === "custom" && (
+        {!activeFavourite && preset === "custom" && (
           <div className="report-custom-range">
             <label className="settings-field">
               <span>{t("From")}</span>
@@ -221,6 +323,7 @@ export function BillingReportsPanel({
         {summary && (
           <p className="field-help report-range-caption">{t("{rangeStart} to {rangeEnd}", { rangeStart: summary.rangeStart, rangeEnd: summary.rangeEnd })}</p>
         )}
+        <ReportRecordsCheck start={rangeStart} end={rangeEnd} onChanged={onRetry} />
         {summary && (
           <div className="report-section-toggle" role="group" aria-label={t("Include sections")}>
             <span className="report-toggle-label">{t("Include:")}</span>
