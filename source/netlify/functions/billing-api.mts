@@ -237,6 +237,77 @@ async function parseBody(req: Request) {
   return raw ? JSON.parse(raw) : {};
 }
 
+// --- Report favourites -------------------------------------------------------
+// A saved way of looking at Reports (see the report_favourites migration). It
+// holds the kind of period, never dates.
+
+const FAVOURITE_PERIODS = ["week", "month", "quarter", "financial-year"];
+const FAVOURITE_BASES = ["invoice", "payment", "bank"];
+
+function cleanIdList(value: unknown) {
+  return Array.isArray(value) ? [...new Set(value.map((item) => cleanString(item, "", 120)).filter(Boolean))].slice(0, 200) : [];
+}
+
+function reportFavouriteToApi(row: Record<string, any>) {
+  const spec = row.spec || {};
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    period: String(row.period),
+    basis: FAVOURITE_BASES.includes(spec.basis) ? spec.basis : "invoice",
+    business: cleanString(spec.business, "all", 120) || "all",
+    stripeGross: spec.stripeGross === true,
+    sections: cleanIdList(spec.sections),
+    excludedCategories: cleanIdList(spec.excludedCategories),
+  };
+}
+
+async function listReportFavourites(accountId: string) {
+  const rows = (await supabase("billing_report_favourites", {
+    query: `select=*&account_id=eq.${encodeFilter(accountId)}&order=created_at.asc`,
+  })) as Record<string, any>[];
+  return { favourites: rows.map(reportFavouriteToApi) };
+}
+
+// Saving under a name already in use replaces that favourite.
+async function saveReportFavourite(accountId: string, body: Record<string, unknown>) {
+  const name = cleanString(body?.name, "", 60);
+  if (!name) throw Object.assign(new Error("Give the favourite a name."), { status: 400 });
+  const period = String(body?.period);
+  if (!FAVOURITE_PERIODS.includes(period)) throw Object.assign(new Error("Choose what period the favourite covers."), { status: 400 });
+  const spec = {
+    basis: FAVOURITE_BASES.includes(String(body?.basis)) ? body.basis : "invoice",
+    business: cleanString(body?.business, "all", 120) || "all",
+    stripeGross: body?.stripeGross === true,
+    sections: cleanIdList(body?.sections),
+    excludedCategories: cleanIdList(body?.excludedCategories),
+  };
+  const existing = ((await supabase("billing_report_favourites", {
+    query: `select=id,name&account_id=eq.${encodeFilter(accountId)}`,
+  })) as Array<{ id: string; name: string }>).find((row) => row.name.toLowerCase() === name.toLowerCase());
+  const rows = existing
+    ? await supabase("billing_report_favourites", {
+        method: "PATCH",
+        query: `id=eq.${encodeFilter(existing.id)}&account_id=eq.${encodeFilter(accountId)}`,
+        body: { name, period, spec, updated_at: nowIso() },
+        prefer: "return=representation",
+      })
+    : await supabase("billing_report_favourites", {
+        method: "POST",
+        body: [{ id: randomUUID(), account_id: accountId, name, period, spec }],
+        prefer: "return=representation",
+      });
+  return { favourite: reportFavouriteToApi(rows[0]) };
+}
+
+async function deleteReportFavourite(accountId: string, id: string) {
+  await supabase("billing_report_favourites", {
+    method: "DELETE",
+    query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+  });
+  return { ok: true };
+}
+
 // --- Products / services ----------------------------------------------------
 // billing_products_services holds PRODUCTS: things with a shelf, a supplier and
 // a price. Services and packages are not stored here at all - they are the
@@ -9435,6 +9506,11 @@ export default async function handler(req: Request) {
     if (action === "reports/dashboard-config" && req.method === "GET") return json(await readDashboardConfig(accountId));
     if (action === "reports/dashboard-config" && (req.method === "PUT" || req.method === "POST")) {
       return json(await writeDashboardConfig(accountId, await parseBody(req)));
+    }
+    if (action === "reports/favourites" && req.method === "GET") return json(await listReportFavourites(accountId));
+    if (action === "reports/favourites" && req.method === "POST") return json(await saveReportFavourite(accountId, await parseBody(req)));
+    if (action.startsWith("reports/favourites/") && req.method === "DELETE") {
+      return json(await deleteReportFavourite(accountId, action.slice("reports/favourites/".length)));
     }
     if (action === "reports/summary" && req.method === "GET") return json(await buildReportSummary(accountId, url));
     if (action === "reports/summary/pdf" && req.method === "GET") return reportPdfResponse(accountId, url);

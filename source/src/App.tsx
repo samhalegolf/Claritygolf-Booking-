@@ -205,6 +205,7 @@ import type {
   BillingInvoiceStatus,
   InvoicePaymentSource,
   BillingInvoiceRecord,
+  BillingReportFavourite,
   BillingReportSummary,
   BillingReportBasis,
   BillingDiscountType,
@@ -228,6 +229,9 @@ import type { VoucherAmountRule } from "./modules/billing/types";
 import type { ProductFormValues, StockAdjustInput } from "./modules/billing/ProductsPanel";
 import {
   presetRange,
+  favouriteRange,
+  favouritePeriodLabel,
+  type ReportFavouritePeriod,
   buildReportCsv,
   ALL_REPORT_SECTIONS,
   type ReportRangePreset,
@@ -1999,6 +2003,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [reportRange, setReportRange] = useState<{ start: string; end: string }>(
     () => presetRange("this-financial-year", new Date()) ?? { start: "", end: "" },
   );
+  // Saved reports: which one is on show (if any) and how many periods back
+  // from the current one it is pointed (0 = the period today is in).
+  const [reportFavourites, setReportFavourites] = useState<BillingReportFavourite[]>([]);
+  const [reportFavouriteId, setReportFavouriteId] = useState<string | null>(null);
+  const [reportFavouriteOffset, setReportFavouriteOffset] = useState(-1);
+  const reportFavourite = reportFavourites.find((favourite) => favourite.id === reportFavouriteId) ?? null;
   const [reportCustomStart, setReportCustomStart] = useState("");
   const [reportCustomEnd, setReportCustomEnd] = useState("");
   const [reportSummary, setReportSummary] = useState<BillingReportSummary | null>(null);
@@ -10136,9 +10146,92 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       .catch((error) => console.error("business names failed to load", error));
   }, [authStatus, billingSection]);
 
+  // The saved reports, re-read each time Reports opens.
+  useEffect(() => {
+    if (authStatus !== "authenticated" || billingSection !== "reports") return;
+    fetch("/api/billing/reports/favourites", { credentials: "same-origin", cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(await readApiFailure(response, t("Could not load report favourites.")));
+        setReportFavourites(((await response.json()) as { favourites: BillingReportFavourite[] }).favourites);
+      })
+      .catch((error) => console.error("report favourites failed to load", error));
+  }, [authStatus, billingSection]);
+
+  // Opening a favourite puts its saved options back and points it at the
+  // latest finished period; the arrows step it from there.
+  function handleSelectReportFavourite(id: string) {
+    const favourite = reportFavourites.find((item) => item.id === id);
+    if (!favourite) return;
+    setReportFavouriteId(id);
+    setReportFavouriteOffset(-1);
+    setReportBasis(favourite.basis);
+    setReportStripeGross(favourite.stripeGross);
+    setReportBusiness(
+      favourite.business === "all" || favourite.business === "main" || reportBusinessNames.businesses.some((item) => item.id === favourite.business)
+        ? favourite.business
+        : "all",
+    );
+    setReportSections(ALL_REPORT_SECTIONS.filter((section) => favourite.sections.includes(section)));
+    setReportExcludedCategories(favourite.excludedCategories);
+    setReportRange(favouriteRange(favourite.period, new Date(), -1));
+  }
+
+  function handleStepReportFavourite(by: -1 | 1) {
+    if (!reportFavourite) return;
+    const offset = Math.min(0, reportFavouriteOffset + by);
+    setReportFavouriteOffset(offset);
+    setReportRange(favouriteRange(reportFavourite.period, new Date(), offset));
+  }
+
+  async function handleSaveReportFavourite(name: string, period: ReportFavouritePeriod) {
+    try {
+      const response = await fetch("/api/billing/reports/favourites", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          period,
+          basis: reportBasis,
+          business: reportBusiness,
+          stripeGross: reportStripeGross,
+          sections: reportSections,
+          excludedCategories: reportExcludedCategories,
+        }),
+      });
+      if (!response.ok) throw new Error(await readApiFailure(response, t("Could not save that favourite.")));
+      const { favourite } = (await response.json()) as { favourite: BillingReportFavourite };
+      setReportFavourites((current) =>
+        current.some((item) => item.id === favourite.id)
+          ? current.map((item) => (item.id === favourite.id ? favourite : item))
+          : [...current, favourite],
+      );
+      setReportFavouriteId(favourite.id);
+      setReportFavouriteOffset(-1);
+      setReportRange(favouriteRange(favourite.period, new Date(), -1));
+      return true;
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : t("Could not save that favourite.") });
+      return false;
+    }
+  }
+
+  async function handleDeleteReportFavourite(id: string) {
+    try {
+      const response = await fetch(`/api/billing/reports/favourites/${encodeURIComponent(id)}`, { method: "DELETE", credentials: "same-origin" });
+      if (!response.ok) throw new Error(await readApiFailure(response, t("Could not remove that favourite.")));
+      setReportFavourites((current) => current.filter((item) => item.id !== id));
+      // Back to the built-in period that was on show before the favourite.
+      handleSelectReportPreset(reportPreset);
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : t("Could not remove that favourite.") });
+    }
+  }
+
   // Preset click resolves to a concrete range immediately; "custom" waits for
   // the coach to pick dates and press Apply (handleApplyReportCustomRange).
   function handleSelectReportPreset(preset: ReportRangePreset) {
+    setReportFavouriteId(null);
     setReportPreset(preset);
     if (preset === "custom") {
       if (!reportCustomStart) setReportCustomStart(reportRange.start);
@@ -17727,6 +17820,16 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   loadState={reportLoadState}
                   preset={reportPreset}
                   onSelectPreset={handleSelectReportPreset}
+                  favourites={reportFavourites}
+                  activeFavourite={reportFavourite}
+                  favouritePeriodLabel={reportFavourite ? favouritePeriodLabel(reportFavourite.period, reportRange) : ""}
+                  canStepFavouriteForward={reportFavouriteOffset < 0}
+                  onSelectFavourite={handleSelectReportFavourite}
+                  onStepFavourite={handleStepReportFavourite}
+                  onSaveFavourite={handleSaveReportFavourite}
+                  onDeleteFavourite={(id) => void handleDeleteReportFavourite(id)}
+                  rangeStart={reportRange.start}
+                  rangeEnd={reportRange.end}
                   basis={reportBasis}
                   onSelectBasis={setReportBasis}
                   businesses={reportBusinessNames.businesses}

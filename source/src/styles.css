@@ -10908,6 +10908,52 @@
   margin: 10px 0 0;
 }
 
+.report-favourite-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.revenue-period-toggle button.report-favourite-add {
+  border-style: dashed;
+}
+
+.report-favourite-period {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.report-favourite-period strong {
+  min-width: 9em;
+  text-align: center;
+}
+
+.report-records-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.report-check-list {
+  flex: 1 1 100%;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.report-check-ok {
+  color: var(--c-success-text);
+}
+
+.report-check-warn {
+  color: var(--c-danger);
+  font-weight: 700;
+}
+
 .report-stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

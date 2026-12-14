@@ -64,6 +64,51 @@ export function presetRange(preset: ReportRangePreset, ref: Date): ReportRange |
   }
 }
 
+// A report favourite covers one whole calendar period of a fixed kind. Only
+// which one it points at changes: `offset` 0 is the period today falls in, -1
+// the one before it, and so on. Weeks run Monday to Sunday.
+export type ReportFavouritePeriod = "week" | "month" | "quarter" | "financial-year";
+
+export const REPORT_FAVOURITE_PERIODS: ReadonlyArray<{ key: ReportFavouritePeriod; label: string }> = [
+  { key: "week", label: t("A week") },
+  { key: "month", label: t("A month") },
+  { key: "quarter", label: t("A quarter") },
+  { key: "financial-year", label: t("A financial year") },
+];
+
+export function favouriteRange(period: ReportFavouritePeriod, ref: Date, offset: number): ReportRange {
+  const today = utc(ref.getFullYear(), ref.getMonth(), ref.getDate());
+  const year = today.getUTCFullYear();
+  const month = today.getUTCMonth();
+  switch (period) {
+    case "week": {
+      const monday = today.getUTCDate() - ((today.getUTCDay() + 6) % 7) + offset * 7;
+      return { start: ymd(utc(year, month, monday)), end: ymd(utc(year, month, monday + 6)) };
+    }
+    case "quarter": {
+      const startMonth = Math.floor(month / 3) * 3 + offset * 3;
+      return { start: ymd(utc(year, startMonth, 1)), end: ymd(utc(year, startMonth + 3, 0)) };
+    }
+    case "financial-year": {
+      const startYear = financialYearStart(today).getUTCFullYear() + offset;
+      return { start: ymd(utc(startYear, 3, 1)), end: ymd(utc(startYear + 1, 2, 31)) };
+    }
+    case "month":
+    default:
+      return { start: ymd(utc(year, month + offset, 1)), end: ymd(utc(year, month + offset + 1, 0)) };
+  }
+}
+
+// What the period is called beside the back and forward arrows: a month by
+// its name, anything else by its first and last day.
+export function favouritePeriodLabel(period: ReportFavouritePeriod, range: ReportRange): string {
+  const start = new Date(`${range.start}T00:00:00Z`);
+  const end = new Date(`${range.end}T00:00:00Z`);
+  if (period === "month") return start.toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+  const day = (date: Date) => date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return `${day(start)} – ${day(end)}`;
+}
+
 export const REPORT_BASIS_LABELS: Record<BillingReportBasis, string> = {
   invoice: t("Invoice date"),
   payment: t("Payment received"),
