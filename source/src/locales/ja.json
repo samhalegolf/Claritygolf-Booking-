@@ -5644,5 +5644,8 @@
   "Leave empty if it is not for sale. With a link, the assistant points people to it.": "販売していない場合は空欄のままにしてください。リンクがあれば、アシスタントがそこへ案内します。",
   "Add a document": "資料を追加",
   "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word（.docx）、EPUB、またはテキスト。保存されるのは文章だけで、ファイルは保存されません。",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "すべてのページの隅に表示されるチャットです。レッスンや料金の質問に答え、空き時間を表示し、レッスンの予約・変更・キャンセルを行います。訪問者は最初にコードでメールアドレスを確認します。"
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "すべてのページの隅に表示されるチャットです。レッスンや料金の質問に答え、空き時間を表示し、レッスンの予約・変更・キャンセルを行います。訪問者は最初にコードでメールアドレスを確認します。",
+  "your chat assistant": "チャットアシスタント",
+  "Try it": "試してみる",
+  "This is the real assistant, answering from what is on the left, saved or not. A lesson you book, move or cancel here is real, and so are its emails.": "これは本物のアシスタントで、保存の有無にかかわらず左側の内容をもとに答えます。ここで予約・変更・キャンセルしたレッスンは実際に反映され、メールも実際に送信されます。"
 }

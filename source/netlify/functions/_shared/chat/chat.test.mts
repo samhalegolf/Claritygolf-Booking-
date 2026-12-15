@@ -8,6 +8,7 @@ import type { Catalog } from "../public-api/serialize.mts";
 import { answer, systemPrompt, type BusinessFacts, type CreateMessage } from "./engine.mts";
 import { articleSources, businessFacts } from "./handler.mts";
 import { passagesOf, searchReading, type ReadingSource } from "./reading.mts";
+import { CHAT_ASSISTANT_SETTING, chatAssistantFrom } from "./settings.mts";
 import { CHAT_TOOLS, ChatToolError, MAX_BOOKINGS_PER_CHAT, type ChatBooking, type ChatToolContext } from "./tools.mts";
 
 const ZONE = "Pacific/Auckland";
@@ -331,6 +332,19 @@ test("the search is only offered, and only described, when there is something to
   assert.match(prompt, /2 published articles and private reading \(The Clarity Method\)/);
   assert.match(prompt, /Never quote it/);
   assert.match(prompt, /offer to look at free times/);
+});
+
+// ---------------------------------------------------------------------------
+// Its settings
+// ---------------------------------------------------------------------------
+
+test("the assistant is off until a business turns it on, and what it is told is kept to size", () => {
+  assert.deepEqual(chatAssistantFrom({}), { enabled: false, greeting: "", notes: "" });
+  assert.deepEqual(chatAssistantFrom({ [CHAT_ASSISTANT_SETTING]: "not json" }), { enabled: false, greeting: "", notes: "" });
+  const saved = chatAssistantFrom({ [CHAT_ASSISTANT_SETTING]: JSON.stringify({ enabled: "yes", greeting: "  Hello  ", notes: "x".repeat(5000), extra: 1 }) });
+  // Only a real true turns it on.
+  assert.deepEqual({ enabled: saved.enabled, greeting: saved.greeting, notes: saved.notes.length }, { enabled: false, greeting: "Hello", notes: 4000 });
+  assert.equal(chatAssistantFrom({ [CHAT_ASSISTANT_SETTING]: '{"enabled":true}' }).enabled, true);
 });
 
 // ---------------------------------------------------------------------------

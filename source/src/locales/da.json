@@ -5644,5 +5644,8 @@
   "Leave empty if it is not for sale. With a link, the assistant points people to it.": "Lad feltet stå tomt, hvis den ikke er til salg. Med et link henviser assistenten folk til den.",
   "Add a document": "Tilføj et dokument",
   "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB eller ren tekst. Kun teksten gemmes, ikke filen.",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "En chatboble i hjørnet af hver side. Den svarer på spørgsmål om dine lektioner og priser, viser ledige tider og booker, flytter og aflyser lektioner. En besøgende bekræfter først sin e-mail med en kode."
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "En chatboble i hjørnet af hver side. Den svarer på spørgsmål om dine lektioner og priser, viser ledige tider og booker, flytter og aflyser lektioner. En besøgende bekræfter først sin e-mail med en kode.",
+  "your chat assistant": "din chatassistent",
+  "Try it": "Prøv den",
+  "This is the real assistant, answering from what is on the left, saved or not. A lesson you book, move or cancel here is real, and so are its emails.": "Dette er den rigtige assistent, som svarer ud fra det, der står til venstre, gemt eller ej. En lektion, du booker, flytter eller aflyser her, er rigtig, og det er dens e-mails også."
 }

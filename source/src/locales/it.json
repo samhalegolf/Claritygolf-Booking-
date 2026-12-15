@@ -5644,5 +5644,8 @@
   "Leave empty if it is not for sale. With a link, the assistant points people to it.": "Lascia vuoto se non è in vendita. Con un link, l'assistente indirizza le persone lì.",
   "Add a document": "Aggiungi un documento",
   "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB o testo semplice. Viene conservato solo il testo, non il file.",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "Una bolla di chat nell'angolo di ogni pagina. Risponde alle domande su lezioni e prezzi, mostra gli orari liberi e prenota, sposta e annulla le lezioni. Il visitatore conferma prima la propria email con un codice."
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "Una bolla di chat nell'angolo di ogni pagina. Risponde alle domande su lezioni e prezzi, mostra gli orari liberi e prenota, sposta e annulla le lezioni. Il visitatore conferma prima la propria email con un codice.",
+  "your chat assistant": "il tuo assistente chat",
+  "Try it": "Provalo",
+  "This is the real assistant, answering from what is on the left, saved or not. A lesson you book, move or cancel here is real, and so are its emails.": "Questo è l'assistente vero, che risponde in base a ciò che c'è a sinistra, salvato o no. Una lezione prenotata, spostata o annullata qui è reale, e lo sono anche le sue email."
 }

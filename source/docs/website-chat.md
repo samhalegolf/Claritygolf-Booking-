@@ -3,7 +3,7 @@
 A chat bubble on a business's public website. It answers customers' questions about the business, shows free times, and books, moves and cancels lessons.
 
 - **Address:** `POST /api/chat`
-- **Code:** `netlify/functions/_shared/chat/` (server) and `src/modules/site-builder/ChatWidget.tsx` (the bubble)
+- **Code:** `netlify/functions/_shared/chat/` (server), `src/modules/site-builder/ChatWidget.tsx` (the bubble) and `ChatAssistantPanel.tsx` (the coach's settings and try-out)
 - **Tests:** `netlify/functions/_shared/chat/chat.test.mts`
 - **Tables:** `chat_sessions`, `chat_usage` (migration `20261211000300_website_chat`), `chat_documents` (migration `20261215000100_chat_documents`)
 
@@ -14,11 +14,22 @@ It is the customer's counterpart to the coach's [assistant connector](assistant-
 ## Turning it on
 
 1. Set `ANTHROPIC_API_KEY` in Netlify's environment variables. Without it the chat answers "not available". One key pays for every business's chat.
-2. In Clarity: **Settings › Website › Edit site › Chat assistant**. Tick **Show the chat assistant on the site**, and save (or publish, for a site that is not public yet).
+2. In Clarity: **Settings › Chat assistant**. Tick **Show the chat assistant on the site**, and save.
 
-The same panel holds the greeting and **What it should know**: free text for anything a customer might ask that Clarity does not already hold (parking, what to bring, the cancellation policy).
+The same tab holds the greeting and **What it should know**: free text for anything a customer might ask that Clarity does not already hold (parking, what to bring, the cancellation policy).
+
+These are the business's own setting (`chatAssistantJson`, read by `settings.mts`), not part of the site's document: nothing here is drafted or published, and Save is when it takes effect. The public page is told only whether to show the bubble and how it says hello.
 
 It is off for every business until its coach turns it on. Clarity's own sites never show it.
+
+## Trying it
+
+The right-hand side of the tab is the assistant itself. It is the same `POST /api/chat` with `preview: true`, which answers a signed-in admin of the business:
+
+- whether or not the bubble is switched on;
+- from the notes as they are on screen (sent as `notes`), saved or not.
+
+Everything else is the real thing: the same tools, ceilings and usage count. A lesson booked, moved or cancelled in the try-out is a real one.
 
 ## What it can do
 
