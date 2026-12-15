@@ -1,10 +1,11 @@
-// Pure helpers for the Billing > Reports tab: date-range presets and CSV
-// export. Kept side-effect-free and unit-tested (reportsMath.test.ts) so the
-// financial-year boundaries and the exported figures can't silently drift.
+// Pure helpers for the Billing > Reports tab: date-range presets and labels.
+// Kept side-effect-free and unit-tested (reportsMath.test.ts) so the
+// financial-year boundaries can't silently drift.
 // Presets follow the viewer’s local calendar day, then use UTC for date
 // arithmetic and YYYY-MM-DD keys to match the date-only billing records.
 
-import type { BillingReportBasis, BillingReportSummary } from "./types";
+import type { BillingReportBasis } from "./types";
+import type { ReportSectionKey } from "./reportDocument";
 import { t } from "../../lib/i18n";
 
 export type ReportRangePreset =
@@ -123,17 +124,8 @@ export const REPORT_PRESET_LABELS: Record<Exclude<ReportRangePreset, "custom">, 
   "last-financial-year": t("Last financial year"),
 };
 
-// The report is a set of toggleable sections: the same keys gate the live
-// display (BillingReportsPanel), the CSV (buildReportCsv), and the server PDF
-// (billing-api renderReportPdf), so all three always agree on what's included.
-export type ReportSectionKey =
-  | "pl"
-  | "gst"
-  | "chart"
-  | "expensesByCategory"
-  | "topCustomers"
-  | "aging";
-
+// What each section is called on its toggle. The sections themselves, and
+// the document they make up, are in reportDocument.ts.
 export const REPORT_SECTIONS: ReadonlyArray<{ key: ReportSectionKey; label: string }> = [
   { key: "pl", label: t("Profit & Loss") },
   { key: "gst", label: t("Tax summary") },
@@ -142,119 +134,3 @@ export const REPORT_SECTIONS: ReadonlyArray<{ key: ReportSectionKey; label: stri
   { key: "topCustomers", label: t("Top customers") },
   { key: "aging", label: t("Accounts receivable") },
 ];
-
-export const ALL_REPORT_SECTIONS: readonly ReportSectionKey[] = REPORT_SECTIONS.map((section) => section.key);
-
-// Escape a single CSV cell: wrap in quotes and double any embedded quotes when
-// the value contains a comma, quote, or newline. Numbers are passed raw.
-function csvCell(value: string | number): string {
-  const text = String(value ?? "");
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function csvRow(cells: Array<string | number>): string {
-  return cells.map(csvCell).join(",");
-}
-
-// Build a multi-section CSV of the summary: P&L, GST, income by status,
-// expenses by category, the month series, top customers, and A/R aging. Blank
-// lines separate sections so it stays readable when opened in a spreadsheet.
-// `sections` gates which blocks are emitted (defaults to all), so the CSV
-// matches whatever the user has toggled on in the live report.
-export function buildReportCsv(
-  summary: BillingReportSummary,
-  sections: readonly ReportSectionKey[] = ALL_REPORT_SECTIONS,
-  excludedCategoryIds: readonly string[] = [],
-): string {
-  const money = (value: number) => value.toFixed(2);
-  const shown = new Set(sections);
-  const excludedCategories = new Set(excludedCategoryIds);
-  const lines: string[] = [];
-
-  lines.push(csvRow([t("Financial report")]));
-  if (summary.businessName) lines.push(csvRow([t("Business"), summary.businessName]));
-  lines.push(csvRow([t("Range"), t("{start} to {end}", { start: summary.rangeStart, end: summary.rangeEnd })]));
-  lines.push(csvRow([t("Income counted by"), REPORT_BASIS_LABELS[summary.basis]]));
-  if (summary.stripePayouts.gross) {
-    lines.push(csvRow([t("Stripe payouts"), t("Sales before fees; {fees} of fees added to income and to expenses", { fees: money(summary.stripePayouts.fees) })]));
-  }
-  lines.push(csvRow([t("Currency"), summary.currency]));
-  lines.push(csvRow([t("Generated"), summary.generatedAt]));
-  // Whole-report filter annotation so an exported CSV is never mistaken for the
-  // full picture. Totals here already exclude these categories.
-  if (summary.expenses.excludedCategoryNames && summary.expenses.excludedCategoryNames.length) {
-    lines.push(csvRow([t("Filtered"), t("Expenses exclude: {categories}", { categories: summary.expenses.excludedCategoryNames.join("; ") })]));
-  }
-  lines.push("");
-
-  if (shown.has("pl")) {
-    lines.push(csvRow([t("Profit & loss"), t("Amount")]));
-    lines.push(csvRow([t("Income"), money(summary.income.total)]));
-    lines.push(csvRow([t("Expenses"), money(summary.expenses.total)]));
-    lines.push(csvRow([t("Net profit"), money(summary.netProfit)]));
-    lines.push("");
-
-    // On a payment basis everything counted is paid, so the split says nothing.
-    if (summary.basis === "invoice") {
-      lines.push(csvRow([t("Income by status"), t("Amount")]));
-      lines.push(csvRow([t("Paid"), money(summary.income.byStatus.paid)]));
-      lines.push(csvRow([t("Sent"), money(summary.income.byStatus.sent)]));
-      lines.push(csvRow([t("Overdue"), money(summary.income.byStatus.overdue)]));
-      lines.push("");
-    }
-  }
-
-  if (shown.has("gst")) {
-    lines.push(csvRow([t("{taxName} summary ({taxRate}%)", { taxName: summary.taxName, taxRate: summary.taxRate }), t("Amount")]));
-    lines.push(csvRow([t("{taxName} collected on income", { taxName: summary.taxName }), money(summary.gst.collected)]));
-    lines.push(csvRow([t("{taxName} on expenses", { taxName: summary.taxName }), money(summary.gst.onExpenses)]));
-    if (summary.gst.unclassified.count) {
-      lines.push(csvRow([t("Expenses not yet classified for {taxName} (none claimed)", { taxName: summary.taxName }), money(summary.gst.unclassified.total)]));
-    }
-    lines.push(csvRow([t("Net {taxName}", { taxName: summary.taxName }), money(summary.gst.net)]));
-    lines.push("");
-  }
-
-  if (shown.has("expensesByCategory")) {
-    lines.push(csvRow([t("Expenses by category"), t("Count"), t("Amount")]));
-    for (const category of summary.expenses.byCategory) {
-      if (excludedCategories.has(category.categoryId)) continue;
-      lines.push(csvRow([category.categoryName, category.count, money(category.total)]));
-    }
-    lines.push("");
-  }
-
-  if (shown.has("chart")) {
-    lines.push(csvRow([t("Month"), t("Income"), t("Expenses"), t("Net")]));
-    for (const month of summary.months) {
-      lines.push(csvRow([month.label, money(month.income), money(month.expenses), money(month.net)]));
-    }
-    lines.push("");
-  }
-
-  if (shown.has("topCustomers")) {
-    lines.push(csvRow([t("Top customers"), t("Invoices"), t("Income")]));
-    for (const customer of summary.topCustomers) {
-      lines.push(csvRow([customer.customerName, customer.invoiceCount, money(customer.total)]));
-    }
-    lines.push("");
-  }
-
-  if (shown.has("aging")) {
-    lines.push(csvRow([t("Accounts receivable (as of {date})", { date: summary.aging.asOf }), t("Amount")]));
-    lines.push(csvRow([t("Current"), money(summary.aging.current)]));
-    lines.push(csvRow([t("1-30 days"), money(summary.aging.d1_30)]));
-    lines.push(csvRow([t("31-60 days"), money(summary.aging.d31_60)]));
-    lines.push(csvRow([t("61-90 days"), money(summary.aging.d61_90)]));
-    lines.push(csvRow([t("90+ days"), money(summary.aging.d90plus)]));
-    lines.push(csvRow([t("Total outstanding"), money(summary.aging.total)]));
-    lines.push("");
-
-    lines.push(csvRow([t("Outstanding invoice"), t("Customer"), t("Due"), t("Days overdue"), t("Outstanding")]));
-    for (const invoice of summary.aging.invoices) {
-      lines.push(csvRow([invoice.invoiceNumber, invoice.customerName, invoice.dueDate, invoice.daysOverdue, money(invoice.outstanding)]));
-    }
-  }
-
-  return lines.join("\n").replace(/\n+$/, "");
-}

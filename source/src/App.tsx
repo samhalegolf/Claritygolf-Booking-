@@ -232,11 +232,18 @@ import {
   favouriteRange,
   favouritePeriodLabel,
   type ReportFavouritePeriod,
-  buildReportCsv,
-  ALL_REPORT_SECTIONS,
   type ReportRangePreset,
-  type ReportSectionKey,
 } from "./modules/billing/reportsMath";
+import {
+  ALL_REPORT_SECTIONS,
+  DEFAULT_REPORT_SECTIONS,
+  buildReportDocument,
+  reportDocumentCsv,
+  reportDocumentXlsx,
+  reportFileName,
+  type ReportFormat,
+  type ReportSectionKey,
+} from "./modules/billing/reportDocument";
 import {
   parseExpenseCsv,
   inferExpenseCsvField,
@@ -2013,8 +2020,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [reportCustomEnd, setReportCustomEnd] = useState("");
   const [reportSummary, setReportSummary] = useState<BillingReportSummary | null>(null);
   const [reportLoadState, setReportLoadState] = useState<"idle" | "loading" | "loaded" | "error">("idle");
-  // Which report sections are included in the live display + CSV/PDF exports.
-  const [reportSections, setReportSections] = useState<ReportSectionKey[]>(() => [...ALL_REPORT_SECTIONS]);
+  // Which report sections are included in the live display, preview and exports.
+  const [reportSections, setReportSections] = useState<ReportSectionKey[]>(() => [...DEFAULT_REPORT_SECTIONS]);
   // Expense category ids excluded from the by-category breakdown (+ exports).
   const [reportExcludedCategories, setReportExcludedCategories] = useState<string[]>([]);
   const [reportBasis, setReportBasis] = useState<BillingReportBasis>("invoice");
@@ -10266,11 +10273,39 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     );
   }
 
-  async function handleExportReportCsv() {
+  // The query the PDF and email routes read the report on show from.
+  function reportExportQuery() {
+    const sectionsParam = reportSections.length ? `&sections=${encodeURIComponent(reportSections.join(","))}` : "&sections=none";
+    const excludeParam = reportExcludedCategories.length
+      ? `&excludeCategories=${encodeURIComponent(reportExcludedCategories.join(","))}`
+      : "";
+    return `start=${encodeURIComponent(reportRange.start)}&end=${encodeURIComponent(reportRange.end)}${sectionsParam}${excludeParam}${reportBasisParams(reportBasis)}`;
+  }
+
+  // Download the report on show. The PDF is drawn by the server, with the
+  // business's branding; the CSV and spreadsheet are built here from the same
+  // document the preview shows.
+  async function handleExportReport(format: ReportFormat) {
     if (!reportSummary) return;
-    const csv = buildReportCsv(reportSummary, reportSections, reportExcludedCategories);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const fileName = `financial-report-${reportSummary.rangeStart}-to-${reportSummary.rangeEnd}.csv`;
+    const reportDocument = buildReportDocument(reportSummary, reportSections, reportExcludedCategories, t);
+    const fileName = reportFileName(reportDocument, format);
+    if (format === "pdf") {
+      const url = `/api/billing/reports/summary/pdf?${reportExportQuery()}`;
+      try {
+        if (await shareFileInApp({ url }, fileName)) return;
+      } catch {
+        setToast({ message: t("Could not download that file. Try again.") });
+        return;
+      }
+      window.open(url, "_blank", "noopener");
+      return;
+    }
+    const blob =
+      format === "csv"
+        ? new Blob([reportDocumentCsv(reportDocument)], { type: "text/csv;charset=utf-8" })
+        : new Blob([reportDocumentXlsx(reportDocument) as BlobPart], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          });
     if (await shareFileInApp({ blob }, fileName).catch(() => false)) return;
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -10280,20 +10315,21 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     URL.revokeObjectURL(url);
   }
 
-  async function handleDownloadReportPdf() {
-    if (!reportRange.start || !reportRange.end) return;
-    const sectionsParam = reportSections.length ? `&sections=${encodeURIComponent(reportSections.join(","))}` : "&sections=none";
-    const excludeParam = reportExcludedCategories.length
-      ? `&excludeCategories=${encodeURIComponent(reportExcludedCategories.join(","))}`
-      : "";
-    const url = `/api/billing/reports/summary/pdf?start=${encodeURIComponent(reportRange.start)}&end=${encodeURIComponent(reportRange.end)}${sectionsParam}${excludeParam}${reportBasisParams(reportBasis)}`;
+  async function handleEmailReport(to: string, format: ReportFormat) {
     try {
-      if (await shareFileInApp({ url }, `financial-report-${reportRange.start}-to-${reportRange.end}.pdf`)) return;
-    } catch {
-      setToast({ message: t("Could not download that file. Try again.") });
-      return;
+      const response = await fetch(`/api/billing/reports/summary/email?${reportExportQuery()}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to, format }),
+      });
+      if (!response.ok) throw new Error(await readApiFailure(response, t("Could not send that report.")));
+      setToast({ message: t("Report sent to {to}.", { to }) });
+      return true;
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : t("Could not send that report.") });
+      return false;
     }
-    window.open(url, "_blank", "noopener");
   }
 
   // Unpaid/overdue is derived here rather than trusting invoiceRecord.status
@@ -17843,8 +17879,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   onCustomStartChange={setReportCustomStart}
                   onCustomEndChange={setReportCustomEnd}
                   onApplyCustom={handleApplyReportCustomRange}
-                  onExportCsv={handleExportReportCsv}
-                  onDownloadPdf={handleDownloadReportPdf}
+                  onExport={(format) => void handleExportReport(format)}
+                  onEmail={handleEmailReport}
                   onRetry={() => void fetchReportSummary(reportRange.start, reportRange.end)}
                   enabledSections={reportSections}
                   onToggleSection={handleToggleReportSection}
