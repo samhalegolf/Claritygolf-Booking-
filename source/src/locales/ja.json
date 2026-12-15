@@ -2163,8 +2163,6 @@
   "Top customers": "上位のお客様",
   "No income in this range.": "この期間の収入はありません。",
   "Accounts receivable": "売掛金",
-  "{total} outstanding": "未回収{total}",
-  "as of {asOf}": "{asOf}時点",
   "Outstanding": "未回収",
   "No sections selected. Use the “Include” buttons above to add sections to the report.": "セクションが選択されていません。上の「含める」ボタンでレポートにセクションを追加してください。",
   "No invoices or expenses fall in this range yet. Pick a wider period or issue an invoice to see figures here.": "この期間の請求書や経費はまだありません。期間を広げるか、請求書を発行すると数値が表示されます。",
@@ -2509,7 +2507,6 @@
   "Net": "純額",
   "Accounts receivable (as of {date})": "売掛金（{date}時点）",
   "Total outstanding": "未回収合計",
-  "Outstanding invoice": "未回収の請求書",
   "Days overdue": "延滞日数",
   "The card could not be read. Try again.": "カードを読み取れませんでした。もう一度お試しください。",
   "The card was declined.": "カードが拒否されました。",
@@ -5628,5 +5625,13 @@
   "A week": "1週間",
   "A month": "1か月",
   "A quarter": "四半期",
-  "A financial year": "会計年度"
+  "A financial year": "会計年度",
+  "Could not send that report.": "レポートを送信できませんでした。",
+  "Report sent to {to}.": "レポートを{to}に送信しました。",
+  "Spreadsheet": "スプレッドシート",
+  "Report preview": "レポートのプレビュー",
+  "Attached as": "添付形式",
+  "Net {taxName} payable": "{taxName}純額(納付)",
+  "Net {taxName} refund": "{taxName}純額(還付)",
+  "Outstanding invoices": "未払いの請求書"
 }

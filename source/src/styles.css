@@ -11110,32 +11110,72 @@
   color: var(--c-muted);
 }
 
-.report-aging-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 10px;
-  margin: 12px 0;
+/* The report as it will be exported: a sheet of paper inside the card, so it
+   reads as the document rather than as more of the screen. */
+.report-preview .report-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
-/* Rule 01 and the nesting law: five read-only buckets, each in its own
-   bordered box, inside the A/R card that already draws one. Same shape as
-   .report-stat above, which is the compliant version of exactly this. */
-.report-aging-cell {
+.report-preview-page {
+  margin-top: 12px;
+  padding: 24px;
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  overflow-x: auto;
+}
+
+.report-preview-head {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--c-border);
 }
 
-.report-aging-cell span {
+.report-preview-head strong {
+  font-size: 18px;
+}
+
+.report-preview-head span {
   color: var(--c-muted);
-  font-size: var(--c-size-group);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
-/* The 90-plus bucket when there is money in it. Carried by the figure rather
-   than by a pink box around it -- the same move as the invoice status pills. */
-.report-aging-danger strong {
-  color: var(--c-danger);
+.report-preview-meta {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.report-preview-meta div {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.report-preview-meta dt {
+  color: var(--c-muted);
+  min-width: 140px;
+}
+
+.report-preview-meta dd {
+  margin: 0;
+}
+
+.report-preview-page h3 {
+  margin: 22px 0 4px;
+  color: var(--c-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.report-preview-total td {
+  font-weight: 700;
 }
 
 .report-aging-table {

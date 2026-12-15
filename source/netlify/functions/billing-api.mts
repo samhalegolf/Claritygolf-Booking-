@@ -47,6 +47,16 @@ import type { ReservedPassPayment } from "./_shared/passes.mts";
 import type { PassSource, PassTemplate } from "./_shared/passes.mts";
 import { deliverEmail, type EmailAttachment } from "./_shared/email-delivery.mts";
 import {
+  ALL_REPORT_SECTIONS,
+  REPORT_FORMATS,
+  buildReportDocument,
+  reportDocumentCsv,
+  reportDocumentXlsx,
+  reportFileName,
+  type ReportSectionKey,
+  type Translate,
+} from "../../src/modules/billing/reportDocument.ts";
+import {
   GIFT_CARD_SETTING,
   GIFT_EMAIL_FIELDS,
   cleanGiftEmailWording,
@@ -3165,7 +3175,7 @@ async function buildReportSummary(accountId: string, url: URL) {
     dueDate: string;
     daysOverdue: number;
     outstanding: number;
-    bucket: keyof typeof aging;
+    bucket: Exclude<keyof typeof aging, "total">;
   }> = [];
   for (const row of outstandingRows) {
     const outstanding = round2((Number(row.total) || 0) - (Number(row.amount_paid) || 0));
@@ -3173,7 +3183,7 @@ async function buildReportSummary(accountId: string, url: URL) {
     const dueStr = row.due_date || row.issue_date;
     const dueDate = parseDateOnly(dueStr) || today;
     const daysOverdue = Math.round((today.getTime() - dueDate.getTime()) / 86400000);
-    const bucket: keyof typeof aging =
+    const bucket: Exclude<keyof typeof aging, "total"> =
       daysOverdue <= 0 ? "current" : daysOverdue <= 30 ? "d1_30" : daysOverdue <= 60 ? "d31_60" : daysOverdue <= 90 ? "d61_90" : "d90plus";
     aging[bucket] += outstanding;
     aging.total += outstanding;
@@ -4709,10 +4719,13 @@ async function invoicePdfResponse(accountId: string, id: string) {
 // Accountant-facing PDF of the financial summary. Uses the same branding +
 // pdf-lib helpers as the invoice PDF so it looks like it came from the same
 // business, but lays out summary tables instead of line items.
-// Section keys shared with the frontend (reportsMath ReportSectionKey). The
-// query passes the ones to include; absent = all, "none" = empty.
-const ALL_REPORT_SECTIONS = ["pl", "gst", "chart", "expensesByCategory", "topCustomers", "aging"] as const;
-type ReportSectionKey = (typeof ALL_REPORT_SECTIONS)[number];
+// The report itself -- which tables, which rows -- is the document the app's
+// preview shows (reportDocument.ts), so the PDF is the preview on paper.
+// The query passes the sections to include; absent = all, "none" = empty.
+// The report's wording on the server: the English as written, with its
+// {placeholders} filled in.
+const plainReportText: Translate = (label, values) =>
+  label.replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
 
 function parseReportSections(url: URL): Set<ReportSectionKey> {
   const raw = url.searchParams.get("sections");
@@ -4728,7 +4741,7 @@ function parseExcludedCategories(url: URL): Set<string> {
   return new Set(raw.split(",").map((id) => id.trim()).filter(Boolean));
 }
 
-async function renderReportPdf(
+export async function renderReportPdf(
   summary: ReportSummary,
   branding: InvoiceBranding,
   sections: Set<ReportSectionKey> = new Set(ALL_REPORT_SECTIONS),
@@ -4763,13 +4776,42 @@ async function renderReportPdf(
   let page = pdf.addPage([pageWidth, pageHeight]);
   let y = pageHeight - margin;
 
+  // The standard PDF fonts only encode WinAnsi (Latin-1). A customer or
+  // category name they cannot draw has those characters swapped for "?"
+  // rather than failing the whole report.
+  const drawable = (value: unknown) => {
+    const raw = String(value ?? "");
+    try {
+      font.widthOfTextAtSize(raw, 10);
+      return raw;
+    } catch {
+      return [...raw]
+        .map((char) => {
+          try {
+            font.widthOfTextAtSize(char, 10);
+            return char;
+          } catch {
+            return "?";
+          }
+        })
+        .join("");
+    }
+  };
   const text = (value: unknown, x: number, yy: number, opts: { size?: number; bold?: boolean; color?: ReturnType<typeof rgb> } = {}) => {
-    page.drawText(String(value ?? ""), { x, y: yy, size: opts.size ?? 10, font: opts.bold ? bold : font, color: opts.color ?? ink });
+    page.drawText(drawable(value), { x, y: yy, size: opts.size ?? 10, font: opts.bold ? bold : font, color: opts.color ?? ink });
   };
   const textRight = (value: string, xRight: number, yy: number, opts: { size?: number; bold?: boolean; color?: ReturnType<typeof rgb> } = {}) => {
     const size = opts.size ?? 10;
     const usedFont = opts.bold ? bold : font;
-    text(value, xRight - usedFont.widthOfTextAtSize(String(value ?? ""), size), yy, opts);
+    text(value, xRight - usedFont.widthOfTextAtSize(drawable(value), size), yy, opts);
+  };
+  // Shortens a value with "..." until it fits the width it is given.
+  const fitText = (value: string, width: number, opts: { size?: number; bold?: boolean }) => {
+    const usedFont = opts.bold ? bold : font;
+    let out = drawable(value);
+    if (usedFont.widthOfTextAtSize(out, opts.size ?? 10) <= width) return out;
+    while (out.length > 1 && usedFont.widthOfTextAtSize(`${out}...`, opts.size ?? 10) > width) out = out.slice(0, -1);
+    return `${out}...`;
   };
   const hrule = (yy: number) => {
     page.drawLine({ start: { x: margin, y: yy }, end: { x: contentRight, y: yy }, thickness: 1, color: hair });
@@ -4779,19 +4821,13 @@ async function renderReportPdf(
     page = pdf.addPage([pageWidth, pageHeight]);
     y = pageHeight - margin;
   };
-  // Section heading + two-column key/value rows shared by every block below.
+  // Section heading, shared by every table below.
   const heading = (label: string) => {
     ensureSpace(40);
     y -= 6;
     text(label.toUpperCase(), margin, y, { size: 9, bold: true, color: muted });
     y -= 8;
     hrule(y);
-    y -= 16;
-  };
-  const row = (label: string, value: string, opts: { bold?: boolean; color?: ReturnType<typeof rgb> } = {}) => {
-    ensureSpace(16);
-    text(label, margin, y, { size: 10, bold: opts.bold, color: opts.color });
-    textRight(value, contentRight, y, { size: 10, bold: opts.bold, color: opts.color });
     y -= 16;
   };
 
@@ -4823,65 +4859,42 @@ async function renderReportPdf(
     y -= 18;
   }
 
-  // Profit & loss + income by status.
-  if (sections.has("pl")) {
-    heading("Profit & Loss");
-    row("Income", money(summary.income.total));
-    row("Expenses", `- ${money(summary.expenses.total)}`);
-    hrule(y + 6);
-    row("Net profit", money(summary.netProfit), { bold: true, color: summary.netProfit < 0 ? rgb(0.72, 0.13, 0.13) : brand });
+  // The tables. Number columns sit right-aligned in fixed widths from the
+  // right edge; the text columns share what is left.
+  const report = buildReportDocument(summary, [...sections], [...excludedCategories], plainReportText);
+  for (const table of report.tables) {
+    heading(table.title);
+    if (!table.rows.length) {
+      ensureSpace(16);
+      text(report.emptyText, margin, y, { color: muted });
+      y -= 22;
+      continue;
+    }
+    const widths = table.columns.map((column) => (column.kind === "money" ? 95 : column.kind === "count" ? 75 : 0));
+    const textColumns = widths.filter((width) => width === 0).length;
+    const textWidth = (contentRight - margin - widths.reduce((sum, width) => sum + width, 0)) / Math.max(1, textColumns);
+    const drawCells = (cells: Array<string | number>, opts: { size?: number; bold?: boolean; color?: ReturnType<typeof rgb> }) => {
+      let x = margin;
+      cells.forEach((cell, index) => {
+        const column = table.columns[index];
+        const width = widths[index] || textWidth;
+        if (column.kind === "text") text(fitText(String(cell), width - 8, opts), x, y, opts);
+        else textRight(column.kind === "money" && typeof cell === "number" ? money(cell) : String(cell), x + width, y, opts);
+        x += width;
+      });
+    };
+    if (table.columns.length > 2) {
+      ensureSpace(32);
+      drawCells(table.columns.map((column) => column.label), { size: 8, bold: true, color: muted });
+      y -= 14;
+    }
+    for (const line of table.rows) {
+      ensureSpace(16);
+      if (line.bold) hrule(y + 11);
+      drawCells(line.cells, { size: 10, bold: line.bold });
+      y -= 16;
+    }
     y -= 6;
-
-    // On a payment basis everything counted is paid, so the split says nothing.
-    if (summary.basis === "invoice") {
-      heading("Income by status");
-      row("Paid", money(summary.income.byStatus.paid));
-      row("Sent (awaiting payment)", money(summary.income.byStatus.sent));
-      row("Overdue", money(summary.income.byStatus.overdue));
-    }
-  }
-
-  // GST.
-  if (sections.has("gst")) {
-    heading(`${summary.taxName} summary (${summary.taxRate}%)`);
-    row(`${summary.taxName} collected on income`, money(summary.gst.collected));
-    row(`${summary.taxName} on expenses (est.)`, `- ${money(summary.gst.onExpenses)}`);
-    hrule(y + 6);
-    row(`Net ${summary.taxName} ${summary.gst.net >= 0 ? "payable" : "refund"}`, money(Math.abs(summary.gst.net)), { bold: true });
-    y -= 6;
-  }
-
-  // Expenses by category.
-  if (sections.has("expensesByCategory") && summary.expenses.byCategory.length) {
-    const shownCategories = summary.expenses.byCategory.filter(
-      (category) => !excludedCategories.has(category.categoryId),
-    );
-    if (shownCategories.length) {
-      heading("Expenses by category");
-      for (const category of shownCategories) {
-        row(`${category.categoryName} (${category.count})`, money(category.total));
-      }
-    }
-  }
-
-  // Top customers.
-  if (sections.has("topCustomers") && summary.topCustomers.length) {
-    heading("Top customers");
-    for (const customer of summary.topCustomers) {
-      row(`${customer.customerName} (${customer.invoiceCount})`, money(customer.total));
-    }
-  }
-
-  // A/R aging.
-  if (sections.has("aging")) {
-    heading(`Accounts receivable (as of ${summary.aging.asOf})`);
-    row("Current / not yet due", money(summary.aging.current));
-    row("1-30 days overdue", money(summary.aging.d1_30));
-    row("31-60 days overdue", money(summary.aging.d31_60));
-    row("61-90 days overdue", money(summary.aging.d61_90));
-    row("90+ days overdue", money(summary.aging.d90plus));
-    hrule(y + 6);
-    row("Total outstanding", money(summary.aging.total), { bold: true });
   }
 
   if (branding.footerText) {
@@ -4891,6 +4904,54 @@ async function renderReportPdf(
   }
 
   return pdf.save();
+}
+
+// The report on show, emailed as an attachment in the format asked for. Built
+// here from the same query the PDF route reads, never from a file the browser
+// sends, so what is attached is always the business's own figures.
+async function emailReport(accountId: string, url: URL, body: Record<string, unknown>) {
+  const to = cleanString(body?.to, "", 180).toLowerCase();
+  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    throw Object.assign(new Error("Enter a valid email address."), { status: 400, code: "MISSING_RECIPIENT" });
+  }
+  const format = REPORT_FORMATS.find((option) => option === body?.format);
+  if (!format) throw Object.assign(new Error("Choose PDF, CSV or spreadsheet."), { status: 400, code: "BAD_FORMAT" });
+
+  const summary = await buildReportSummary(accountId, url);
+  const branding = await resolveInvoiceBranding(accountId);
+  const sections = parseReportSections(url);
+  const excludedCategories = parseExcludedCategories(url);
+  const report = buildReportDocument(summary, [...sections], [...excludedCategories], plainReportText);
+  const file =
+    format === "pdf"
+      ? Buffer.from(await renderReportPdf(summary, branding, sections, excludedCategories))
+      : format === "csv"
+        ? Buffer.from(reportDocumentCsv(report), "utf8")
+        : Buffer.from(reportDocumentXlsx(report));
+
+  const businessName = summary.businessName || branding.businessName;
+  const range = `${summary.rangeStart} to ${summary.rangeEnd}`;
+  const line = `The financial report for ${businessName}, ${range}, is attached.`;
+  const result = await deliverEmail({
+    accountId,
+    to,
+    subject: `Financial report ${range} - ${businessName}`,
+    text: line,
+    html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1c1f"><p style="margin:0">${escapeHtml(line)}</p></div>`,
+    replyTo: branding.contactEmail || undefined,
+    idempotencyKey: `report-${accountId}-${to}-${Date.now()}`,
+    attachments: [{ filename: reportFileName(report, format), content: file.toString("base64") }],
+  });
+  if (!result.sent) {
+    if (result.reason === "missing_resend_key") {
+      throw Object.assign(new Error("Email sending is not configured (missing RESEND_API_KEY)."), {
+        status: 503,
+        code: "EMAIL_NOT_CONFIGURED",
+      });
+    }
+    throw Object.assign(new Error(`The report could not be sent (${result.reason}).`), { status: 502, code: "EMAIL_SEND_FAILED" });
+  }
+  return { sent: true, to };
 }
 
 async function reportPdfResponse(accountId: string, url: URL) {
@@ -9514,6 +9575,7 @@ export default async function handler(req: Request) {
     }
     if (action === "reports/summary" && req.method === "GET") return json(await buildReportSummary(accountId, url));
     if (action === "reports/summary/pdf" && req.method === "GET") return reportPdfResponse(accountId, url);
+    if (action === "reports/summary/email" && req.method === "POST") return json(await emailReport(accountId, url, await parseBody(req)));
 
     return json({ error: "not_found", message: "Billing route not found." }, 404);
   } catch (error) {

@@ -2163,8 +2163,6 @@
   "Top customers": "Topklanten",
   "No income in this range.": "Geen inkomsten in deze periode.",
   "Accounts receivable": "Debiteuren",
-  "{total} outstanding": "{total} openstaand",
-  "as of {asOf}": "per {asOf}",
   "Outstanding": "Openstaand",
   "No sections selected. Use the “Include” buttons above to add sections to the report.": "Geen onderdelen geselecteerd. Gebruik de knoppen “Opnemen” hierboven om onderdelen aan het rapport toe te voegen.",
   "No invoices or expenses fall in this range yet. Pick a wider period or issue an invoice to see figures here.": "Er vallen nog geen facturen of uitgaven in deze periode. Kies een langere periode of maak een factuur om hier cijfers te zien.",
@@ -2509,7 +2507,6 @@
   "Net": "Netto",
   "Accounts receivable (as of {date})": "Debiteuren (per {date})",
   "Total outstanding": "Totaal openstaand",
-  "Outstanding invoice": "Openstaande factuur",
   "Days overdue": "Dagen achterstallig",
   "The card could not be read. Try again.": "De kaart kon niet worden gelezen. Probeer het opnieuw.",
   "The card was declined.": "De kaart is geweigerd.",
@@ -5628,5 +5625,13 @@
   "A week": "Een week",
   "A month": "Een maand",
   "A quarter": "Een kwartaal",
-  "A financial year": "Een boekjaar"
+  "A financial year": "Een boekjaar",
+  "Could not send that report.": "Het rapport kon niet worden verzonden.",
+  "Report sent to {to}.": "Rapport verzonden naar {to}.",
+  "Spreadsheet": "Spreadsheet",
+  "Report preview": "Rapportvoorbeeld",
+  "Attached as": "Bijgevoegd als",
+  "Net {taxName} payable": "Netto {taxName} te betalen",
+  "Net {taxName} refund": "Netto {taxName} terug te ontvangen",
+  "Outstanding invoices": "Openstaande facturen"
 }

@@ -2163,8 +2163,6 @@
   "Top customers": "Toppkunder",
   "No income in this range.": "Ingen inntekter i denne perioden.",
   "Accounts receivable": "Kundefordringer",
-  "{total} outstanding": "{total} utestående",
-  "as of {asOf}": "per {asOf}",
   "Outstanding": "Utestående",
   "No sections selected. Use the “Include” buttons above to add sections to the report.": "Ingen seksjoner valgt. Bruk «Ta med»-knappene ovenfor for å legge til seksjoner i rapporten.",
   "No invoices or expenses fall in this range yet. Pick a wider period or issue an invoice to see figures here.": "Ingen fakturaer eller utgifter i denne perioden ennå. Velg en lengre periode eller utsted en faktura for å se tall her.",
@@ -2509,7 +2507,6 @@
   "Net": "Netto",
   "Accounts receivable (as of {date})": "Kundefordringer (per {date})",
   "Total outstanding": "Totalt utestående",
-  "Outstanding invoice": "Utestående faktura",
   "Days overdue": "Dager forfalt",
   "The card could not be read. Try again.": "Kortet kunne ikke leses. Prøv igjen.",
   "The card was declined.": "Kortet ble avvist.",
@@ -5628,5 +5625,13 @@
   "A week": "En uke",
   "A month": "En måned",
   "A quarter": "Et kvartal",
-  "A financial year": "Et regnskapsår"
+  "A financial year": "Et regnskapsår",
+  "Could not send that report.": "Kunne ikke sende rapporten.",
+  "Report sent to {to}.": "Rapporten er sendt til {to}.",
+  "Spreadsheet": "Regneark",
+  "Report preview": "Forhåndsvisning av rapport",
+  "Attached as": "Vedlagt som",
+  "Net {taxName} payable": "Netto {taxName} å betale",
+  "Net {taxName} refund": "Netto {taxName} til gode",
+  "Outstanding invoices": "Utestående fakturaer"
 }

@@ -2163,8 +2163,6 @@
   "Top customers": "Top-Kunden",
   "No income in this range.": "Keine Einnahmen in diesem Zeitraum.",
   "Accounts receivable": "Forderungen",
-  "{total} outstanding": "{total} offen",
-  "as of {asOf}": "Stand {asOf}",
   "Outstanding": "Offen",
   "No sections selected. Use the “Include” buttons above to add sections to the report.": "Keine Bereiche ausgewählt. Nutze die Schaltflächen „Einschließen“ oben, um Bereiche zum Bericht hinzuzufügen.",
   "No invoices or expenses fall in this range yet. Pick a wider period or issue an invoice to see figures here.": "In diesen Zeitraum fallen noch keine Rechnungen oder Ausgaben. Wähle einen längeren Zeitraum oder stelle eine Rechnung aus, um hier Zahlen zu sehen.",
@@ -2509,7 +2507,6 @@
   "Net": "Netto",
   "Accounts receivable (as of {date})": "Forderungen (Stand {date})",
   "Total outstanding": "Offen gesamt",
-  "Outstanding invoice": "Offene Rechnung",
   "Days overdue": "Tage überfällig",
   "The card could not be read. Try again.": "Die Karte konnte nicht gelesen werden. Versuch es erneut.",
   "The card was declined.": "Die Karte wurde abgelehnt.",
@@ -5628,5 +5625,13 @@
   "A week": "Eine Woche",
   "A month": "Ein Monat",
   "A quarter": "Ein Quartal",
-  "A financial year": "Ein Geschäftsjahr"
+  "A financial year": "Ein Geschäftsjahr",
+  "Could not send that report.": "Der Bericht konnte nicht gesendet werden.",
+  "Report sent to {to}.": "Bericht an {to} gesendet.",
+  "Spreadsheet": "Tabelle",
+  "Report preview": "Berichtsvorschau",
+  "Attached as": "Angehängt als",
+  "Net {taxName} payable": "Netto-{taxName} zu zahlen",
+  "Net {taxName} refund": "Netto-{taxName}-Erstattung",
+  "Outstanding invoices": "Offene Rechnungen"
 }
