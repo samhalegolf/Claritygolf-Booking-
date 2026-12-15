@@ -1,14 +1,15 @@
 import { Loading } from "../shared/Loading";
 // Billing > Reports sub-view. Presentational: it renders the financial summary
-// (P&L, GST, income vs expenses, top customers, A/R aging) from the payload it
-// is given and reports user intent (range change, export) back through
-// callbacks. It owns no fetching or range state - App.tsx does - so it stays
+// (P&L, GST, income vs expenses, top customers) from the payload it is given,
+// then a preview of the report as it will be exported, and reports user intent
+// (range change, export, email) back through callbacks. It owns no fetching or range state - App.tsx does - so it stays
 // decoupled from workspace state, matching the other billing slice components.
-// The only state here is which headline card is open to its line items.
+// The only state here is which headline card is open to its line items, and
+// the forms for saving a favourite and emailing the report.
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Star } from "lucide-react";
-import { ClarityBookingPages } from "../shared/ClarityIcons";
+import { ClarityEmail } from "../shared/ClarityIcons";
 import type { BillingReportBasis, BillingReportFavourite, BillingReportSummary } from "./types";
 import { ReportRecordsCheck } from "./ReportRecordsCheck";
 import type { BusinessName } from "./BusinessNames";
@@ -19,8 +20,8 @@ import {
   REPORT_SECTIONS,
   type ReportFavouritePeriod,
   type ReportRangePreset,
-  type ReportSectionKey,
 } from "./reportsMath";
+import { buildReportDocument, REPORT_FORMATS, type ReportFormat, type ReportSectionKey } from "./reportDocument";
 import { t, tn } from "../../lib/i18n";
 
 const PRESET_ORDER: ReportRangePreset[] = [
@@ -36,13 +37,11 @@ const PRESET_ORDER: ReportRangePreset[] = [
 // profit and Net tax are made of both, so they open both.
 type StatKey = "income" | "expenses" | "net" | "gst";
 
-const AGING_BUCKETS: Array<{ key: "current" | "d1_30" | "d31_60" | "d61_90" | "d90plus"; label: string }> = [
-  { key: "current", label: t("Current") },
-  { key: "d1_30", label: t("1-30 days") },
-  { key: "d31_60", label: t("31-60 days") },
-  { key: "d61_90", label: t("61-90 days") },
-  { key: "d90plus", label: t("90+ days") },
-];
+const FORMAT_LABELS: Record<ReportFormat, string> = {
+  pdf: t("PDF"),
+  csv: t("CSV"),
+  xlsx: t("Spreadsheet"),
+};
 
 export type BillingReportsPanelProps = {
   summary: BillingReportSummary | null;
@@ -81,8 +80,10 @@ export type BillingReportsPanelProps = {
   onCustomStartChange: (value: string) => void;
   onCustomEndChange: (value: string) => void;
   onApplyCustom: () => void;
-  onExportCsv: () => void;
-  onDownloadPdf: () => void;
+  /** Downloads the report on show in this format. */
+  onExport: (format: ReportFormat) => void;
+  /** Emails the report on show as an attachment. Resolves true once sent. */
+  onEmail: (to: string, format: ReportFormat) => Promise<boolean>;
   onRetry: () => void;
   enabledSections: readonly ReportSectionKey[];
   onToggleSection: (key: ReportSectionKey) => void;
@@ -120,8 +121,8 @@ export function BillingReportsPanel({
   onCustomStartChange,
   onCustomEndChange,
   onApplyCustom,
-  onExportCsv,
-  onDownloadPdf,
+  onExport,
+  onEmail,
   onRetry,
   enabledSections,
   onToggleSection,
@@ -140,6 +141,16 @@ export function BillingReportsPanel({
     const saved = await onSaveFavourite(favouriteDraft.name.trim(), favouriteDraft.period);
     setSavingFavourite(false);
     if (saved) setFavouriteDraft(null);
+  }
+  // The "Email" form: closed (null) or the address and format chosen so far.
+  const [emailDraft, setEmailDraft] = useState<{ to: string; format: ReportFormat } | null>(null);
+  const [sendingEmail, setSendingEmail] = useState(false);
+  async function sendEmail() {
+    if (!emailDraft?.to.trim()) return;
+    setSendingEmail(true);
+    const sent = await onEmail(emailDraft.to.trim(), emailDraft.format);
+    setSendingEmail(false);
+    if (sent) setEmailDraft(null);
   }
   const toggleStat = (key: StatKey) => setExpandedStat((current) => (current === key ? null : key));
   const statProps = (key: StatKey) => ({
@@ -164,6 +175,8 @@ export function BillingReportsPanel({
   const shownExpenseCategories = summary
     ? summary.expenses.byCategory.filter((category) => !excludedCategorySet.has(category.categoryId))
     : [];
+  // The report exactly as the PDF, CSV and spreadsheet will carry it.
+  const preview = summary ? buildReportDocument(summary, enabledSections, excludedCategories, t) : null;
 
   return (
     <div className="billing-reports">
@@ -172,12 +185,6 @@ export function BillingReportsPanel({
           <div>
             <span>{t("Reports")}</span>
             <h2>{t("Financial summary")}</h2>
-          </div>
-          <div className="report-actions">
-            <button className="outline-button" onClick={onExportCsv} disabled={!summary} type="button">
-              <Download size={16} />{" "}{t("CSV")}</button>
-            <button className="outline-button" onClick={onDownloadPdf} disabled={!summary} type="button">
-              <ClarityBookingPages size={16} />{" "}{t("PDF")}</button>
           </div>
         </div>
         <div className="revenue-period-toggle report-preset-toggle" role="tablist" aria-label={t("Report period")}>
@@ -594,53 +601,108 @@ export function BillingReportsPanel({
           </div>
           )}
 
-          {shown.has("aging") && (
-          <article className="data-card">
+          {preview && (
+          <article className="data-card report-preview">
             <div className="data-card-header">
               <div>
-                <span>{t("Accounts receivable")}</span>
-                <h2>{t("{total} outstanding", { total: money(summary.aging.total) })}</h2>
+                <span>{t("Report preview")}</span>
+                <h2>{t("{rangeStart} to {rangeEnd}", { rangeStart: summary.rangeStart, rangeEnd: summary.rangeEnd })}</h2>
               </div>
-              <small className="field-help">{t("as of {asOf}", { asOf: summary.aging.asOf })}</small>
+              <div className="report-actions">
+                {REPORT_FORMATS.map((format) => (
+                  <button key={format} className="outline-button" onClick={() => onExport(format)} type="button">
+                    <Download size={16} />{" "}{FORMAT_LABELS[format]}
+                  </button>
+                ))}
+                <button
+                  className="outline-button"
+                  onClick={() => setEmailDraft(emailDraft ? null : { to: "", format: "pdf" })}
+                  aria-expanded={!!emailDraft}
+                  type="button"
+                >
+                  <ClarityEmail size={16} />{" "}{t("Email")}
+                </button>
+              </div>
             </div>
-            <div className="report-aging-grid">
-              {AGING_BUCKETS.map((bucket) => (
-                <div key={bucket.key} className={`report-aging-cell${bucket.key === "d90plus" && summary.aging.d90plus > 0 ? " report-aging-danger" : ""}`}>
-                  <span>{bucket.label}</span>
-                  <strong>{money(summary.aging[bucket.key])}</strong>
-                </div>
-              ))}
-            </div>
-            {summary.aging.invoices.length > 0 && (
-              <table className="report-aging-table">
-                <thead>
-                  <tr>
-                    <th>{t("Invoice")}</th>
-                    <th>{t("Customer")}</th>
-                    <th>{t("Due")}</th>
-                    <th className="report-num">{t("Overdue")}</th>
-                    <th className="report-num">{t("Outstanding")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {summary.aging.invoices.map((invoice) => (
-                    <tr key={invoice.invoiceNumber}>
-                      <td>{invoice.invoiceNumber}</td>
-                      <td>{invoice.customerName}</td>
-                      <td>{invoice.dueDate}</td>
-                      <td className="report-num">{invoice.daysOverdue === 0 ? "-" : `${invoice.daysOverdue}d`}</td>
-                      <td className="report-num">{money(invoice.outstanding)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            {emailDraft && (
+              <div className="report-custom-range">
+                <label className="settings-field">
+                  <span>{t("Send to")}</span>
+                  <input
+                    type="email"
+                    maxLength={180}
+                    value={emailDraft.to}
+                    placeholder={t("name@example.com")}
+                    onChange={(event) => setEmailDraft({ ...emailDraft, to: event.target.value })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span>{t("Attached as")}</span>
+                  <select
+                    value={emailDraft.format}
+                    onChange={(event) => setEmailDraft({ ...emailDraft, format: event.target.value as ReportFormat })}
+                  >
+                    {REPORT_FORMATS.map((format) => (
+                      <option key={format} value={format}>{FORMAT_LABELS[format]}</option>
+                    ))}
+                  </select>
+                </label>
+                <button className="outline-button" type="button" onClick={() => void sendEmail()} disabled={sendingEmail || !emailDraft.to.trim()}>
+                  {sendingEmail ? t("Sending…") : t("Send")}
+                </button>
+              </div>
             )}
+            <div className="report-preview-page">
+              <header className="report-preview-head">
+                <strong>{preview.businessName || mainBusinessName}</strong>
+                <span>{preview.title}</span>
+              </header>
+              <dl className="report-preview-meta">
+                {preview.meta.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {preview.tables.map((table) => (
+                <section key={table.title}>
+                  <h3>{table.title}</h3>
+                  {table.rows.length ? (
+                    <table className="report-aging-table">
+                      {table.columns.length > 2 && (
+                        <thead>
+                          <tr>
+                            {table.columns.map((column, index) => (
+                              <th key={index} className={column.kind === "text" ? undefined : "report-num"}>{column.label}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                      )}
+                      <tbody>
+                        {table.rows.map((row, rowIndex) => (
+                          <tr key={rowIndex} className={row.bold ? "report-preview-total" : undefined}>
+                            {row.cells.map((cell, index) => (
+                              <td key={index} className={table.columns[index].kind === "text" ? undefined : "report-num"}>
+                                {table.columns[index].kind === "money" && typeof cell === "number" ? money(cell) : cell}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <p className="field-help">{preview.emptyText}</p>
+                  )}
+                </section>
+              ))}
+              {preview.tables.length === 0 && (
+                <p className="field-help">{t("No sections selected. Use the “Include” buttons above to add sections to the report.")}</p>
+              )}
+            </div>
           </article>
           )}
 
-          {enabledSections.length === 0 && (
-            <p className="field-help">{t("No sections selected. Use the “Include” buttons above to add sections to the report.")}</p>
-          )}
           {!hasActivity && enabledSections.length > 0 && (
             <p className="field-help">{t("No invoices or expenses fall in this range yet. Pick a wider period or issue an invoice to see figures here.")}</p>
           )}
