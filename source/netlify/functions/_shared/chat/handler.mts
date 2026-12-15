@@ -230,9 +230,9 @@ export async function handleChatRequest(req: Request, netlifyContext: { ip?: str
       sendCode: (email) => sendCodeEmail(accountId, facts.name, current, email),
       checkCode: (code) => redeemCode(current, code),
       bookings: () => current.bookings,
-      recordBooking: async (booking) => {
-        current.bookings = [...current.bookings, booking];
-        await saveBookings(current.id, current.bookings);
+      saveBookings: async (bookings) => {
+        current.bookings = bookings;
+        await saveBookings(current.id, bookings);
       },
     };
 

@@ -34,8 +34,8 @@ function context(options: { verifiedEmail?: string; asksHandedness?: boolean; ro
       return { ok: true, email: verified };
     },
     bookings: () => booked,
-    recordBooking: async (booking) => {
-      booked.push(booking);
+    saveBookings: async (bookings) => {
+      booked.splice(0, booked.length, ...bookings);
     },
   };
   return { ctx, calls, booked };
@@ -63,6 +63,8 @@ test("nothing is booked, and nothing is asked of the API, until the email is con
   const { ctx, calls } = context();
   await assert.rejects(() => tool("book_lesson").run(ASK, ctx), ChatToolError);
   await assert.rejects(() => tool("my_bookings").run({}, ctx), ChatToolError);
+  await assert.rejects(() => tool("move_booking").run({ booking_id: "appt-1", start: "2030-01-11T10:00" }, ctx), ChatToolError);
+  await assert.rejects(() => tool("cancel_booking").run({ booking_id: "appt-1" }, ctx), ChatToolError);
   assert.equal(calls.length, 0);
 });
 
@@ -135,6 +137,56 @@ test("a golf business is asked which way the player swings before booking", asyn
   assert.equal(calls.length, 0);
   await tool("book_lesson").run({ ...ASK, handedness: "left" }, ctx);
   assert.equal(calls[0].body!.handedness, "left");
+});
+
+// ---------------------------------------------------------------------------
+// Moving and cancelling
+// ---------------------------------------------------------------------------
+
+/** The API with one upcoming booking under the confirmed email. */
+const withOneBooking = (call: Call) => (call.method === "GET" ? { data: [BOOKING] } : BOOKING);
+
+test("only the visitor's own upcoming booking can be moved or cancelled", async () => {
+  const { ctx, calls } = context({ verifiedEmail: "sam@example.com", routes: withOneBooking });
+  await assert.rejects(() => tool("cancel_booking").run({ booking_id: "someone-elses" }, ctx), /not one of this visitor's/);
+  await assert.rejects(() => tool("move_booking").run({ booking_id: "someone-elses", start: "2030-01-11T10:00" }, ctx), /not one of this visitor's/);
+  // Looked for under the confirmed email both times, and nothing else asked.
+  assert.deepEqual(calls.map((call) => `${call.method} ${call.path}`), ["GET /bookings", "GET /bookings"]);
+  assert.equal(calls[0].query!.client_email, "sam@example.com");
+});
+
+test("a booking is moved under the public's rules", async () => {
+  const { ctx, calls } = context({ verifiedEmail: "sam@example.com", routes: withOneBooking });
+  const result: any = await tool("move_booking").run({ booking_id: "appt-1", start: "2030-01-11T10:00", as_coach: true, allow_outside_hours: true }, ctx);
+  assert.equal(result.moved, true);
+  const call = calls[1];
+  assert.equal(`${call.method} ${call.path}`, "POST /bookings/appt-1/reschedule");
+  assert.deepEqual(call.body, { start: "2030-01-10T21:00:00.000Z" });
+});
+
+test("a time that is taken moves nothing", async () => {
+  const { ctx } = context({
+    verifiedEmail: "sam@example.com",
+    routes: (call) => {
+      if (call.method === "GET") return { data: [BOOKING] };
+      throw new ApiError("conflict_error", "slot_unavailable", "That time is no longer available.");
+    },
+  });
+  await assert.rejects(() => tool("move_booking").run({ booking_id: "appt-1", start: "2030-01-11T10:00" }, ctx), /nothing was moved/);
+});
+
+test("a lesson cancelled in the chat can be booked again, and still counts", async () => {
+  const { ctx, calls, booked } = context({ verifiedEmail: "sam@example.com", routes: withOneBooking });
+  await tool("book_lesson").run(ASK, ctx);
+  const result: any = await tool("cancel_booking").run({ booking_id: "appt-1", reason: "Away that week" }, ctx);
+  assert.equal(result.cancelled, true);
+  const cancel = calls.find((call) => call.path === "/bookings/appt-1/cancel")!;
+  assert.match(cancel.body!.reason, /website chat: Away that week/);
+  assert.equal(booked[0].cancelled, true);
+  // The same time again is a new booking, not "already booked".
+  await tool("book_lesson").run(ASK, ctx);
+  assert.equal(calls.filter((call) => `${call.method} ${call.path}` === "POST /bookings").length, 2);
+  assert.equal(booked.length, 2);
 });
 
 // ---------------------------------------------------------------------------
