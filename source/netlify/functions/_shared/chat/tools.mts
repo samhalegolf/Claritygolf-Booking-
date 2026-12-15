@@ -38,6 +38,8 @@ export type ChatToolContext = {
   /** The public API's routes, as the business's website: public rules only. */
   call: RouteCall;
   timeZone: string;
+  /** A location's name, by its id. "" when it is not one of the business's. */
+  locationName: (id: string) => string;
   /** The booking page asks which way the player swings; so must the chat. */
   asksHandedness: boolean;
   /** The email the visitor has proved is theirs, or "". */
@@ -92,7 +94,7 @@ const NOT_VERIFIED =
 const findFreeTimes: ChatTool = {
   name: "find_free_times",
   description:
-    "The free start times for one lesson type, day by day. Times are 24-hour local time at the business. Call it whenever the visitor asks what is available, and again before offering a time you have not just seen: never offer a time from memory.",
+    "The free start times for one lesson type, day by day, with the location they are at. Times are 24-hour local time at the business. Call it whenever the visitor asks what is available, and again before offering a time you have not just seen: never offer a time from memory.",
   inputSchema: object(
     {
       lesson_type_id: { type: "string", description: "From the lesson types you were given." },
@@ -123,12 +125,15 @@ const findFreeTimes: ChatTool = {
       }
       throw error;
     }
-    const byDay = new Map<string, { date: string; weekday: string; times: string[] }>();
+    // One line for each day at each location, so "where is that?" has an answer.
+    const byDay = new Map<string, { date: string; weekday: string; location?: string; times: string[] }>();
     for (const slot of slots.data || []) {
       const local = instantToLocal(String(slot.start), String(slot.timezone || ctx.timeZone));
-      const day = byDay.get(local.date) || { date: local.date, weekday: local.weekday, times: [] };
+      const location = ctx.locationName(String(slot.location_id || ""));
+      const key = `${local.date} ${location}`;
+      const day = byDay.get(key) || { date: local.date, weekday: local.weekday, ...(location ? { location } : {}), times: [] };
       if (!day.times.includes(local.time)) day.times.push(local.time);
-      byDay.set(local.date, day);
+      byDay.set(key, day);
     }
     const free = [...byDay.values()];
     return free.length ? { free } : { free: [], note: "Nothing is free in those days. Offer to look at later dates." };

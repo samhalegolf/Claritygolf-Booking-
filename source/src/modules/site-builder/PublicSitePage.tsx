@@ -13,6 +13,7 @@
 // Privacy at /privacy...), and `fallback` is shown instead of "no page here"
 // whenever that site cannot be drawn (never published, or the read failed).
 
+import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { HOME_PAGE_SLUG, googleFontsUrl } from "../../../netlify/functions/_shared/site/document.mts";
@@ -123,6 +124,43 @@ export default function PublicSitePage({
     [current, pagePath],
   );
 
+  // A page the chat has brought up over the one being read, so the conversation stays where it is.
+  const [popup, setPopup] = useState<{ slug: string; site: PublicSite | null } | null>(null);
+  const openPopup = useCallback(
+    (pageSlug: string) => {
+      setPopup({ slug: pageSlug, site: null });
+      fetchPublicSite({ business, host, page: pageSlug })
+        .then((next) => setPopup((now) => (now?.slug === pageSlug ? { slug: pageSlug, site: next } : now)))
+        // A page that will not load in the pop-up is opened the ordinary way.
+        .catch(() => {
+          setPopup(null);
+          navigate(pageSlug);
+        });
+    },
+    [business, host, navigate],
+  );
+  const chatSitePage = useCallback(
+    (url: string) => {
+      let path = "";
+      try {
+        const address = new URL(url);
+        if (address.host !== window.location.host) return null;
+        path = address.pathname.replace(/\/+$/, "");
+      } catch {
+        return null;
+      }
+      const found = site?.pages.find((candidate) => pagePath(candidate.slug).replace(/\/+$/, "") === path);
+      return found ? { title: found.title || found.slug, open: () => openPopup(found.slug) } : null;
+    },
+    [site?.pages, pagePath, openPopup],
+  );
+  useEffect(() => {
+    if (!popup) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setPopup(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [popup]);
+
   // The tab's title, the description search engines quote, and the fonts.
   useEffect(() => {
     if (!site) return;
@@ -197,8 +235,42 @@ export default function PublicSitePage({
         busy={loading}
       />
       {/* Outside the renderer so it stays put, with its conversation, while pages change. */}
+      {popup ? (
+        <div className="site-popup" role="dialog" aria-modal="true" aria-label={popup.site?.page.title || ""} onClick={() => setPopup(null)}>
+          <div className="site-popup-card" onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="site-popup-close" aria-label={t("Close")} onClick={() => setPopup(null)}>
+              <X size={20} />
+            </button>
+            {popup.site ? (
+              <SiteRenderer
+                settings={popup.site.settings}
+                page={popup.site.page}
+                pages={popup.site.pages}
+                business={popup.site.business}
+                mode="public"
+                pagePath={pagePath}
+                // A link inside the pop-up is a real move to that page.
+                onNavigate={(pageSlug) => {
+                  setPopup(null);
+                  navigate(pageSlug);
+                }}
+                bare
+              />
+            ) : (
+              <Loading label="" />
+            )}
+          </div>
+        </div>
+      ) : null}
       {site.assistant?.enabled && !bookingHouse ? (
-        <ChatWidget greeting={site.assistant.greeting} theme={site.settings.theme} business={site.business.slug} host={host} />
+        <ChatWidget
+          greeting={site.assistant.greeting}
+          theme={site.settings.theme}
+          business={site.business.slug}
+          name={site.business.name}
+          host={host}
+          sitePage={chatSitePage}
+        />
       ) : null}
     </>
   );

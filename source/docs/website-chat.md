@@ -46,6 +46,12 @@ Everything else is the real thing: the same tools, ceilings and usage count. A l
 
 The business's name, locations, coaches, public lesson types and prices, and the coach's notes are given to it with every message, so it needs no tool to answer "how much is a lesson".
 
+It speaks as the business ("we", "our"), never about "the business" or where an answer came from, and it answers the question asked in a sentence or two rather than everything it knows. Free times come back with the location they are at.
+
+### Pages of the site
+
+The titles and addresses of the site's published pages (in the menu or not) are given to it too, so it can point to one: for something the chat cannot do itself, like booking at a venue that is not one of Clarity's locations and is booked through a widget embedded on a page. In the chat a link to a page of the site reads as the page's title and opens that page in a pop-up over the one being read, without its header and footer, so the conversation stays open. Any other link opens in a new tab.
+
 It **cannot** take payment, give a refund, or see or change anyone else's bookings. It only ever sees what the booking page already shows.
 
 ## How a visitor proves who they are

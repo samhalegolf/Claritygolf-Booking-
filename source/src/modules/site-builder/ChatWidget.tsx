@@ -10,11 +10,27 @@ import { useEffect, useRef, useState } from "react";
 
 import type { SiteTheme } from "../../../netlify/functions/_shared/site/document.mts";
 import { t } from "../../lib/i18n";
-import { MAX_CHAT_MESSAGE_LENGTH, useChatConversation, withLinks } from "./chatConversation";
+import { MAX_CHAT_MESSAGE_LENGTH, useChatConversation, withLinks, type ChatSitePage } from "./chatConversation";
 import { sendChatMessage } from "./siteApi";
 import { siteThemeStyle } from "./siteTheme";
 
-export function ChatWidget({ greeting: ownGreeting, theme, business, host }: { greeting: string; theme: SiteTheme; business: string; host?: string }) {
+export function ChatWidget({
+  greeting: ownGreeting,
+  theme,
+  business,
+  name,
+  host,
+  sitePage,
+}: {
+  greeting: string;
+  theme: SiteTheme;
+  business: string;
+  /** The business's name: the chat is its own, and says so at the top. */
+  name: string;
+  host?: string;
+  /** The page of this site an address leads to, if it is one. */
+  sitePage: (url: string) => ChatSitePage | null;
+}) {
   const [open, setOpen] = useState(false);
   const { lines, draft, setDraft, sending, error, send } = useChatConversation(`clarity-chat:${business || host || ""}`, (session, message) =>
     sendChatMessage({ business, host, session, message }),
@@ -38,7 +54,7 @@ export function ChatWidget({ greeting: ownGreeting, theme, business, host }: { g
       {open ? (
         <section className="site-chat-panel" role="dialog" aria-label={t("Chat with us")}>
           <header className="site-chat-head">
-            <strong>{t("Chat with us")}</strong>
+            <strong>{name || t("Chat with us")}</strong>
             <button type="button" className="site-chat-close" aria-label={t("Close chat")} onClick={() => setOpen(false)}>
               <X size={18} />
             </button>
@@ -47,7 +63,7 @@ export function ChatWidget({ greeting: ownGreeting, theme, business, host }: { g
             <p className="site-chat-line is-assistant">{greeting}</p>
             {lines.map((line, index) => (
               <p key={index} className={`site-chat-line is-${line.from}`}>
-                {line.from === "assistant" ? withLinks(line.text) : line.text}
+                {line.from === "assistant" ? withLinks(line.text, sitePage) : line.text}
               </p>
             ))}
             {sending ? <p className="site-chat-line is-assistant is-waiting">{t("Writing a reply…")}</p> : null}
