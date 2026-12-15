@@ -5428,7 +5428,6 @@
   "Writing a reply…": "Skriver ett svar…",
   "Answers are written by AI and can be wrong.": "Svaren är skrivna av AI och kan vara fel.",
   "Chat assistant": "Chattassistent",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "En chattbubbla i hörnet av varje sida. Den svarar på frågor om dina lektioner och priser, visar lediga tider och bokar lektioner. En besökare bekräftar sin e-post med en kod innan den bokar.",
   "Show the chat assistant on the site": "Visa chattassistenten på webbplatsen",
   "Greeting": "Hälsning",
   "What it should know": "Vad den ska veta",
@@ -5633,5 +5632,17 @@
   "Attached as": "Bifogas som",
   "Net {taxName} payable": "Netto {taxName} att betala",
   "Net {taxName} refund": "Netto {taxName} att få tillbaka",
-  "Outstanding invoices": "Utestående fakturor"
+  "Outstanding invoices": "Utestående fakturor",
+  "That kind of file cannot be read. Use a Word document (.docx), an EPUB or a plain text file. A PDF can be saved as one of those first.": "Den typen av fil kan inte läsas. Använd ett Word-dokument (.docx), en EPUB eller en ren textfil. En PDF kan först sparas som något av dem.",
+  "No words were found in that file.": "Ingen text hittades i filen.",
+  "That file could not be read. Save it again as a Word document (.docx) or plain text and try once more.": "Filen kunde inte läsas. Spara den igen som Word-dokument (.docx) eller ren text och försök en gång till.",
+  "Remove this from what the assistant reads?": "Ta bort detta från det assistenten läser?",
+  "Private reading": "Privat läsning",
+  "A book or handout for the assistant to answer from. It is not shown on your site and cannot be downloaded. The assistant answers in its own words, a few sentences at a time, and says where the answer came from. Your published articles are read already.": "En bok eller ett häfte som assistenten kan svara utifrån. Det visas inte på din sajt och kan inte laddas ner. Assistenten svarar med egna ord, några meningar åt gången, och säger varifrån svaret kommer. Dina publicerade artiklar läses redan.",
+  "About {count} words": "Ungefär {count} ord",
+  "Where to get it": "Var man får tag på den",
+  "Leave empty if it is not for sale. With a link, the assistant points people to it.": "Lämna tomt om den inte är till salu. Med en länk hänvisar assistenten dit.",
+  "Add a document": "Lägg till ett dokument",
+  "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB eller ren text. Bara texten sparas, inte filen.",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "En chattbubbla i hörnet på varje sida. Den svarar på frågor om dina lektioner och priser, visar lediga tider och bokar, flyttar och avbokar lektioner. En besökare bekräftar först sin e-post med en kod."
 }

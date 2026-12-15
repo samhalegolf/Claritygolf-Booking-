@@ -1,11 +1,11 @@
 # The website chat
 
-A chat bubble on a business's public website. It answers customers' questions about the business, shows free times, and books lessons.
+A chat bubble on a business's public website. It answers customers' questions about the business, shows free times, and books, moves and cancels lessons.
 
 - **Address:** `POST /api/chat`
 - **Code:** `netlify/functions/_shared/chat/` (server) and `src/modules/site-builder/ChatWidget.tsx` (the bubble)
 - **Tests:** `netlify/functions/_shared/chat/chat.test.mts`
-- **Tables:** `chat_sessions`, `chat_usage` (migration `20261211000300_website_chat`)
+- **Tables:** `chat_sessions`, `chat_usage` (migration `20261211000300_website_chat`), `chat_documents` (migration `20261215000100_chat_documents`)
 
 It is the customer's counterpart to the coach's [assistant connector](assistant-connector.md), and is built the same way: every tool is carried out by the public API's own routes, so a booking made in the chat is the booking the page would have made.
 
@@ -29,10 +29,13 @@ It is off for every business until its coach turns it on. Clarity's own sites ne
 | `check_email_code` | no | Checks the code they type back |
 | `book_lesson` | **yes** | Books a lesson under the confirmed email |
 | `my_bookings` | **yes** | The visitor's own upcoming bookings |
+| `move_booking` | **yes** | Moves one of those bookings to another free time |
+| `cancel_booking` | **yes** | Cancels one of those bookings |
+| `search_reading` | no | Searches the business's articles and private reading. Only offered when there is something to search |
 
 The business's name, locations, coaches, public lesson types and prices, and the coach's notes are given to it with every message, so it needs no tool to answer "how much is a lesson".
 
-It **cannot** move or cancel a booking, take payment, or see anyone else's bookings. It only ever sees what the booking page already shows.
+It **cannot** take payment, give a refund, or see or change anyone else's bookings. It only ever sees what the booking page already shows.
 
 ## How a visitor proves who they are
 
@@ -50,6 +53,29 @@ It follows the booking page's rules, never the coach's: public lesson types only
 The assistant is told to say the lesson, day, date, time and price back and wait for a yes. After booking, the usual confirmation email goes out, the coach is notified and a bay is held, exactly as for a booking from the page. The lesson note says "Booked from the website chat."
 
 Asking for the same lesson twice in one conversation books it once.
+
+## How it moves and cancels
+
+The same as the link in the visitor's confirmation email: their own upcoming bookings, at any time before the lesson. Clarity has no notice period, so the chat has none either. What a late cancellation costs is the business's to say, in **What it should know**.
+
+- The booking is looked up among the upcoming bookings under the confirmed email before anything is changed, so the model cannot name someone else's.
+- A move is to a free time inside the open hours; the lesson keeps its type and length.
+- The assistant says the lesson and time back and waits for a yes, as it does for a booking.
+- The usual emails go out, the coach is notified and the bay is moved or released, as for any other move or cancellation. A cancelled lesson's note says the customer cancelled in the website chat.
+- A lesson booked and then cancelled in one conversation still counts towards its three bookings.
+
+## Questions about playing better
+
+The assistant does not give advice of its own. It answers from what the business has written, and always ends by saying a lesson is the best way to get the right answer, with an offer to look at free times. With nothing to answer from, that is the whole answer.
+
+What it can search (`reading.mts`):
+
+- **Published articles.** Every published page of kind *article*, read from the site as it is published now. Nothing to set up. An answer gives the article's title and its link.
+- **Private reading.** A book or handout the coach uploads under **Chat assistant › Private reading** (Word, EPUB or plain text; up to 5 documents of 1,500,000 characters each). The file is read in the coach's browser and only its words are stored (`chat_documents`); they are never sent to a browser again. It is not part of the site's draft: it is the assistant's to read as soon as it is added. Each document can carry a link to where it is sold.
+
+The search is a plain word match, not a language model: each source is cut into passages of about 900 characters, and the three that share the question's rarer words come back. It costs nothing and works in any language.
+
+The assistant is told never to quote private reading, list its contents or summarise a chapter, and to answer in two to four sentences. That makes pulling a book out of it slow and unrewarding; with the message ceilings below it cannot be made impossible.
 
 ## What stops it being abused
 
@@ -74,7 +100,6 @@ Asking for the same lesson twice in one conversation books it once.
 
 ## Not built yet
 
-- Moving or cancelling a booking in the chat.
 - Paying in the chat. The booking is confirmed first and paid the usual way.
 - The bubble on the booking page itself or in the player portal: it is on coach websites only.
 - A per-plan limit, or billing a business for its own usage.

@@ -27,9 +27,12 @@ import type { ApiPrincipal } from "../public-api/keys.mts";
 import { coachObject, loadCatalog, locationObject, serviceObject, type Catalog } from "../public-api/serialize.mts";
 import { playerSessionTokenFromRequest } from "../session-tokens.mts";
 import { readSettingsMap } from "../settings-store.mts";
-import { accountIdForHostname, readSite } from "../site/store.mts";
+import { HOME_PAGE_SLUG, type SitePage } from "../site/document.mts";
+import { accountIdForHostname, listPublishedPages, readSite } from "../site/store.mts";
 import { cleanEmail, cleanString, env } from "../values.mts";
+import { listChatDocuments, readChatDocuments } from "./documents.mts";
 import { answer, type BusinessFacts, type CreateMessage } from "./engine.mts";
+import { pageText, searchReading, type ReadingSource } from "./reading.mts";
 import {
   CODE_MINUTES,
   MAX_MESSAGES_PER_CHAT,
@@ -64,13 +67,29 @@ async function resolveBusiness(req: Request, body: Record<string, unknown>) {
   const business = cleanString(body.business, "", 120);
   if (business) {
     const account = await resolvePublicAccount(business);
-    return account ? { accountId: account.id, slug: account.slug || business } : null;
+    return account ? { accountId: account.id, slug: account.slug || business, host: "" } : null;
   }
   const host = cleanString(body.host || req.headers.get("host") || "", "", 253).toLowerCase().replace(/:\d+$/, "");
   const accountId = host ? await accountIdForHostname(host) : "";
   if (!accountId) return null;
   const account = await resolvePublicAccount(accountId);
-  return account ? { accountId: account.id, slug: account.slug || accountId } : null;
+  return account ? { accountId: account.id, slug: account.slug || accountId, host } : null;
+}
+
+/**
+ * The site's published articles as the assistant searches them, each with
+ * the address it is read at: the business's own domain, or its site on
+ * Clarity's.
+ */
+export function articleSources(pages: SitePage[], site: { origin: string; slug: string; host: string }): ReadingSource[] {
+  const address = (pageSlug: string) => {
+    const home = pageSlug === HOME_PAGE_SLUG;
+    return site.host ? `https://${site.host}${home ? "/" : `/${pageSlug}`}` : `${site.origin}/${site.slug}/site${home ? "" : `/${pageSlug}`}`;
+  };
+  return pages
+    .filter((page) => page.kind === "article")
+    .map((page): ReadingSource => ({ kind: "article", title: page.title, link: address(page.slug), text: pageText(page) }))
+    .filter((source) => source.text);
 }
 
 function priceText(service: ReturnType<typeof serviceObject>) {
@@ -79,7 +98,7 @@ function priceText(service: ReturnType<typeof serviceObject>) {
 }
 
 /** What the assistant is told about the business: only what its booking page already shows. */
-export function businessFacts(catalog: Catalog, account: Record<string, any>, slug: string, notes: string): BusinessFacts {
+export function businessFacts(catalog: Catalog, account: Record<string, any>, slug: string, notes: string, reading: BusinessFacts["reading"] = { articles: 0, privateTitles: [] }): BusinessFacts {
   const lessonTypes = catalog.services
     .map((service) => serviceObject(service, catalog))
     .filter((service) => service.bookable_online)
@@ -110,6 +129,7 @@ export function businessFacts(catalog: Catalog, account: Record<string, any>, sl
       .filter((location) => location.active)
       .map((location) => ({ name: location.name, address: location.address })),
     notes,
+    reading,
   };
 }
 
@@ -170,7 +190,7 @@ export async function handleChatRequest(req: Request, netlifyContext: { ip?: str
 
   const business = await resolveBusiness(req, body);
   if (!business) return refuse(404, "not_found", "There is no chat at this address.");
-  const { accountId, slug } = business;
+  const { accountId, slug, host } = business;
   const site = await readSite(accountId);
   const assistant = site?.publishedSettings?.assistant;
   if (!assistant?.enabled) return refuse(404, "chat_off", "There is no chat at this address.");
@@ -216,9 +236,18 @@ export async function handleChatRequest(req: Request, netlifyContext: { ip?: str
     const principal = websitePrincipal(accountId);
     let catalogPromise: Promise<Catalog> | null = null;
     const catalog = () => (catalogPromise ||= loadCatalog(accountId, true));
-    const [loaded, settings] = await Promise.all([catalog(), readSettingsMap(accountId)]);
+    const [loaded, settings, pages, documents] = await Promise.all([
+      catalog(),
+      readSettingsMap(accountId),
+      listPublishedPages(accountId),
+      listChatDocuments(accountId),
+    ]);
     const account = coachAccountFromSettings(settings, accountId) as Record<string, any>;
-    const facts = businessFacts(loaded, account, slug, assistant.notes);
+    const articles = articleSources(pages, { origin: new URL(req.url).origin, slug, host });
+    const facts = businessFacts(loaded, account, slug, assistant.notes, {
+      articles: articles.length,
+      privateTitles: documents.map((document) => document.title),
+    });
     const current = session;
 
     const tools: ChatToolContext = {
@@ -230,9 +259,15 @@ export async function handleChatRequest(req: Request, netlifyContext: { ip?: str
       sendCode: (email) => sendCodeEmail(accountId, facts.name, current, email),
       checkCode: (code) => redeemCode(current, code),
       bookings: () => current.bookings,
-      recordBooking: async (booking) => {
-        current.bookings = [...current.bookings, booking];
-        await saveBookings(current.id, current.bookings);
+      saveBookings: async (bookings) => {
+        current.bookings = bookings;
+        await saveBookings(current.id, bookings);
+      },
+      // The private reading's words are only fetched when a question needs them.
+      searchReading: async (query) => {
+        const reading = documents.length ? await readChatDocuments(accountId) : [];
+        const sources = [...articles, ...reading.map((entry): ReadingSource => ({ kind: "private", title: entry.title, link: entry.link, text: entry.body }))];
+        return searchReading(sources, query);
       },
     };
 

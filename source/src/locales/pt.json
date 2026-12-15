@@ -5428,7 +5428,6 @@
   "Writing a reply…": "A escrever uma resposta…",
   "Answers are written by AI and can be wrong.": "As respostas são escritas por IA e podem estar erradas.",
   "Chat assistant": "Assistente de chat",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Um balão de chat no canto de cada página. Responde a perguntas sobre as suas aulas e preços, mostra horários livres e marca aulas. O visitante confirma o seu email com um código antes de marcar.",
   "Show the chat assistant on the site": "Mostrar o assistente de chat no site",
   "Greeting": "Saudação",
   "What it should know": "O que deve saber",
@@ -5633,5 +5632,17 @@
   "Attached as": "Anexado como",
   "Net {taxName} payable": "{taxName} líquido a pagar",
   "Net {taxName} refund": "{taxName} líquido a receber",
-  "Outstanding invoices": "Faturas pendentes"
+  "Outstanding invoices": "Faturas pendentes",
+  "That kind of file cannot be read. Use a Word document (.docx), an EPUB or a plain text file. A PDF can be saved as one of those first.": "Esse tipo de ficheiro não pode ser lido. Use um documento Word (.docx), um EPUB ou um ficheiro de texto simples. Um PDF pode ser guardado primeiro num desses formatos.",
+  "No words were found in that file.": "Não foi encontrado texto nesse ficheiro.",
+  "That file could not be read. Save it again as a Word document (.docx) or plain text and try once more.": "Não foi possível ler o ficheiro. Guarde-o de novo como documento Word (.docx) ou texto simples e tente outra vez.",
+  "Remove this from what the assistant reads?": "Remover isto do que o assistente lê?",
+  "Private reading": "Leitura privada",
+  "A book or handout for the assistant to answer from. It is not shown on your site and cannot be downloaded. The assistant answers in its own words, a few sentences at a time, and says where the answer came from. Your published articles are read already.": "Um livro ou material de apoio a partir do qual o assistente responde. Não é mostrado no seu site nem pode ser descarregado. O assistente responde pelas suas próprias palavras, poucas frases de cada vez, e diz de onde vem a resposta. Os seus artigos publicados já são lidos.",
+  "About {count} words": "Cerca de {count} palavras",
+  "Where to get it": "Onde o obter",
+  "Leave empty if it is not for sale. With a link, the assistant points people to it.": "Deixe vazio se não estiver à venda. Com uma ligação, o assistente encaminha as pessoas para lá.",
+  "Add a document": "Adicionar um documento",
+  "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB ou texto simples. Só o texto é guardado, não o ficheiro.",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "Um balão de chat no canto de cada página. Responde a perguntas sobre as suas aulas e preços, mostra horários livres e marca, muda e cancela aulas. O visitante confirma primeiro o e-mail com um código."
 }

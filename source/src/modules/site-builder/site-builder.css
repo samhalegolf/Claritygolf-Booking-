@@ -285,6 +285,53 @@
   color: var(--c-muted);
 }
 
+/* The chat assistant's private reading: a short list and one way to add to it. */
+.site-reading {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--c-border-soft);
+}
+
+.site-reading-title {
+  font-size: 13px;
+}
+
+.site-reading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.site-reading-row span {
+  display: grid;
+  min-width: 0;
+}
+
+.site-reading-row b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.site-reading-row em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+.site-reading-add {
+  display: grid;
+  gap: 10px;
+}
+
+.site-reading-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .site-fieldset {
   display: grid;
   gap: 10px;

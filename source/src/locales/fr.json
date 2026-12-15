@@ -5428,7 +5428,6 @@
   "Writing a reply…": "Rédaction d'une réponse…",
   "Answers are written by AI and can be wrong.": "Les réponses sont rédigées par une IA et peuvent être inexactes.",
   "Chat assistant": "Assistant de chat",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Une bulle de chat dans le coin de chaque page. Elle répond aux questions sur vos cours et vos tarifs, affiche les créneaux libres et réserve des cours. Le visiteur confirme son e-mail avec un code avant toute réservation.",
   "Show the chat assistant on the site": "Afficher l'assistant de chat sur le site",
   "Greeting": "Message d'accueil",
   "What it should know": "Ce qu'il doit savoir",
@@ -5633,5 +5632,17 @@
   "Attached as": "Joint au format",
   "Net {taxName} payable": "{taxName} nette à payer",
   "Net {taxName} refund": "{taxName} nette à récupérer",
-  "Outstanding invoices": "Factures impayées"
+  "Outstanding invoices": "Factures impayées",
+  "That kind of file cannot be read. Use a Word document (.docx), an EPUB or a plain text file. A PDF can be saved as one of those first.": "Ce type de fichier ne peut pas être lu. Utilisez un document Word (.docx), un EPUB ou un fichier texte brut. Un PDF peut d'abord être enregistré sous l'un de ces formats.",
+  "No words were found in that file.": "Aucun texte n'a été trouvé dans ce fichier.",
+  "That file could not be read. Save it again as a Word document (.docx) or plain text and try once more.": "Ce fichier n'a pas pu être lu. Enregistrez-le à nouveau en document Word (.docx) ou en texte brut, puis réessayez.",
+  "Remove this from what the assistant reads?": "Retirer ceci de ce que lit l'assistant ?",
+  "Private reading": "Lecture privée",
+  "A book or handout for the assistant to answer from. It is not shown on your site and cannot be downloaded. The assistant answers in its own words, a few sentences at a time, and says where the answer came from. Your published articles are read already.": "Un livre ou un support à partir duquel l'assistant répond. Il n'apparaît pas sur votre site et ne peut pas être téléchargé. L'assistant répond avec ses propres mots, quelques phrases à la fois, et indique d'où vient la réponse. Vos articles publiés sont déjà lus.",
+  "About {count} words": "Environ {count} mots",
+  "Where to get it": "Où se le procurer",
+  "Leave empty if it is not for sale. With a link, the assistant points people to it.": "Laissez vide s'il n'est pas en vente. Avec un lien, l'assistant y dirige les visiteurs.",
+  "Add a document": "Ajouter un document",
+  "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB ou texte brut. Seul le texte est conservé, pas le fichier.",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "Une bulle de chat dans le coin de chaque page. Elle répond aux questions sur vos cours et vos tarifs, montre les créneaux libres et réserve, déplace et annule des cours. Le visiteur confirme d'abord son e-mail avec un code."
 }

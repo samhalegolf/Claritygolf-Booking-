@@ -12,15 +12,23 @@
  *   - Who the visitor is. The email a booking is made under is the one the
  *     visitor proved by typing back a code (or their signed-in player
  *     account). The model cannot supply it.
- *   - Whether they may book. book_lesson and my_bookings refuse until that
- *     has happened, whatever the conversation says.
+ *   - Whether they may book. book_lesson, my_bookings, move_booking and
+ *     cancel_booking refuse until that has happened, whatever the
+ *     conversation says.
+ *   - Whose booking it is. A booking is only moved or cancelled after it has
+ *     been found among the upcoming bookings under the confirmed email.
  */
 import { ApiError } from "../public-api/http.mts";
 import { instantToLocal, localToInstant } from "../assistant/time.mts";
 import type { RouteCall } from "../assistant/tools.mts";
+import type { ReadingHit } from "./reading.mts";
 
-/** What the chat has booked in this conversation, so the same request cannot book twice. */
-export type ChatBooking = { booking_id: string; lesson_type_id: string; start: string };
+/**
+ * What the chat has booked in this conversation, so the same request cannot
+ * book twice. One cancelled here stays on the list, so it still counts towards
+ * the ceiling, but no longer stands in the way of booking that time again.
+ */
+export type ChatBooking = { booking_id: string; lesson_type_id: string; start: string; cancelled?: boolean };
 
 export type CodeSendResult = { sent: boolean; reason?: "invalid_email" | "too_many" | "not_sent" };
 
@@ -37,7 +45,9 @@ export type ChatToolContext = {
   sendCode: (email: string) => Promise<CodeSendResult>;
   checkCode: (code: string) => Promise<CodeCheckResult>;
   bookings: () => ChatBooking[];
-  recordBooking: (booking: ChatBooking) => Promise<void>;
+  saveBookings: (bookings: ChatBooking[]) => Promise<void>;
+  /** The passages of the business's articles and private reading that best answer a question. */
+  searchReading: (query: string) => Promise<ReadingHit[]>;
 };
 
 export type ChatTool = {
@@ -196,7 +206,7 @@ const bookLesson: ChatTool = {
     }
     const start = toInstant(required(args, "start", 60), ctx.timeZone, "start");
 
-    const already = ctx.bookings().find((entry) => entry.lesson_type_id === serviceId && entry.start === start);
+    const already = ctx.bookings().find((entry) => !entry.cancelled && entry.lesson_type_id === serviceId && entry.start === start);
     if (already) {
       return { booked: true, note: "This was already booked earlier in this chat. Nothing new was booked.", booking_id: already.booking_id };
     }
@@ -229,7 +239,7 @@ const bookLesson: ChatTool = {
       if (error instanceof ApiError && error.status < 500) throw new ChatToolError(`${error.message} Nothing was booked.`);
       throw error;
     }
-    await ctx.recordBooking({ booking_id: String(booking.id), lesson_type_id: serviceId, start });
+    await ctx.saveBookings([...ctx.bookings(), { booking_id: String(booking.id), lesson_type_id: serviceId, start }]);
     return {
       booked: true,
       ...briefBooking(booking),
@@ -238,6 +248,26 @@ const bookLesson: ChatTool = {
   },
 };
 
+/** The visitor's upcoming bookings: the only ones the chat may show, move or cancel. */
+async function upcomingBookings(ctx: ChatToolContext, email: string, limit: number): Promise<any[]> {
+  const list = await ctx.call("GET", "/bookings", {
+    query: { client_email: email, start_after: new Date().toISOString(), status: "booked", limit: String(limit) },
+  });
+  return list.data || [];
+}
+
+/** The booking to change, once it is known to be the visitor's own. */
+async function ownBooking(args: Record<string, unknown>, ctx: ChatToolContext) {
+  const email = ctx.verifiedEmail();
+  if (!email) throw new ChatToolError(NOT_VERIFIED);
+  const bookingId = required(args, "booking_id", 160);
+  const booking = (await upcomingBookings(ctx, email, 100)).find((entry) => String(entry.id) === bookingId);
+  if (!booking) {
+    throw new ChatToolError("That is not one of this visitor's upcoming bookings, so nothing was changed. Look them up with my_bookings.");
+  }
+  return booking;
+}
+
 const myBookings: ChatTool = {
   name: "my_bookings",
   description: "The visitor's own upcoming bookings, under their confirmed email. Only after their email is confirmed.",
@@ -245,12 +275,98 @@ const myBookings: ChatTool = {
   async run(_args, ctx) {
     const email = ctx.verifiedEmail();
     if (!email) throw new ChatToolError(NOT_VERIFIED);
-    const list = await ctx.call("GET", "/bookings", {
-      query: { client_email: email, start_after: new Date().toISOString(), status: "booked", limit: "10" },
-    });
-    const bookings = (list.data || []).map(briefBooking);
+    const bookings = (await upcomingBookings(ctx, email, 10)).map(briefBooking);
     return bookings.length ? { bookings } : { bookings: [], note: "Nothing upcoming is booked under this email." };
   },
 };
 
-export const CHAT_TOOLS: ChatTool[] = [findFreeTimes, sendEmailCode, checkEmailCode, bookLesson, myBookings];
+const moveBooking: ChatTool = {
+  name: "move_booking",
+  description:
+    "Move one of the visitor's own upcoming bookings to another free time; the lesson keeps its type and length. Find it with my_bookings and the new time with find_free_times first. Only after you have said the old and the new day, date and time back to them and they have said yes. They are emailed the change.",
+  inputSchema: object(
+    {
+      booking_id: { type: "string", description: "From my_bookings." },
+      start: { type: "string", description: "The new start: a free time from find_free_times, as local time like 2026-12-17T10:00." },
+    },
+    ["booking_id", "start"],
+  ),
+  async run(args, ctx) {
+    const current = await ownBooking(args, ctx);
+    const start = toInstant(required(args, "start", 60), ctx.timeZone, "start");
+    if (Date.parse(start) <= Date.now()) throw new ChatToolError("'start' is in the past, so nothing was moved. Check the date with the visitor.");
+    let booking: any;
+    try {
+      booking = await ctx.call("POST", `/bookings/${encodeURIComponent(String(current.id))}/reschedule`, { body: { start } });
+    } catch (error) {
+      if (error instanceof ApiError && error.type === "conflict_error") {
+        if (error.code === "resource_full") {
+          throw new ChatToolError("No bay or room is free at that time, so nothing was moved. Offer another time from find_free_times.");
+        }
+        throw new ChatToolError("That time is not free, so nothing was moved. Offer another time from find_free_times.");
+      }
+      if (error instanceof ApiError && error.status < 500) throw new ChatToolError(`${error.message} Nothing was moved.`);
+      throw error;
+    }
+    await ctx.saveBookings(ctx.bookings().map((entry) => (entry.booking_id === String(current.id) ? { ...entry, start } : entry)));
+    return {
+      moved: true,
+      ...briefBooking(booking),
+      note: "An email with the new time is on its way to the visitor. Tell them the 'when' exactly as written.",
+    };
+  },
+};
+
+const cancelBooking: ChatTool = {
+  name: "cancel_booking",
+  description:
+    "Cancel one of the visitor's own upcoming bookings. Find it with my_bookings first. Only after you have said the lesson type, day, date and time back to them and they have said yes to cancelling. They are emailed that it is cancelled. Refunds and credits are the business's to decide, not yours.",
+  inputSchema: object(
+    {
+      booking_id: { type: "string", description: "From my_bookings." },
+      reason: { type: "string", description: "Why, if the visitor said, in their own words." },
+    },
+    ["booking_id"],
+  ),
+  async run(args, ctx) {
+    const current = await ownBooking(args, ctx);
+    const reason = text(args.reason, 200);
+    let booking: any;
+    try {
+      booking = await ctx.call("POST", `/bookings/${encodeURIComponent(String(current.id))}/cancel`, {
+        body: { reason: ["the customer cancelled in the website chat", reason].filter(Boolean).join(": ") },
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.status < 500) throw new ChatToolError(`${error.message} Nothing was cancelled.`);
+      throw error;
+    }
+    await ctx.saveBookings(ctx.bookings().map((entry) => (entry.booking_id === String(current.id) ? { ...entry, cancelled: true } : entry)));
+    return { cancelled: true, ...briefBooking(booking), note: "An email saying it is cancelled is on its way to the visitor." };
+  },
+};
+
+export const SEARCH_READING = "search_reading";
+
+const NOTHING_READ =
+  "Nothing on this was found. Do not answer from your own knowledge. Say this is best worked out in a lesson, and offer to look at free times.";
+
+const searchReading: ChatTool = {
+  name: SEARCH_READING,
+  description:
+    "Search what the business has written (its articles, and any private reading such as its book) for a question about playing or practising better. Give the subject in a few plain words, like 'slice driver' or 'practice routine putting'. Returns the passages that fit best. Not for prices, bookings or anything about the business itself: that is already in front of you.",
+  inputSchema: object({ query: { type: "string", description: "The subject of the question, in a few words." } }, ["query"]),
+  async run(args, ctx) {
+    const hits = await ctx.searchReading(required(args, "query", 200));
+    if (!hits.length) return { found: [], note: NOTHING_READ };
+    return {
+      found: hits.map((hit) =>
+        hit.kind === "article"
+          ? { from: "article", title: hit.title, link: hit.link, passage: hit.passage }
+          : { from: "private reading", title: hit.title, ...(hit.link ? { where_to_get_it: hit.link } : {}), passage: hit.passage },
+      ),
+      note: "If none of these answers the question, treat it as nothing found. Never copy a passage from private reading: answer in your own words.",
+    };
+  },
+};
+
+export const CHAT_TOOLS: ChatTool[] = [findFreeTimes, sendEmailCode, checkEmailCode, bookLesson, myBookings, moveBooking, cancelBooking, searchReading];

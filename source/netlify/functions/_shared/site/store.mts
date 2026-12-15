@@ -376,13 +376,26 @@ export async function readPublishedSite(accountId: string, slug: string): Promis
   if (!accountId) return null;
   const site = await readSite(accountId);
   if (!site?.publishedSettings) return null;
+  const pages = await listPublishedPages(accountId);
+  const wanted = slug || HOME_PAGE_SLUG;
+  const page = pages.find((candidate) => candidate.slug === wanted) || null;
+  return {
+    settings: site.publishedSettings,
+    pages: pages.map(sitePageCard),
+    page,
+  };
+}
+
+/** Every published page with its content, in menu order. Empty for a site that is not public. */
+export async function listPublishedPages(accountId: string): Promise<SitePage[]> {
+  if (!accountId) return [];
   const rows = (await db().sql`
     SELECT id, slug, title, kind, in_nav, sort_order, published_document
     FROM site_pages
     WHERE account_id = ${accountId} AND published_document IS NOT NULL
     ORDER BY sort_order ASC, created_at ASC
   `) as Array<Pick<PageRow, "id" | "slug" | "title" | "kind" | "in_nav" | "sort_order" | "published_document">>;
-  const pages = rows.map((row) => {
+  return rows.map((row) => {
     const published = parseJson(row.published_document) as Record<string, unknown>;
     const meta = cleanSitePageMeta({
       id: row.id,
@@ -394,13 +407,6 @@ export async function readPublishedSite(accountId: string, slug: string): Promis
     });
     return { ...meta, content: cleanSitePageContent(published) };
   });
-  const wanted = slug || HOME_PAGE_SLUG;
-  const page = pages.find((candidate) => candidate.slug === wanted) || null;
-  return {
-    settings: site.publishedSettings,
-    pages: pages.map(sitePageCard),
-    page,
-  };
 }
 
 // --- Messages from the contact form -----------------------------------------
