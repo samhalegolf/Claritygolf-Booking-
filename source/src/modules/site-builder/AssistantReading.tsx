@@ -1,35 +1,24 @@
 // The chat assistant's private reading: a book or a handout the coach wants
 // it to answer from, without putting it on the site.
 //
-// Apart from the rest of the editor on purpose. It is not part of the site's
-// draft and is never published: a document is the assistant's to read the
-// moment it is added, and gone the moment it is removed.
+// Not saved with the settings beside it: a document is the assistant's to
+// read the moment it is added, and gone the moment it is removed.
 
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useState, type ChangeEvent } from "react";
 
 import { t } from "../../lib/i18n";
 import { DOCUMENT_FILE_TYPES, DocumentReadError, documentText } from "./documentText";
 import { TextInput } from "./fields";
-import { addAssistantDocument, fetchAssistantDocuments, removeAssistantDocument, type AssistantDocument } from "./siteApi";
+import { addAssistantDocument, removeAssistantDocument, type AssistantDocument } from "./siteApi";
 
 type Picked = { title: string; link: string; text: string };
 
 const words = (characters: number) => Math.max(1, Math.round(characters / 6 / 100) * 100).toLocaleString();
 
-export function AssistantReading({ onError }: { onError: (message: string) => void }) {
-  const [documents, setDocuments] = useState<AssistantDocument[] | null>(null);
+export function AssistantReading({ initial, onError }: { initial: AssistantDocument[]; onError: (message: string) => void }) {
+  const [documents, setDocuments] = useState(initial);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    fetchAssistantDocuments()
-      .then((list) => live && setDocuments(list))
-      .catch(() => live && setDocuments([]));
-    return () => {
-      live = false;
-    };
-  }, []);
 
   const fail = (error: unknown) => onError(error instanceof Error ? error.message : t("That did not work. Try again in a moment."));
 
@@ -60,7 +49,7 @@ export function AssistantReading({ onError }: { onError: (message: string) => vo
     setBusy(true);
     try {
       const added = await addAssistantDocument(picked);
-      setDocuments((current) => [...(current || []), added]);
+      setDocuments((current) => [...current, added]);
       setPicked(null);
     } catch (error) {
       fail(error);
@@ -73,7 +62,7 @@ export function AssistantReading({ onError }: { onError: (message: string) => vo
     if (!window.confirm(t("Remove this from what the assistant reads?"))) return;
     try {
       await removeAssistantDocument(document.id);
-      setDocuments((current) => (current || []).filter((entry) => entry.id !== document.id));
+      setDocuments((current) => current.filter((entry) => entry.id !== document.id));
     } catch (error) {
       fail(error);
     }
@@ -85,7 +74,7 @@ export function AssistantReading({ onError }: { onError: (message: string) => vo
       <p className="site-field-help">
         {t("A book or handout for the assistant to answer from. It is not shown on your site and cannot be downloaded. The assistant answers in its own words, a few sentences at a time, and says where the answer came from. Your published articles are read already.")}
       </p>
-      {(documents || []).map((document) => (
+      {documents.map((document) => (
         <div className="site-reading-row" key={document.id}>
           <span>
             <b>{document.title}</b>
@@ -120,7 +109,7 @@ export function AssistantReading({ onError }: { onError: (message: string) => vo
       ) : (
         <label className="outline-button logo-upload">
           {busy ? t("Reading…") : t("Add a document")}
-          <input type="file" accept={DOCUMENT_FILE_TYPES} disabled={busy || documents === null} onChange={(event) => void pick(event)} />
+          <input type="file" accept={DOCUMENT_FILE_TYPES} disabled={busy} onChange={(event) => void pick(event)} />
         </label>
       )}
       <p className="site-field-help">{t("Word (.docx), EPUB or plain text. Only the words are kept, not the file.")}</p>

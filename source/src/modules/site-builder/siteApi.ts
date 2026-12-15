@@ -8,6 +8,7 @@
 import { apiFetch } from "../auth/apiFetch";
 import { t } from "../../lib/i18n";
 import type { SitePage, SitePageCard, SitePageContent, SitePageMeta, SiteSettings } from "../../../netlify/functions/_shared/site/document.mts";
+import type { ChatAssistant } from "../../../netlify/functions/_shared/chat/settings.mts";
 import type { OnlineGiftCard } from "../../../netlify/functions/_shared/online-shop.mts";
 
 export type SiteDomainView = {
@@ -49,6 +50,8 @@ export type PublicSite = {
   page: SitePage;
   pages: SitePageCard[];
   business: { slug: string; name: string; logo: string; showLogo: boolean };
+  /** Whether the page shows the chat bubble, and how it says hello. */
+  assistant: { enabled: boolean; greeting: string };
 };
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -139,21 +142,35 @@ export async function removeSiteDomain(id: string): Promise<void> {
 }
 
 /** The stranger's read. No session, cached at the CDN. */
-// --- The chat assistant's private reading ---------------------------------------
+// --- The chat assistant (Settings › Chat assistant) -----------------------------
+//
+// The coach's own business, always: these never go to a Studio target.
 
 /** What the coach sees of a document: never its words. */
 export type AssistantDocument = { id: string; title: string; link: string; characters: number; createdAt: string };
 
-export async function fetchAssistantDocuments(): Promise<AssistantDocument[]> {
-  return (await readJson<{ documents: AssistantDocument[] }>(await editorCall("/assistant/documents"))).documents;
+export async function fetchAssistant(): Promise<{ assistant: ChatAssistant; documents: AssistantDocument[] }> {
+  return readJson(await apiFetch("/api/site/assistant"));
+}
+
+export async function saveAssistant(assistant: ChatAssistant): Promise<ChatAssistant> {
+  return (await readJson<{ assistant: ChatAssistant }>(await apiFetch("/api/site/assistant", jsonInit("PUT", { assistant })))).assistant;
 }
 
 export async function addAssistantDocument(input: { title: string; link: string; text: string }): Promise<AssistantDocument> {
-  return (await readJson<{ document: AssistantDocument }>(await editorCall("/assistant/documents", jsonInit("POST", input)))).document;
+  return (await readJson<{ document: AssistantDocument }>(await apiFetch("/api/site/assistant/documents", jsonInit("POST", input)))).document;
 }
 
 export async function removeAssistantDocument(id: string): Promise<void> {
-  await readJson(await editorCall(`/assistant/documents?id=${encodeURIComponent(id)}`, { method: "DELETE" }));
+  await readJson(await apiFetch(`/api/site/assistant/documents?id=${encodeURIComponent(id)}`, { method: "DELETE" }));
+}
+
+/**
+ * One message to the coach's own assistant, to try it: answered whether or
+ * not the site shows the chat, and from `notes` as they are on screen.
+ */
+export async function sendChatPreview(input: { session: string; message: string; notes: string }): Promise<{ session: string; reply: string }> {
+  return readJson(await apiFetch("/api/chat", jsonInit("POST", { ...input, preview: true })));
 }
 
 export async function fetchPublicSite(query: { host?: string; business?: string; page: string }): Promise<PublicSite> {

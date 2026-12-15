@@ -1,4 +1,4 @@
-import { Check, FlaskConical, Globe, Pencil, Webhook, X } from "lucide-react";
+import { Check, FlaskConical, Globe, MessageCircle, Pencil, Webhook, X } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -410,6 +410,9 @@ export const SETTINGS_SECTIONS: Array<{
   // /<business>/site and on the business's own domain. Admin only, because
   // it is the business's public face.
   { key: "website", label: t("Website"), icon: Globe, adminOnly: true },
+  // The chat bubble on that website. Its own section, not a panel of the
+  // website editor: it is switched on, told things and tried, not designed.
+  { key: "chat", label: t("Chat assistant"), icon: MessageCircle, adminOnly: true },
   { key: "services", label: t("Lesson types"), icon: ClarityServices },
   { key: "practice", label: t("Practice"), icon: ClarityLessonsProgrammes },
   // Two questions, two sections. Notifications is "what do we say" — the
@@ -443,6 +446,7 @@ export type SettingsTab =
   | "business"
   | "booking"
   | "website"
+  | "chat"
   | "services"
   | "practice"
   | "notifications"

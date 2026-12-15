@@ -578,6 +578,7 @@ const BookingSettingsPanel = lazy(() =>
   import("./modules/settings/BookingSettingsPanel").then((module) => ({ default: module.BookingSettingsPanel })),
 );
 const SiteBuilderPanel = lazy(() => import("./modules/site-builder/SiteBuilderPanel"));
+const ChatAssistantPanel = lazy(() => import("./modules/site-builder/ChatAssistantPanel"));
 const PlayerBookingEmbedPanel = lazy(() =>
   import("./modules/settings/PlayerBookingEmbedPanel").then((module) => ({ default: module.PlayerBookingEmbedPanel })),
 );
@@ -2689,7 +2690,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
 
   useEffect(() => {
     if (isAdminUser) return;
-    if (["business", "website", "notifications", "email-sms", "account", "developer"].includes(settingsTab)) {
+    if (["business", "website", "chat", "notifications", "email-sms", "account", "developer"].includes(settingsTab)) {
       setSettingsTab("services");
     }
   }, [isAdminUser, settingsTab]);
@@ -18062,6 +18063,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                     editing={websiteEditing}
                     onEditingChange={setWebsiteEditing}
                   />
+                </Suspense>
+              ) : null}
+              {/* Own tab only: it reads the assistant's settings on mount. */}
+              {isAdminUser && settingsTab === "chat" ? (
+                <Suspense fallback={<Loading what={t("your chat assistant")} />}>
+                  <ChatAssistantPanel onToast={(message) => setToast({ message })} />
                 </Suspense>
               ) : null}
               {/* Own tab only: it reads keys and webhook endpoints on mount. */}

@@ -5644,5 +5644,8 @@
   "Leave empty if it is not for sale. With a link, the assistant points people to it.": "Laat leeg als het niet te koop is. Met een link verwijst de assistent mensen ernaar.",
   "Add a document": "Document toevoegen",
   "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB of platte tekst. Alleen de tekst wordt bewaard, niet het bestand.",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "Een chatbel in de hoek van elke pagina. Hij beantwoordt vragen over je lessen en prijzen, toont vrije tijden en boekt, verzet en annuleert lessen. Een bezoeker bevestigt eerst het e-mailadres met een code."
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "Een chatbel in de hoek van elke pagina. Hij beantwoordt vragen over je lessen en prijzen, toont vrije tijden en boekt, verzet en annuleert lessen. Een bezoeker bevestigt eerst het e-mailadres met een code.",
+  "your chat assistant": "je chatassistent",
+  "Try it": "Probeer het",
+  "This is the real assistant, answering from what is on the left, saved or not. A lesson you book, move or cancel here is real, and so are its emails.": "Dit is de echte assistent, die antwoordt op basis van wat links staat, opgeslagen of niet. Een les die je hier boekt, verzet of annuleert is echt, en de e-mails ook."
 }

@@ -4,10 +4,11 @@ import { purgeCache } from "@netlify/functions";
 import { requireCoachActor, resolvePublicAccount } from "./_shared/coach-auth.mts";
 import { coachAccountFromSettings } from "./_shared/coach-account.mts";
 import { ChatDocumentError, addChatDocument, deleteChatDocument, listChatDocuments } from "./_shared/chat/documents.mts";
+import { CHAT_ASSISTANT_SETTING, chatAssistantFrom, cleanChatAssistant } from "./_shared/chat/settings.mts";
 import { json } from "./_shared/http.mts";
 import { readSandboxAccount } from "./_shared/sandbox.mts";
 import { deliverEmail } from "./_shared/email-delivery.mts";
-import { db, readSettingsMap } from "./_shared/settings-store.mts";
+import { db, readSettingsMap, setSetting } from "./_shared/settings-store.mts";
 import { cleanEmail, cleanString } from "./_shared/values.mts";
 import { BUSINESS_ONLY_PRESETS, HOME_PAGE_SLUG, SITE_PAGE_PRESETS, cleanPageSlug, sitePageFaqSchema, sitePageMeta } from "./_shared/site/document.mts";
 import { bringPictures, importSquarespaceSite, replacePictureUrls } from "./_shared/site/import-squarespace.mts";
@@ -285,11 +286,14 @@ async function handlePublic(req: Request) {
     logo: logo.startsWith("data:image/") && logo.length < 400_000 ? logo : "",
     showLogo: settings.brandShowLogo !== "false",
   };
+  const assistant = chatAssistantFrom(settings);
   const body = {
     settings: site.settings,
     page: site.page,
     pages: site.pages,
     business,
+    // Whether the page shows the chat bubble, and how it says hello. What the coach told it stays on the server.
+    assistant: { enabled: assistant.enabled, greeting: assistant.greeting },
     // What the edge writes into the served HTML for crawlers and link previews.
     meta: { ...sitePageMeta({ page: site.page, business }), kind: site.page.kind, faqSchema: sitePageFaqSchema(site.page) },
   };
@@ -408,11 +412,25 @@ async function editorAction(accountId: string, action: string, req: Request, url
     return json({ site: siteView(saved.site), pages: saved.pages.map(pageView), moved: brought.moved, report: brought.report });
   }
 
-  // The chat assistant's private reading. Kept apart from the site's draft: it
-  // is never published, and the assistant reads it as soon as it is added.
+  // The chat assistant (Settings › Chat assistant). Not part of the site's
+  // draft: what is saved here is how the chat behaves from then on.
+  if (forBusiness && action === "assistant") {
+    if (req.method === "GET") {
+      const [settings, documents] = await Promise.all([readSettingsMap(accountId), listChatDocuments(accountId)]);
+      return json({ assistant: chatAssistantFrom(settings), documents });
+    }
+    if (req.method === "PUT") {
+      const assistant = cleanChatAssistant((await readBody(req)).assistant);
+      await setSetting(accountId, CHAT_ASSISTANT_SETTING, JSON.stringify(assistant));
+      // The page says whether to show the bubble, and the page is cached.
+      await purgePublicSite(accountId);
+      return json({ assistant });
+    }
+  }
+
+  // Its private reading: read by the assistant as soon as it is added.
   if (forBusiness && action === "assistant/documents") {
     try {
-      if (req.method === "GET") return json({ documents: await listChatDocuments(accountId) });
       if (req.method === "POST") {
         const body = await readBody(req);
         return json({ document: await addChatDocument(accountId, { title: body.title, link: body.link, text: body.text }) }, 201);

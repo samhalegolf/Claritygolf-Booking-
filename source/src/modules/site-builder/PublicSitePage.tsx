@@ -197,8 +197,8 @@ export default function PublicSitePage({
         busy={loading}
       />
       {/* Outside the renderer so it stays put, with its conversation, while pages change. */}
-      {site.settings.assistant.enabled && !bookingHouse ? (
-        <ChatWidget assistant={site.settings.assistant} theme={site.settings.theme} business={site.business.slug} host={host} />
+      {site.assistant?.enabled && !bookingHouse ? (
+        <ChatWidget greeting={site.assistant.greeting} theme={site.settings.theme} business={site.business.slug} host={host} />
       ) : null}
     </>
   );

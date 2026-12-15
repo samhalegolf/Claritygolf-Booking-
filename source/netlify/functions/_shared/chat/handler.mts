@@ -5,7 +5,9 @@
  *
  * In order, for every message:
  *
- *   1. Which business, and has it turned the assistant on (Settings › Website).
+ *   1. Which business, and has it turned the assistant on (Settings › Chat
+ *      assistant). Or, with `preview`, the signed-in coach trying their own:
+ *      on or off, and with the notes on their screen rather than the saved ones.
  *   2. The ceilings: per visitor, per business a minute, per business a day.
  *      Anyone can type into this, and every message costs money.
  *   3. The conversation the browser's token names, or a new one.
@@ -16,7 +18,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 import { readPlayerSession } from "../../booking-core.mts";
-import { resolvePublicAccount } from "../coach-auth.mts";
+import { requireCoachActor, resolvePublicAccount } from "../coach-auth.mts";
 import { coachAccountFromSettings } from "../coach-account.mts";
 import { deliverEmail } from "../email-delivery.mts";
 import { json, visitorKey } from "../http.mts";
@@ -28,7 +30,7 @@ import { coachObject, loadCatalog, locationObject, serviceObject, type Catalog }
 import { playerSessionTokenFromRequest } from "../session-tokens.mts";
 import { readSettingsMap } from "../settings-store.mts";
 import { HOME_PAGE_SLUG, type SitePage } from "../site/document.mts";
-import { accountIdForHostname, listPublishedPages, readSite } from "../site/store.mts";
+import { accountIdForHostname, listPublishedPages } from "../site/store.mts";
 import { cleanEmail, cleanString, env } from "../values.mts";
 import { listChatDocuments, readChatDocuments } from "./documents.mts";
 import { answer, type BusinessFacts, type CreateMessage } from "./engine.mts";
@@ -49,6 +51,7 @@ import {
   saveConversation,
   type ChatSession,
 } from "./session.mts";
+import { chatAssistantFrom, cleanChatAssistant } from "./settings.mts";
 import type { ChatToolContext } from "./tools.mts";
 
 export const CHAT_PATH = "/api/chat";
@@ -74,6 +77,14 @@ async function resolveBusiness(req: Request, body: Record<string, unknown>) {
   if (!accountId) return null;
   const account = await resolvePublicAccount(accountId);
   return account ? { accountId: account.id, slug: account.slug || accountId, host } : null;
+}
+
+/** The coach's own business, for a preview. Null for anyone who is not signed in as one of its admins. */
+async function resolveOwnBusiness(req: Request) {
+  const actor = await requireCoachActor(req).catch(() => null);
+  if (!actor?.isAdmin) return null;
+  const account = await resolvePublicAccount(actor.accountId);
+  return { accountId: actor.accountId, slug: account?.slug || actor.accountId, host: "" };
 }
 
 /**
@@ -188,12 +199,17 @@ export async function handleChatRequest(req: Request, netlifyContext: { ip?: str
   if (!message) return refuse(400, "invalid", "Type a message first.");
   if (message.length > MAX_MESSAGE_LENGTH) return refuse(400, "too_long", "That message is too long. Please shorten it.");
 
-  const business = await resolveBusiness(req, body);
-  if (!business) return refuse(404, "not_found", "There is no chat at this address.");
+  const preview = body.preview === true;
+  const business = preview ? await resolveOwnBusiness(req) : await resolveBusiness(req, body);
+  if (!business) {
+    return preview ? refuse(401, "unauthorized", "Sign in to try the chat.") : refuse(404, "not_found", "There is no chat at this address.");
+  }
   const { accountId, slug, host } = business;
-  const site = await readSite(accountId);
-  const assistant = site?.publishedSettings?.assistant;
-  if (!assistant?.enabled) return refuse(404, "chat_off", "There is no chat at this address.");
+  const settings = await readSettingsMap(accountId);
+  const saved = chatAssistantFrom(settings);
+  if (!preview && !saved.enabled) return refuse(404, "chat_off", "There is no chat at this address.");
+  // A preview answers from what the coach has typed, saved or not.
+  const notes = preview && typeof body.notes === "string" ? cleanChatAssistant({ notes: body.notes }).notes : saved.notes;
   if (!env("ANTHROPIC_API_KEY")) {
     console.error("chat:missing_anthropic_key");
     return refuse(503, "unavailable", "The chat is not available just now.");
@@ -236,15 +252,14 @@ export async function handleChatRequest(req: Request, netlifyContext: { ip?: str
     const principal = websitePrincipal(accountId);
     let catalogPromise: Promise<Catalog> | null = null;
     const catalog = () => (catalogPromise ||= loadCatalog(accountId, true));
-    const [loaded, settings, pages, documents] = await Promise.all([
+    const [loaded, pages, documents] = await Promise.all([
       catalog(),
-      readSettingsMap(accountId),
       listPublishedPages(accountId),
       listChatDocuments(accountId),
     ]);
     const account = coachAccountFromSettings(settings, accountId) as Record<string, any>;
     const articles = articleSources(pages, { origin: new URL(req.url).origin, slug, host });
-    const facts = businessFacts(loaded, account, slug, assistant.notes, {
+    const facts = businessFacts(loaded, account, slug, notes, {
       articles: articles.length,
       privateTitles: documents.map((document) => document.title),
     });
