@@ -1982,6 +1982,12 @@ h3.site-heading {
   color: var(--site-surface-text);
 }
 
+.site-chat-line a {
+  color: inherit;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
 .site-chat-line.is-visitor {
   align-self: flex-end;
   border-bottom-right-radius: 4px;

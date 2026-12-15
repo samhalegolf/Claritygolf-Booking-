@@ -3,6 +3,7 @@ import { purgeCache } from "@netlify/functions";
 
 import { requireCoachActor, resolvePublicAccount } from "./_shared/coach-auth.mts";
 import { coachAccountFromSettings } from "./_shared/coach-account.mts";
+import { ChatDocumentError, addChatDocument, deleteChatDocument, listChatDocuments } from "./_shared/chat/documents.mts";
 import { json } from "./_shared/http.mts";
 import { readSandboxAccount } from "./_shared/sandbox.mts";
 import { deliverEmail } from "./_shared/email-delivery.mts";
@@ -405,6 +406,25 @@ async function editorAction(accountId: string, action: string, req: Request, url
     });
     await sweepUnusedSiteImages(accountId, await siteImageUrlsInUse(accountId));
     return json({ site: siteView(saved.site), pages: saved.pages.map(pageView), moved: brought.moved, report: brought.report });
+  }
+
+  // The chat assistant's private reading. Kept apart from the site's draft: it
+  // is never published, and the assistant reads it as soon as it is added.
+  if (forBusiness && action === "assistant/documents") {
+    try {
+      if (req.method === "GET") return json({ documents: await listChatDocuments(accountId) });
+      if (req.method === "POST") {
+        const body = await readBody(req);
+        return json({ document: await addChatDocument(accountId, { title: body.title, link: body.link, text: body.text }) }, 201);
+      }
+      if (req.method === "DELETE") {
+        await deleteChatDocument(accountId, cleanString(url.searchParams.get("id"), "", 80));
+        return json({ ok: true });
+      }
+    } catch (error) {
+      if (error instanceof ChatDocumentError) return json({ error: "invalid", message: error.message }, 400);
+      throw error;
+    }
   }
 
   if (action === "domains" && req.method === "POST") {

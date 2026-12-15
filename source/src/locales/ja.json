@@ -5431,7 +5431,6 @@
   "Writing a reply…": "返信を作成中…",
   "Answers are written by AI and can be wrong.": "回答はAIが作成しており、誤りを含む場合があります。",
   "Chat assistant": "チャットアシスタント",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "各ページの隅に表示されるチャットボタンです。レッスンや料金についての質問に答え、空き時間を案内し、レッスンを予約します。予約の前に、訪問者はコードでメールアドレスを確認します。",
   "Show the chat assistant on the site": "サイトにチャットアシスタントを表示する",
   "Greeting": "あいさつ",
   "What it should know": "知っておいてほしいこと",
@@ -5628,5 +5627,17 @@
   "A week": "1週間",
   "A month": "1か月",
   "A quarter": "四半期",
-  "A financial year": "会計年度"
+  "A financial year": "会計年度",
+  "That kind of file cannot be read. Use a Word document (.docx), an EPUB or a plain text file. A PDF can be saved as one of those first.": "この種類のファイルは読み込めません。Word文書（.docx）、EPUB、またはテキストファイルをお使いください。PDFは先にいずれかの形式で保存してください。",
+  "No words were found in that file.": "このファイルに文章が見つかりませんでした。",
+  "That file could not be read. Save it again as a Word document (.docx) or plain text and try once more.": "ファイルを読み込めませんでした。Word文書（.docx）またはテキスト形式で保存し直して、もう一度お試しください。",
+  "Remove this from what the assistant reads?": "アシスタントが読む資料からこれを削除しますか？",
+  "Private reading": "非公開の資料",
+  "A book or handout for the assistant to answer from. It is not shown on your site and cannot be downloaded. The assistant answers in its own words, a few sentences at a time, and says where the answer came from. Your published articles are read already.": "アシスタントが回答の参考にする本や配布資料です。サイトには表示されず、ダウンロードもできません。アシスタントは自分の言葉で数文ずつ答え、どの資料に基づくかを伝えます。公開済みの記事はすでに読み込まれています。",
+  "About {count} words": "約{count}語",
+  "Where to get it": "入手先",
+  "Leave empty if it is not for sale. With a link, the assistant points people to it.": "販売していない場合は空欄のままにしてください。リンクがあれば、アシスタントがそこへ案内します。",
+  "Add a document": "資料を追加",
+  "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word（.docx）、EPUB、またはテキスト。保存されるのは文章だけで、ファイルは保存されません。",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "すべてのページの隅に表示されるチャットです。レッスンや料金の質問に答え、空き時間を表示し、レッスンの予約・変更・キャンセルを行います。訪問者は最初にコードでメールアドレスを確認します。"
 }

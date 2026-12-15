@@ -6,7 +6,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { ApiError } from "../public-api/http.mts";
 import type { Catalog } from "../public-api/serialize.mts";
 import { answer, systemPrompt, type BusinessFacts, type CreateMessage } from "./engine.mts";
-import { businessFacts } from "./handler.mts";
+import { articleSources, businessFacts } from "./handler.mts";
+import { passagesOf, searchReading, type ReadingSource } from "./reading.mts";
 import { CHAT_TOOLS, ChatToolError, MAX_BOOKINGS_PER_CHAT, type ChatBooking, type ChatToolContext } from "./tools.mts";
 
 const ZONE = "Pacific/Auckland";
@@ -14,7 +15,7 @@ const ZONE = "Pacific/Auckland";
 type Call = { method: string; path: string; query?: Record<string, string>; body?: Record<string, any> };
 
 /** A stand-in for the public API and the session, recording what the tools ask of them. */
-function context(options: { verifiedEmail?: string; asksHandedness?: boolean; routes?: (call: Call) => unknown } = {}) {
+function context(options: { verifiedEmail?: string; asksHandedness?: boolean; routes?: (call: Call) => unknown; reading?: ReadingSource[] } = {}) {
   const calls: Call[] = [];
   const booked: ChatBooking[] = [];
   let verified = options.verifiedEmail || "";
@@ -37,6 +38,7 @@ function context(options: { verifiedEmail?: string; asksHandedness?: boolean; ro
     saveBookings: async (bookings) => {
       booked.splice(0, booked.length, ...bookings);
     },
+    searchReading: async (query) => searchReading(options.reading || [], query),
   };
   return { ctx, calls, booked };
 }
@@ -243,6 +245,92 @@ test("the assistant is told only what the booking page shows", () => {
   assert.match(prompt, /Park out the back\./);
   assert.match(prompt, /not confirmed yet/);
   assert.match(systemPrompt(facts, "sam@example.com"), /already confirmed: sam@example\.com/);
+});
+
+// ---------------------------------------------------------------------------
+// Articles and private reading
+// ---------------------------------------------------------------------------
+
+const READING: ReadingSource[] = [
+  {
+    kind: "article",
+    title: "Fixing a slice",
+    link: "https://example.com/articles/slice",
+    text: "A slice comes from an open club face at impact.\n\nStrengthen your grip and feel the face close through the ball.",
+  },
+  {
+    kind: "private",
+    title: "The Clarity Method",
+    link: "https://example.com/shop",
+    text: "Chapter 3. Putting is decided by start line and speed.\n\nPractise three-foot putts through a gate before anything else.",
+  },
+];
+
+test("a question finds the passage that shares its rarer words", () => {
+  const [putting] = searchReading(READING, "how do I get better at my putts?");
+  assert.equal(putting.title, "The Clarity Method");
+  assert.match(putting.passage, /three-foot putts/);
+  const [slice] = searchReading(READING, "slicing the driver");
+  assert.equal(slice.link, "https://example.com/articles/slice");
+  assert.deepEqual(searchReading(READING, "chipping from bunkers"), []);
+  assert.deepEqual(searchReading(READING, "?"), []);
+});
+
+test("a long text is cut into passages a paragraph or so long", () => {
+  const passages = passagesOf(Array.from({ length: 40 }, (_, index) => `Paragraph ${index} is one sentence of ordinary length about the swing.`).join("\n\n"));
+  assert.ok(passages.length > 2);
+  assert.ok(passages.every((passage) => passage.length <= 900));
+  // One endless paragraph is still cut.
+  assert.ok(passagesOf("word ".repeat(1000)).every((passage) => passage.length <= 900));
+});
+
+test("the search says where each passage came from, and what to do with nothing", async () => {
+  const { ctx } = context({ reading: READING });
+  const found: any = await tool("search_reading").run({ query: "putting practice" }, ctx);
+  assert.deepEqual(
+    { from: found.found[0].from, title: found.found[0].title, where: found.found[0].where_to_get_it },
+    { from: "private reading", title: "The Clarity Method", where: "https://example.com/shop" },
+  );
+  assert.match(found.note, /Never copy/);
+  const nothing: any = await tool("search_reading").run({ query: "bunkers" }, ctx);
+  assert.deepEqual(nothing.found, []);
+  assert.match(nothing.note, /best worked out in a lesson/);
+});
+
+test("published articles are searched at the address a visitor reads them", () => {
+  const pages: any[] = [
+    { slug: "home", title: "Home", kind: "page", content: { summary: "", blocks: [{ type: "text", heading: "Welcome", body: "Hello" }] } },
+    {
+      slug: "articles/slice",
+      title: "Fixing a slice",
+      kind: "article",
+      content: { summary: "Why the ball curves.", blocks: [{ type: "text", heading: "", body: "Open face.", image: { url: "https://cdn.example/x.jpg", alt: "" } }] },
+    },
+  ];
+  const onClarity = articleSources(pages, { origin: "https://claritygolf.app", slug: "sam-hale", host: "" });
+  assert.deepEqual(onClarity, [
+    { kind: "article", title: "Fixing a slice", link: "https://claritygolf.app/sam-hale/site/articles/slice", text: "Why the ball curves.\n\nOpen face." },
+  ]);
+  assert.equal(articleSources(pages, { origin: "https://claritygolf.app", slug: "sam-hale", host: "samhale.golf" })[0].link, "https://samhale.golf/articles/slice");
+});
+
+test("the search is only offered, and only described, when there is something to search", async () => {
+  const { ctx } = context();
+  const offered: string[][] = [];
+  const create: CreateMessage = async (params) => {
+    offered.push((params.tools || []).map((entry) => entry.name));
+    return reply([{ type: "text", text: "Hi." }], "end_turn");
+  };
+  await answer({ history: [], message: "Hi", facts: FACTS, tools: ctx, create });
+  const withReading = { ...FACTS, reading: { articles: 2, privateTitles: ["The Clarity Method"] } };
+  await answer({ history: [], message: "Hi", facts: withReading, tools: ctx, create });
+  assert.equal(offered[0].includes("search_reading"), false);
+  assert.equal(offered[1].includes("search_reading"), true);
+  assert.match(systemPrompt(FACTS, ""), /do not give advice of your own/);
+  const prompt = systemPrompt(withReading, "");
+  assert.match(prompt, /2 published articles and private reading \(The Clarity Method\)/);
+  assert.match(prompt, /Never quote it/);
+  assert.match(prompt, /offer to look at free times/);
 });
 
 // ---------------------------------------------------------------------------

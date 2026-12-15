@@ -136,7 +136,7 @@ export function AssistantInspector({ assistant, onChange }: { assistant: SiteAss
   return (
     <>
       <p className="site-field-help">
-        {t("A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.")}
+        {t("A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.")}
       </p>
       <ToggleInput label={t("Show the chat assistant on the site")} checked={assistant.enabled} onChange={(enabled) => onChange({ ...assistant, enabled })} />
       <TextInput label={t("Greeting")} value={assistant.greeting} maxLength={300} placeholder={t("Hi! Ask me anything about lessons, or I can book one for you.")} onChange={(greeting) => onChange({ ...assistant, greeting })} />

@@ -5431,7 +5431,6 @@
   "Writing a reply…": "Piszę odpowiedź…",
   "Answers are written by AI and can be wrong.": "Odpowiedzi pisze AI i mogą być błędne.",
   "Chat assistant": "Asystent czatu",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Dymek czatu w rogu każdej strony. Odpowiada na pytania o lekcje i ceny, pokazuje wolne terminy i rezerwuje lekcje. Odwiedzający potwierdza swój e-mail kodem, zanim dokona rezerwacji.",
   "Show the chat assistant on the site": "Pokaż asystenta czatu na stronie",
   "Greeting": "Powitanie",
   "What it should know": "Co powinien wiedzieć",
@@ -5628,5 +5627,17 @@
   "A week": "Tydzień",
   "A month": "Miesiąc",
   "A quarter": "Kwartał",
-  "A financial year": "Rok finansowy"
+  "A financial year": "Rok finansowy",
+  "That kind of file cannot be read. Use a Word document (.docx), an EPUB or a plain text file. A PDF can be saved as one of those first.": "Tego rodzaju pliku nie da się odczytać. Użyj dokumentu Word (.docx), pliku EPUB lub zwykłego pliku tekstowego. PDF można najpierw zapisać w jednym z tych formatów.",
+  "No words were found in that file.": "W tym pliku nie znaleziono tekstu.",
+  "That file could not be read. Save it again as a Word document (.docx) or plain text and try once more.": "Nie udało się odczytać pliku. Zapisz go ponownie jako dokument Word (.docx) lub zwykły tekst i spróbuj jeszcze raz.",
+  "Remove this from what the assistant reads?": "Usunąć to z materiałów, które czyta asystent?",
+  "Private reading": "Materiały prywatne",
+  "A book or handout for the assistant to answer from. It is not shown on your site and cannot be downloaded. The assistant answers in its own words, a few sentences at a time, and says where the answer came from. Your published articles are read already.": "Książka lub materiały, na podstawie których asystent odpowiada. Nie są pokazywane na Twojej stronie i nie można ich pobrać. Asystent odpowiada własnymi słowami, po kilka zdań, i mówi, skąd pochodzi odpowiedź. Opublikowane artykuły są już czytane.",
+  "About {count} words": "Około {count} słów",
+  "Where to get it": "Gdzie to dostać",
+  "Leave empty if it is not for sale. With a link, the assistant points people to it.": "Zostaw puste, jeśli nie jest na sprzedaż. Dzięki linkowi asystent kieruje do niego ludzi.",
+  "Add a document": "Dodaj dokument",
+  "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB lub zwykły tekst. Zapisywany jest tylko tekst, nie plik.",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "Dymek czatu w rogu każdej strony. Odpowiada na pytania o lekcje i ceny, pokazuje wolne terminy oraz rezerwuje, przenosi i odwołuje lekcje. Odwiedzający najpierw potwierdza swój e-mail kodem."
 }

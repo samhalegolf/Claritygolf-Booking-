@@ -5431,7 +5431,6 @@
   "Writing a reply…": "Skriver et svar…",
   "Answers are written by AI and can be wrong.": "Svarene er skrevet av KI og kan være feil.",
   "Chat assistant": "Chatassistent",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "En chatboble i hjørnet av hver side. Den svarer på spørsmål om timene og prisene dine, viser ledige tider og bestiller timer. En besøkende bekrefter e-posten sin med en kode før den bestiller.",
   "Show the chat assistant on the site": "Vis chatassistenten på nettstedet",
   "Greeting": "Hilsen",
   "What it should know": "Hva den bør vite",
@@ -5628,5 +5627,17 @@
   "A week": "En uke",
   "A month": "En måned",
   "A quarter": "Et kvartal",
-  "A financial year": "Et regnskapsår"
+  "A financial year": "Et regnskapsår",
+  "That kind of file cannot be read. Use a Word document (.docx), an EPUB or a plain text file. A PDF can be saved as one of those first.": "Den typen fil kan ikke leses. Bruk et Word-dokument (.docx), en EPUB eller en ren tekstfil. En PDF kan først lagres som en av disse.",
+  "No words were found in that file.": "Fant ingen tekst i filen.",
+  "That file could not be read. Save it again as a Word document (.docx) or plain text and try once more.": "Filen kunne ikke leses. Lagre den på nytt som Word-dokument (.docx) eller ren tekst, og prøv en gang til.",
+  "Remove this from what the assistant reads?": "Fjerne dette fra det assistenten leser?",
+  "Private reading": "Privat lesestoff",
+  "A book or handout for the assistant to answer from. It is not shown on your site and cannot be downloaded. The assistant answers in its own words, a few sentences at a time, and says where the answer came from. Your published articles are read already.": "En bok eller et hefte som assistenten kan svare ut fra. Det vises ikke på nettstedet ditt og kan ikke lastes ned. Assistenten svarer med egne ord, noen få setninger om gangen, og sier hvor svaret kommer fra. De publiserte artiklene dine leses allerede.",
+  "About {count} words": "Omtrent {count} ord",
+  "Where to get it": "Hvor man får den",
+  "Leave empty if it is not for sale. With a link, the assistant points people to it.": "La stå tomt hvis den ikke er til salgs. Med en lenke viser assistenten folk dit.",
+  "Add a document": "Legg til et dokument",
+  "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB eller ren tekst. Bare teksten lagres, ikke filen.",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "En chatboble i hjørnet av hver side. Den svarer på spørsmål om timene og prisene dine, viser ledige tider og booker, flytter og avbestiller timer. En besøkende bekrefter først e-posten sin med en kode."
 }

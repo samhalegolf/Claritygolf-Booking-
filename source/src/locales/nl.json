@@ -5431,7 +5431,6 @@
   "Writing a reply…": "Antwoord wordt geschreven…",
   "Answers are written by AI and can be wrong.": "Antwoorden zijn geschreven door AI en kunnen onjuist zijn.",
   "Chat assistant": "Chatassistent",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Een chatballon in de hoek van elke pagina. Hij beantwoordt vragen over je lessen en prijzen, toont vrije tijden en boekt lessen. Een bezoeker bevestigt zijn e-mailadres met een code voordat er wordt geboekt.",
   "Show the chat assistant on the site": "Chatassistent op de site tonen",
   "Greeting": "Begroeting",
   "What it should know": "Wat hij moet weten",
@@ -5628,5 +5627,17 @@
   "A week": "Een week",
   "A month": "Een maand",
   "A quarter": "Een kwartaal",
-  "A financial year": "Een boekjaar"
+  "A financial year": "Een boekjaar",
+  "That kind of file cannot be read. Use a Word document (.docx), an EPUB or a plain text file. A PDF can be saved as one of those first.": "Dat soort bestand kan niet worden gelezen. Gebruik een Word-document (.docx), een EPUB of een bestand met platte tekst. Een pdf kun je eerst als een van die opslaan.",
+  "No words were found in that file.": "Er is geen tekst gevonden in dat bestand.",
+  "That file could not be read. Save it again as a Word document (.docx) or plain text and try once more.": "Het bestand kon niet worden gelezen. Sla het opnieuw op als Word-document (.docx) of platte tekst en probeer het nog eens.",
+  "Remove this from what the assistant reads?": "Dit verwijderen uit wat de assistent leest?",
+  "Private reading": "Privéleesmateriaal",
+  "A book or handout for the assistant to answer from. It is not shown on your site and cannot be downloaded. The assistant answers in its own words, a few sentences at a time, and says where the answer came from. Your published articles are read already.": "Een boek of hand-out waaruit de assistent kan antwoorden. Het staat niet op je site en kan niet worden gedownload. De assistent antwoordt in eigen woorden, een paar zinnen per keer, en zegt waar het antwoord vandaan komt. Je gepubliceerde artikelen worden al gelezen.",
+  "About {count} words": "Ongeveer {count} woorden",
+  "Where to get it": "Waar het te krijgen is",
+  "Leave empty if it is not for sale. With a link, the assistant points people to it.": "Laat leeg als het niet te koop is. Met een link verwijst de assistent mensen ernaar.",
+  "Add a document": "Document toevoegen",
+  "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB of platte tekst. Alleen de tekst wordt bewaard, niet het bestand.",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "Een chatbel in de hoek van elke pagina. Hij beantwoordt vragen over je lessen en prijzen, toont vrije tijden en boekt, verzet en annuleert lessen. Een bezoeker bevestigt eerst het e-mailadres met een code."
 }

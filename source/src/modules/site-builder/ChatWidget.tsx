@@ -19,6 +19,24 @@ type Kept = { session: string; lines: Line[] };
 
 const MAX_LENGTH = 1000;
 
+/** A reply with its links made links. The assistant writes plain text, and an address in it is written out in full. */
+function withLinks(text: string) {
+  return text.split(/(https?:\/\/[^\s<>"]+)/g).map((part, index) => {
+    if (index % 2 === 0) return part;
+    // A full stop or bracket after an address is the sentence's, not the address's.
+    const url = part.replace(/[.,;:!?)\]]+$/, "");
+    const here = url.startsWith(`${window.location.origin}/`);
+    return (
+      <span key={index}>
+        <a href={url} {...(here ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
+          {url}
+        </a>
+        {part.slice(url.length)}
+      </span>
+    );
+  });
+}
+
 function readKept(key: string): Kept {
   try {
     const kept = JSON.parse(window.sessionStorage.getItem(key) || "null") as Kept | null;
@@ -92,7 +110,7 @@ export function ChatWidget({ assistant, theme, business, host }: { assistant: Si
             <p className="site-chat-line is-assistant">{greeting}</p>
             {kept.lines.map((line, index) => (
               <p key={index} className={`site-chat-line is-${line.from}`}>
-                {line.text}
+                {line.from === "assistant" ? withLinks(line.text) : line.text}
               </p>
             ))}
             {sending ? <p className="site-chat-line is-assistant is-waiting">{t("Writing a reply…")}</p> : null}

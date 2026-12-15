@@ -139,6 +139,23 @@ export async function removeSiteDomain(id: string): Promise<void> {
 }
 
 /** The stranger's read. No session, cached at the CDN. */
+// --- The chat assistant's private reading ---------------------------------------
+
+/** What the coach sees of a document: never its words. */
+export type AssistantDocument = { id: string; title: string; link: string; characters: number; createdAt: string };
+
+export async function fetchAssistantDocuments(): Promise<AssistantDocument[]> {
+  return (await readJson<{ documents: AssistantDocument[] }>(await editorCall("/assistant/documents"))).documents;
+}
+
+export async function addAssistantDocument(input: { title: string; link: string; text: string }): Promise<AssistantDocument> {
+  return (await readJson<{ document: AssistantDocument }>(await editorCall("/assistant/documents", jsonInit("POST", input)))).document;
+}
+
+export async function removeAssistantDocument(id: string): Promise<void> {
+  await readJson(await editorCall(`/assistant/documents?id=${encodeURIComponent(id)}`, { method: "DELETE" }));
+}
+
 export async function fetchPublicSite(query: { host?: string; business?: string; page: string }): Promise<PublicSite> {
   const params = new URLSearchParams();
   if (query.business) params.set("business", query.business);

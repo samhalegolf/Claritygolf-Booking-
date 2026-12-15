@@ -21,6 +21,7 @@
 import { ApiError } from "../public-api/http.mts";
 import { instantToLocal, localToInstant } from "../assistant/time.mts";
 import type { RouteCall } from "../assistant/tools.mts";
+import type { ReadingHit } from "./reading.mts";
 
 /**
  * What the chat has booked in this conversation, so the same request cannot
@@ -45,6 +46,8 @@ export type ChatToolContext = {
   checkCode: (code: string) => Promise<CodeCheckResult>;
   bookings: () => ChatBooking[];
   saveBookings: (bookings: ChatBooking[]) => Promise<void>;
+  /** The passages of the business's articles and private reading that best answer a question. */
+  searchReading: (query: string) => Promise<ReadingHit[]>;
 };
 
 export type ChatTool = {
@@ -342,4 +345,28 @@ const cancelBooking: ChatTool = {
   },
 };
 
-export const CHAT_TOOLS: ChatTool[] = [findFreeTimes, sendEmailCode, checkEmailCode, bookLesson, myBookings, moveBooking, cancelBooking];
+export const SEARCH_READING = "search_reading";
+
+const NOTHING_READ =
+  "Nothing on this was found. Do not answer from your own knowledge. Say this is best worked out in a lesson, and offer to look at free times.";
+
+const searchReading: ChatTool = {
+  name: SEARCH_READING,
+  description:
+    "Search what the business has written (its articles, and any private reading such as its book) for a question about playing or practising better. Give the subject in a few plain words, like 'slice driver' or 'practice routine putting'. Returns the passages that fit best. Not for prices, bookings or anything about the business itself: that is already in front of you.",
+  inputSchema: object({ query: { type: "string", description: "The subject of the question, in a few words." } }, ["query"]),
+  async run(args, ctx) {
+    const hits = await ctx.searchReading(required(args, "query", 200));
+    if (!hits.length) return { found: [], note: NOTHING_READ };
+    return {
+      found: hits.map((hit) =>
+        hit.kind === "article"
+          ? { from: "article", title: hit.title, link: hit.link, passage: hit.passage }
+          : { from: "private reading", title: hit.title, ...(hit.link ? { where_to_get_it: hit.link } : {}), passage: hit.passage },
+      ),
+      note: "If none of these answers the question, treat it as nothing found. Never copy a passage from private reading: answer in your own words.",
+    };
+  },
+};
+
+export const CHAT_TOOLS: ChatTool[] = [findFreeTimes, sendEmailCode, checkEmailCode, bookLesson, myBookings, moveBooking, cancelBooking, searchReading];

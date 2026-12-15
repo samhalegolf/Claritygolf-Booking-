@@ -5431,7 +5431,6 @@
   "Writing a reply…": "Kirjoitetaan vastausta…",
   "Answers are written by AI and can be wrong.": "Vastaukset kirjoittaa tekoäly, ja ne voivat olla virheellisiä.",
   "Chat assistant": "Chat-avustaja",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Chat-kupla jokaisen sivun kulmassa. Se vastaa kysymyksiin tunneistasi ja hinnoistasi, näyttää vapaat ajat ja varaa tunteja. Kävijä vahvistaa sähköpostinsa koodilla ennen varausta.",
   "Show the chat assistant on the site": "Näytä chat-avustaja sivustolla",
   "Greeting": "Tervehdys",
   "What it should know": "Mitä sen pitää tietää",
@@ -5628,5 +5627,17 @@
   "A week": "Viikko",
   "A month": "Kuukausi",
   "A quarter": "Neljännes",
-  "A financial year": "Tilikausi"
+  "A financial year": "Tilikausi",
+  "That kind of file cannot be read. Use a Word document (.docx), an EPUB or a plain text file. A PDF can be saved as one of those first.": "Tämän tyyppistä tiedostoa ei voi lukea. Käytä Word-asiakirjaa (.docx), EPUB-tiedostoa tai pelkkää tekstitiedostoa. PDF:n voi ensin tallentaa jonakin niistä.",
+  "No words were found in that file.": "Tiedostosta ei löytynyt tekstiä.",
+  "That file could not be read. Save it again as a Word document (.docx) or plain text and try once more.": "Tiedostoa ei voitu lukea. Tallenna se uudelleen Word-asiakirjana (.docx) tai pelkkänä tekstinä ja yritä vielä kerran.",
+  "Remove this from what the assistant reads?": "Poistetaanko tämä avustajan lukemistosta?",
+  "Private reading": "Yksityinen lukemisto",
+  "A book or handout for the assistant to answer from. It is not shown on your site and cannot be downloaded. The assistant answers in its own words, a few sentences at a time, and says where the answer came from. Your published articles are read already.": "Kirja tai moniste, jonka pohjalta avustaja vastaa. Sitä ei näytetä sivustollasi eikä sitä voi ladata. Avustaja vastaa omin sanoin, muutama lause kerrallaan, ja kertoo, mistä vastaus on peräisin. Julkaistut artikkelisi luetaan jo.",
+  "About {count} words": "Noin {count} sanaa",
+  "Where to get it": "Mistä sen saa",
+  "Leave empty if it is not for sale. With a link, the assistant points people to it.": "Jätä tyhjäksi, jos se ei ole myynnissä. Linkin avulla avustaja ohjaa ihmiset sen luo.",
+  "Add a document": "Lisää asiakirja",
+  "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB tai pelkkä teksti. Vain teksti tallennetaan, ei tiedostoa.",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "Chat-kupla jokaisen sivun kulmassa. Se vastaa kysymyksiin tunneistasi ja hinnoistasi, näyttää vapaat ajat sekä varaa, siirtää ja peruu tunteja. Kävijä vahvistaa ensin sähköpostinsa koodilla."
 }

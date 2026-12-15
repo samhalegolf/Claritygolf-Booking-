@@ -5431,7 +5431,6 @@
   "Writing a reply…": "Sto scrivendo una risposta…",
   "Answers are written by AI and can be wrong.": "Le risposte sono scritte da un'IA e possono essere errate.",
   "Chat assistant": "Assistente chat",
-  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books lessons. A visitor confirms their email with a code before it books.": "Una bolla di chat nell'angolo di ogni pagina. Risponde alle domande su lezioni e prezzi, mostra gli orari liberi e prenota le lezioni. Il visitatore conferma la propria email con un codice prima della prenotazione.",
   "Show the chat assistant on the site": "Mostra l'assistente chat sul sito",
   "Greeting": "Saluto",
   "What it should know": "Cosa deve sapere",
@@ -5628,5 +5627,17 @@
   "A week": "Una settimana",
   "A month": "Un mese",
   "A quarter": "Un trimestre",
-  "A financial year": "Un esercizio"
+  "A financial year": "Un esercizio",
+  "That kind of file cannot be read. Use a Word document (.docx), an EPUB or a plain text file. A PDF can be saved as one of those first.": "Questo tipo di file non può essere letto. Usa un documento Word (.docx), un EPUB o un file di testo semplice. Un PDF può essere prima salvato in uno di questi formati.",
+  "No words were found in that file.": "In quel file non è stato trovato alcun testo.",
+  "That file could not be read. Save it again as a Word document (.docx) or plain text and try once more.": "Impossibile leggere il file. Salvalo di nuovo come documento Word (.docx) o testo semplice e riprova.",
+  "Remove this from what the assistant reads?": "Rimuovere questo da ciò che legge l'assistente?",
+  "Private reading": "Letture private",
+  "A book or handout for the assistant to answer from. It is not shown on your site and cannot be downloaded. The assistant answers in its own words, a few sentences at a time, and says where the answer came from. Your published articles are read already.": "Un libro o una dispensa da cui l'assistente può rispondere. Non viene mostrato sul tuo sito e non può essere scaricato. L'assistente risponde con parole sue, poche frasi alla volta, e dice da dove viene la risposta. I tuoi articoli pubblicati vengono già letti.",
+  "About {count} words": "Circa {count} parole",
+  "Where to get it": "Dove trovarlo",
+  "Leave empty if it is not for sale. With a link, the assistant points people to it.": "Lascia vuoto se non è in vendita. Con un link, l'assistente indirizza le persone lì.",
+  "Add a document": "Aggiungi un documento",
+  "Word (.docx), EPUB or plain text. Only the words are kept, not the file.": "Word (.docx), EPUB o testo semplice. Viene conservato solo il testo, non il file.",
+  "A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.": "Una bolla di chat nell'angolo di ogni pagina. Risponde alle domande su lezioni e prezzi, mostra gli orari liberi e prenota, sposta e annulla le lezioni. Il visitatore conferma prima la propria email con un codice."
 }

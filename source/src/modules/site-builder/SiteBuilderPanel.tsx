@@ -48,6 +48,7 @@ import { blockCatalogEntry } from "./blockCatalog";
 import { setBlockField } from "./blockText";
 import { arrangeFreely } from "./canvasLayout";
 import { DomainPanel } from "./DomainPanel";
+import { AssistantReading } from "./AssistantReading";
 import { AssistantInspector, BlockContentFields, FooterInspector, HeaderInspector, PageInspector, SectionDesignFields, SiteInspector } from "./Inspectors";
 import { SECTION_CATEGORIES, SECTION_LIBRARY, blockForChoice, type SectionChoice } from "./sectionLibrary";
 import { fetchSiteState, publishSite, saveSite, unpublishSite, type SavedSite, type SitePageView, type SiteState, type SiteView, importPictures, importSite } from "./siteApi";
@@ -977,7 +978,10 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
                 <FooterInspector footer={draft.settings.footer} onChange={(footer) => update({ ...draft, settings: { ...draft.settings, footer } })} pages={pageOptions} bookingHref={bookingHref} />
               ) : null}
               {panel === "assistant" ? (
-                <AssistantInspector assistant={draft.settings.assistant} onChange={(assistant) => update({ ...draft, settings: { ...draft.settings, assistant } })} />
+                <>
+                  <AssistantInspector assistant={draft.settings.assistant} onChange={(assistant) => update({ ...draft, settings: { ...draft.settings, assistant } })} />
+                  <AssistantReading onError={onToast} />
+                </>
               ) : null}
               {panel === "page" ? (
                 <PageInspector page={currentPage} pages={pageOptions.filter((page) => page.slug !== currentPage.slug)} onChange={(next) => renamePage(currentPage, next)} onDelete={() => deletePage(currentPage)} onError={onToast} />
