@@ -176,6 +176,8 @@ export type SiteRendererProps = {
   missingPage?: boolean;
   /** Public only: the next page is on its way. */
   busy?: boolean;
+  /** Public only: the page alone, with no header or footer around it. A page shown in a pop-up. */
+  bare?: boolean;
   /** Preview only, in edit mode: the page is edited where it stands. */
   editor?: SiteEditorHooks;
 };
@@ -384,6 +386,7 @@ export function SiteRenderer({
   returnQuery,
   missingPage,
   busy,
+  bare,
   editor,
 }: SiteRendererProps) {
   const preview = mode === "preview";
@@ -497,12 +500,12 @@ export function SiteRenderer({
       // In the preview every link is inert: the coach is editing, not browsing.
       onClickCapture={preview ? (event) => { if ((event.target as HTMLElement).closest("a")) event.preventDefault(); } : undefined}
     >
-      {header.announcement ? (
+      {header.announcement && !bare ? (
         <div className="site-announcement">
           {header.announcementHref ? <a {...linkProps(header.announcementHref)}>{header.announcement}</a> : <span>{header.announcement}</span>}
         </div>
       ) : null}
-      {frame(
+      {bare ? null : frame(
         "header",
         `site-header${header.sticky && !header.transparent ? " is-sticky" : ""}${header.transparent ? " is-transparent" : ""}${headerOnDark ? " is-on-dark" : ""}`,
         <div className="site-container site-header-inner">
@@ -588,7 +591,7 @@ export function SiteRenderer({
       </TextLinks.Provider>
       </CanvasEditor.Provider>
 
-      {frame(
+      {bare ? null : frame(
         "footer",
         "site-footer",
         <div className="site-container site-footer-inner">

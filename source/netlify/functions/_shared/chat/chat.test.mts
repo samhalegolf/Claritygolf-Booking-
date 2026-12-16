@@ -6,7 +6,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { ApiError } from "../public-api/http.mts";
 import type { Catalog } from "../public-api/serialize.mts";
 import { answer, systemPrompt, type BusinessFacts, type CreateMessage } from "./engine.mts";
-import { articleSources, businessFacts } from "./handler.mts";
+import { articleSources, sitePages, businessFacts } from "./handler.mts";
 import { passagesOf, searchReading, type ReadingSource } from "./reading.mts";
 import { CHAT_ASSISTANT_SETTING, chatAssistantFrom } from "./settings.mts";
 import { CHAT_TOOLS, ChatToolError, MAX_BOOKINGS_PER_CHAT, type ChatBooking, type ChatToolContext } from "./tools.mts";
@@ -27,6 +27,7 @@ function context(options: { verifiedEmail?: string; asksHandedness?: boolean; ro
       return options.routes ? options.routes(call) : {};
     },
     timeZone: ZONE,
+    locationName: (id: string) => (id === "loc-1" ? "The Range" : ""),
     asksHandedness: options.asksHandedness === true,
     verifiedEmail: () => verified,
     sendCode: async (email) => (email.includes("@") ? { sent: true } : { sent: false, reason: "invalid_email" }),
@@ -200,15 +201,15 @@ test("free times come back a few lines a day, under the public's rules", async (
   const { ctx, calls } = context({
     routes: () => ({
       data: [
-        { start: "2030-01-09T21:00:00.000Z", timezone: ZONE },
-        { start: "2030-01-09T22:00:00.000Z", timezone: ZONE },
+        { start: "2030-01-09T21:00:00.000Z", timezone: ZONE, location_id: "loc-1" },
+        { start: "2030-01-09T22:00:00.000Z", timezone: ZONE, location_id: "loc-1" },
         { start: "2030-01-10T21:00:00.000Z", timezone: ZONE },
       ],
     }),
   });
   const result: any = await tool("find_free_times").run({ lesson_type_id: "svc-1", from: "2030-01-10", days: 2 }, ctx);
   assert.deepEqual(result.free, [
-    { date: "2030-01-10", weekday: "Thursday", times: ["10:00", "11:00"] },
+    { date: "2030-01-10", weekday: "Thursday", location: "The Range", times: ["10:00", "11:00"] },
     { date: "2030-01-11", weekday: "Friday", times: ["10:00"] },
   ]);
   assert.equal("as_coach" in calls[0].query!, false);
@@ -246,6 +247,27 @@ test("the assistant is told only what the booking page shows", () => {
   assert.match(prompt, /Park out the back\./);
   assert.match(prompt, /not confirmed yet/);
   assert.match(systemPrompt(facts, "sam@example.com"), /already confirmed: sam@example\.com/);
+});
+
+test("the assistant speaks as the business, briefly, and knows the site's pages", () => {
+  const pages = sitePages(
+    [
+      { slug: "home", kind: "page", title: "Home" },
+      { slug: "golf-hq", kind: "page", title: "Golf HQ booking", inNav: false },
+      { slug: "articles/slice", kind: "article", title: "Fixing a slice" },
+    ] as any,
+    { origin: "https://clarity.test", slug: "clarity-golf", host: "" },
+  );
+  assert.deepEqual(pages, [
+    { title: "Home", link: "https://clarity.test/clarity-golf/site" },
+    { title: "Golf HQ booking", link: "https://clarity.test/clarity-golf/site/golf-hq" },
+  ]);
+  const prompt = systemPrompt(businessFacts(CATALOG, { businessName: "Clarity Golf" }, "clarity-golf", "", undefined, pages), "");
+  assert.match(prompt, /Say "we", "our" and "us"/);
+  assert.match(prompt, /one or two short sentences/);
+  assert.match(prompt, /Golf HQ booking: https:\/\/clarity\.test\/clarity-golf\/site\/golf-hq/);
+  // With no pages there is nothing to point to, and no section saying so.
+  assert.doesNotMatch(systemPrompt(FACTS, ""), /Pages of this website/);
 });
 
 // ---------------------------------------------------------------------------
@@ -331,7 +353,7 @@ test("the search is only offered, and only described, when there is something to
   const prompt = systemPrompt(withReading, "");
   assert.match(prompt, /2 published articles and private reading \(The Clarity Method\)/);
   assert.match(prompt, /Never quote it/);
-  assert.match(prompt, /offer to look at free times/);
+  assert.match(prompt, /you can look at free times/);
 });
 
 // ---------------------------------------------------------------------------

@@ -87,20 +87,27 @@ async function resolveOwnBusiness(req: Request) {
   return { accountId: actor.accountId, slug: account?.slug || actor.accountId, host: "" };
 }
 
-/**
- * The site's published articles as the assistant searches them, each with
- * the address it is read at: the business's own domain, or its site on
- * Clarity's.
- */
-export function articleSources(pages: SitePage[], site: { origin: string; slug: string; host: string }): ReadingSource[] {
-  const address = (pageSlug: string) => {
-    const home = pageSlug === HOME_PAGE_SLUG;
-    return site.host ? `https://${site.host}${home ? "/" : `/${pageSlug}`}` : `${site.origin}/${site.slug}/site${home ? "" : `/${pageSlug}`}`;
-  };
+type SiteAddress = { origin: string; slug: string; host: string };
+
+/** Where a page of the site is read: on the business's own domain, or its site on Clarity's. */
+function pageAddress(pageSlug: string, site: SiteAddress) {
+  const home = pageSlug === HOME_PAGE_SLUG;
+  return site.host ? `https://${site.host}${home ? "/" : `/${pageSlug}`}` : `${site.origin}/${site.slug}/site${home ? "" : `/${pageSlug}`}`;
+}
+
+/** The site's published articles as the assistant searches them, each with the address it is read at. */
+export function articleSources(pages: SitePage[], site: SiteAddress): ReadingSource[] {
   return pages
     .filter((page) => page.kind === "article")
-    .map((page): ReadingSource => ({ kind: "article", title: page.title, link: address(page.slug), text: pageText(page) }))
+    .map((page): ReadingSource => ({ kind: "article", title: page.title, link: pageAddress(page.slug, site), text: pageText(page) }))
     .filter((source) => source.text);
+}
+
+/** The site's own pages the assistant can point to, in or out of the menu. Articles and videos are found by searching. */
+export function sitePages(pages: SitePage[], site: SiteAddress): BusinessFacts["pages"] {
+  return pages
+    .filter((page) => page.kind === "page" && page.title)
+    .map((page) => ({ title: page.title, link: pageAddress(page.slug, site) }));
 }
 
 function priceText(service: ReturnType<typeof serviceObject>) {
@@ -109,7 +116,7 @@ function priceText(service: ReturnType<typeof serviceObject>) {
 }
 
 /** What the assistant is told about the business: only what its booking page already shows. */
-export function businessFacts(catalog: Catalog, account: Record<string, any>, slug: string, notes: string, reading: BusinessFacts["reading"] = { articles: 0, privateTitles: [] }): BusinessFacts {
+export function businessFacts(catalog: Catalog, account: Record<string, any>, slug: string, notes: string, reading: BusinessFacts["reading"] = { articles: 0, privateTitles: [] }, pages: BusinessFacts["pages"] = []): BusinessFacts {
   const lessonTypes = catalog.services
     .map((service) => serviceObject(service, catalog))
     .filter((service) => service.bookable_online)
@@ -139,6 +146,7 @@ export function businessFacts(catalog: Catalog, account: Record<string, any>, sl
       .map((location) => locationObject(location, catalog))
       .filter((location) => location.active)
       .map((location) => ({ name: location.name, address: location.address })),
+    pages,
     notes,
     reading,
   };
@@ -258,17 +266,24 @@ export async function handleChatRequest(req: Request, netlifyContext: { ip?: str
       listChatDocuments(accountId),
     ]);
     const account = coachAccountFromSettings(settings, accountId) as Record<string, any>;
-    const articles = articleSources(pages, { origin: new URL(req.url).origin, slug, host });
-    const facts = businessFacts(loaded, account, slug, notes, {
-      articles: articles.length,
-      privateTitles: documents.map((document) => document.title),
-    });
+    const address = { origin: new URL(req.url).origin, slug, host };
+    const articles = articleSources(pages, address);
+    const facts = businessFacts(
+      loaded,
+      account,
+      slug,
+      notes,
+      { articles: articles.length, privateTitles: documents.map((document) => document.title) },
+      sitePages(pages, address),
+    );
+    const locationNames = new Map(loaded.locations.map((location: any) => [String(location.id), String(location.name || "")]));
     const current = session;
 
     const tools: ChatToolContext = {
       call: (method, path, options = {}) =>
         callRoute(principal, { method, path, query: options.query, body: options.body }, { origin: new URL(req.url).origin, netlifyContext, catalog }),
       timeZone: facts.timeZone,
+      locationName: (id) => locationNames.get(id) || "",
       asksHandedness: facts.asksHandedness,
       verifiedEmail: () => current.verifiedEmail,
       sendCode: (email) => sendCodeEmail(accountId, facts.name, current, email),

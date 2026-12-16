@@ -27,18 +27,38 @@ function readKept(key: string): Kept {
   return EMPTY;
 }
 
-/** A reply with its links made links. The assistant writes plain text, and an address in it is written out in full. */
-export function withLinks(text: string) {
+/** A page of the site a link in a reply leads to: its title, and how to bring it up over the chat. */
+export type ChatSitePage = { title: string; open: () => void };
+
+/**
+ * A reply with its links made links. The assistant writes plain text, and an
+ * address in it is written out in full. A link to a page of the site reads as
+ * the page's title and opens over the chat; any other opens in a new tab, so
+ * the conversation is never left behind.
+ */
+export function withLinks(text: string, sitePage?: (url: string) => ChatSitePage | null) {
   return text.split(/(https?:\/\/[^\s<>"]+)/g).map((part, index) => {
     if (index % 2 === 0) return part;
     // A full stop or bracket after an address is the sentence's, not the address's.
     const url = part.replace(/[.,;:!?)\]]+$/, "");
-    const here = url.startsWith(`${window.location.origin}/`);
+    const page = sitePage?.(url);
     return (
       <span key={index}>
-        <a href={url} {...(here ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
-          {url}
-        </a>
+        {page ? (
+          <a
+            href={url}
+            onClick={(event) => {
+              event.preventDefault();
+              page.open();
+            }}
+          >
+            {page.title}
+          </a>
+        ) : (
+          <a href={url} target="_blank" rel="noopener noreferrer">
+            {url}
+          </a>
+        )}
         {part.slice(url.length)}
       </span>
     );
