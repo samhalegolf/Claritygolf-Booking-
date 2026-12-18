@@ -214,15 +214,18 @@ export type BillingInvoiceRecord = {
   // Set once the invoice has actually been emailed. status "sent" without this =
   // Published (committed but not emailed).
   sentAt?: string | null;
-  // When the invoice was marked paid, and where that came from. reconciledLocally
-  // means a bank credit was matched to it by the Akahu reconciler rather than the
-  // money arriving through Stripe/Clarity Pay - so Stripe will show nothing.
+  // When the invoice was paid, and how the money arrived: through Stripe, by a
+  // bank credit matched to it, or marked paid by hand. null unless it is paid.
   paidAt?: string | null;
+  paidVia?: InvoicePaidVia | null;
   reconciledLocally?: boolean;
-  // The matched bank credit. Only populated on single-invoice reads
-  // (GET /api/billing/invoices/:id), never on list responses.
+  // The matched bank credit, and the payment's page in Stripe. Only populated
+  // on single-invoice reads (GET /api/billing/invoices/:id), never on lists.
   paymentSource?: InvoicePaymentSource | null;
+  stripeUrl?: string;
 };
+
+export type InvoicePaidVia = "stripe" | "bank" | "manual";
 
 // The bank credit behind a locally reconciled invoice.
 export type InvoicePaymentSource = {

@@ -17,7 +17,9 @@ import type { Service } from "../services/serviceModel";
 import type { Toast } from "../shared/toast";
 import type { BrandSettings, CoachAccount } from "../workspace/workspaceModel";
 import type { BookingPullFilter } from "./billingSections";
-import type { BillingCatalogItem, BillingDiscount, BillingInvoiceStatus, InvoiceCustomField, InvoiceDraft, InvoiceLine, InvoiceLineTag, InvoicePaymentSource, InvoiceSettings, PosBookingPayment } from "./types";
+import { lessonPayment, type PaymentRecord } from "./lessonPayment";
+import { PaidTag } from "./PaidTag";
+import type { BillingCatalogItem, BillingDiscount, BillingInvoiceStatus, InvoiceCustomField, InvoiceDraft, InvoiceLine, InvoiceLineTag, InvoicePaidVia, InvoicePaymentSource, InvoiceSettings, PosBookingPayment } from "./types";
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 
 const RAIL_HIDDEN_STORAGE_KEY = "clarity-booking-invoice-rail-hidden";
@@ -29,6 +31,9 @@ export type InvoiceEditorProps = {
   invoiceIssueState: "idle" | "saving";
   openedInvoiceStatus: "" | BillingInvoiceStatus;
   openedInvoicePayment: InvoicePaymentSource | null;
+  openedInvoicePaidVia: InvoicePaidVia | null;
+  openedInvoiceStripeUrl: string;
+  openReceipt: (record: PaymentRecord) => void;
   updateInvoiceLine: (id: string, field: keyof InvoiceLine, value: string | number) => void;
   updateInvoiceDraft: <K extends keyof InvoiceDraft>(field: K, value: InvoiceDraft[K]) => void;
   phoneLayout: boolean;
@@ -136,6 +141,9 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
     invoiceIssueState,
     openedInvoiceStatus,
     openedInvoicePayment,
+    openedInvoicePaidVia,
+    openedInvoiceStripeUrl,
+    openReceipt,
     updateInvoiceLine,
     updateInvoiceDraft,
     phoneLayout,
@@ -385,14 +393,28 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
             </>
           )}
         </div>
-        {/* Where a "Paid" came from. A bank-matched invoice will show
-            nothing in Stripe - the money arrived by transfer - so the
-            credit is named here, and a mis-match is visible instead of
-            hiding behind the badge. */}
+        {/* Where a "Paid" came from: Stripe, a bank credit, or Mark Paid.
+            A bank-matched invoice will show nothing in Stripe - the money
+            arrived by transfer - so the credit is named here, and a
+            mis-match is visible instead of hiding behind the badge. */}
         {openedInvoiceStatus === "paid" && (
           <div className="ip-payment-source">
             <span className="ip-payment-head">{t("Paid")}{openedInvoicePaidAt ? ` ${formatDateForDisplay(openedInvoicePaidAt.slice(0, 10))}` : ""}
-              {openedInvoicePayment ? t(" · matched to a bank credit") : t(" · marked paid manually")}
+              {openedInvoicePayment || openedInvoicePaidVia === "bank"
+                ? t(" · matched to a bank credit")
+                : openedInvoicePaidVia === "stripe"
+                  ? t(" · online by card, through Stripe")
+                  : t(" · marked paid manually")}
+            </span>
+            <span className="ip-payment-links">
+              <button className="link-button" onClick={() => openReceipt({ kind: "invoice", id: activeInvoiceId })} type="button">
+                {t("Receipt")}
+              </button>
+              {openedInvoiceStripeUrl && (
+                <a className="link-button" href={openedInvoiceStripeUrl} target="_blank" rel="noreferrer noopener">
+                  {t("View in Stripe")}
+                </a>
+              )}
             </span>
             {openedInvoicePayment && (
               <span className="ip-payment-detail">
@@ -1220,7 +1242,7 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
                             {invoiceLink?.invoiceNumber || t("Invoiced")}
                           </em>
                         ) : posPayment ? (
-                          <em className="ip-badge is-paid">{t("Paid · {amount}", { amount: formatMoney(posPayment.amount, posPayment.currency) })}</em>
+                          <PaidTag payment={lessonPayment(item.id, posPaidBookings, {})!} />
                         ) : (
                           <em className="ip-badge">{t("Unpaid")}</em>
                         )}

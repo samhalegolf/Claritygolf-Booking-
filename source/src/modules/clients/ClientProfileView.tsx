@@ -2,6 +2,7 @@ import { ArrowLeft, Check, ExternalLink, GitMerge, Phone, Plus, Trash2, X } from
 import { Suspense, useRef, useState } from "react";
 import { readerLocale, t, tn } from "../../lib/i18n";
 import { formatMoney } from "../../lib/money";
+import { PaidTag } from "../billing/PaidTag";
 import { posMethodLabel } from "../billing/terminal";
 import { buildWeekDays, formatRange, itemService, itemWeek } from "../calendar/calendarModel";
 import { notificationKindLabel, notificationStatusLabel, notificationTimeLabel } from "../notifications/notificationModel";
@@ -47,7 +48,8 @@ export function ClientProfileView({ clientProfile }: { clientProfile: ClientProf
     setClientProfileTab,
     selectedClientAppointments,
     services,
-    bookingPaymentBadge,
+    bookingPayment,
+    openReceipt,
     openNotesForClient,
     fetchClientPasses,
     clientPasses,
@@ -330,17 +332,17 @@ export function ClientProfileView({ clientProfile }: { clientProfile: ClientProf
                           {appointment.kind === "appointment" &&
                             appointment.status !== "cancelled" &&
                             (() => {
-                              // How this one was settled, read off the maps
-                              // the billing screens already keep. Shown
-                              // here because "which of these did the pass
-                              // pay for" is the question the credits on the
+                              // How this one was settled. Shown here
+                              // because "which of these did the pass pay
+                              // for" is the question the credits on the
                               // Passes tab cannot answer on their own.
-                              const badge = bookingPaymentBadge(appointment.id);
-                              return badge ? (
-                                <span className={`booking-paid-badge booking-paid-${badge.tone}`}>
-                                  {badge.label}
-                                </span>
-                              ) : null;
+                              const paid = bookingPayment(appointment.id);
+                              if (!paid) return null;
+                              return paid.payment ? (
+                                <PaidTag payment={paid.payment} onOpen={openReceipt} />
+                              ) : (
+                                <span className="booking-unpaid-badge">{paid.unpaidInvoice}</span>
+                              );
                             })()}
                           {appointment.note ? (
                             <span className="booking-note-line">{t("Booking notes: {note}", { note: appointment.note })}</span>

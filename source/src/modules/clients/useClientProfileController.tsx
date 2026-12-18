@@ -2,6 +2,7 @@ import { type Dispatch, type SetStateAction, useMemo, useState } from "react";
 import { t } from "../../lib/i18n";
 import { safeText } from "../../lib/text";
 import type { AuthStatus } from "../auth/authStatus";
+import { lessonPayment, type PaymentRecord } from "../billing/lessonPayment";
 import type { BillingInvoiceRecord, PosBookingPayment } from "../billing/types";
 import type { CalendarItem, QuickCreateState } from "../calendar/calendarModel";
 import type { NotificationRecord } from "../notifications/notificationModel";
@@ -23,7 +24,7 @@ import {
   notificationsForPerson,
   PeopleUpdateResult,
 } from "./clientMatching";
-import { invoicedBookingBadge, type InvoicedBookingLink } from "./clientProfileModel";
+import { unpaidInvoiceLabel, type InvoicedBookingLink } from "./clientProfileModel";
 import type { Person } from "./clientsModel";
 
 export type ClientProfileControllerInputs = {
@@ -43,6 +44,7 @@ export type ClientProfileControllerInputs = {
   closeCalendarDetails: () => void;
   posPaidBookings: Record<string, PosBookingPayment>;
   invoicedBookingIds: Record<string, InvoicedBookingLink>;
+  openReceipt: (record: PaymentRecord) => void;
   selectedClientId: string;
   readApiFailure: (response: Response, fallback: string) => Promise<string>;
   setClientPasses: Dispatch<SetStateAction<Pass[]>>;
@@ -113,6 +115,7 @@ export function useClientProfileController(app: ClientProfileControllerInputs) {
     closeCalendarDetails,
     posPaidBookings,
     invoicedBookingIds,
+    openReceipt,
     selectedClientId,
     readApiFailure,
     setClientPasses,
@@ -152,32 +155,20 @@ export function useClientProfileController(app: ClientProfileControllerInputs) {
     closeCalendarDetails();
   }
 
-  /* How a lesson was paid for, in one word, or nothing at all.
+  /* What a lesson's row says about payment, or nothing at all.
    *
-   * Four answers off two maps the billing screens already maintain, in the
-   * order that decides which is the truest: a pass credit settles through a $0
-   * till sale, so it has to be read before "paid at the till" or every
-   * pass-paid lesson would report as a sale of nothing. An invoice is checked
-   * last because a lesson can be both invoiced and then paid, and what a coach
-   * wants to see is that the money arrived.
-   *
-   * Silence is deliberate when nothing is known. A lesson with no record is not
-   * the same as an unpaid one -- it may predate any of this, or have been
-   * settled in a way the app never saw -- and stamping "Unpaid" on a client's
-   * history on that basis would be an accusation the data cannot support.
+   * Paid, by any route, is a Paid tag that opens the receipt. On an invoice
+   * nobody has paid yet, it says which. Otherwise silence, deliberately: a
+   * lesson with no record is not the same as an unpaid one -- it may predate
+   * any of this, or have been settled in a way the app never saw -- and
+   * stamping "Unpaid" on a client's history on that basis would be an
+   * accusation the data cannot support.
    */
-  function bookingPaymentBadge(bookingId: string) {
-    const paid = posPaidBookings[bookingId];
-    if (paid?.paymentMethodKind === "pass") return { tone: "pass", label: t("Paid with a pass") };
-    if (paid) {
-      return {
-        tone: "money",
-        label: paid.paymentMethodName ? t("Paid · {paymentMethodName}", { paymentMethodName: paid.paymentMethodName }) : t("Paid at the till"),
-      };
-    }
+  function bookingPayment(bookingId: string) {
+    const payment = lessonPayment(bookingId, posPaidBookings, invoicedBookingIds);
+    if (payment) return { payment, unpaidInvoice: "" };
     const invoice = invoicedBookingIds[bookingId];
-    if (invoice) return invoicedBookingBadge(invoice);
-    return null;
+    return invoice ? { payment: null, unpaidInvoice: unpaidInvoiceLabel(invoice) } : null;
   }
 
   async function grantClientPass(grant: PassGrant) {
@@ -350,7 +341,8 @@ export function useClientProfileController(app: ClientProfileControllerInputs) {
   return {
     ...app,
     selectedClientAppointments,
-    bookingPaymentBadge,
+    bookingPayment,
+    openReceipt,
     openNotesForClient,
     passGranting,
     grantClientPass,
