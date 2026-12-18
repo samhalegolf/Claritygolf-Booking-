@@ -1846,41 +1846,64 @@
   margin-top: 5px;
 }
 
-/* How a lesson was paid for, on the client's own history.
+/* A lesson on an invoice nobody has paid yet, on the client's own history.
+ * A paid one carries the Paid tag below. A lesson with neither is one nothing
+ * is known about, which is not the same as unpaid -- so it says nothing.
  *
- * Three tones because the three are genuinely different facts and a coach
- * reconciling a pass needs to tell them apart at a glance: a credit was spent,
- * money arrived, or an invoice went out and has not been settled. A lesson
- * with no badge is one nothing is known about, which is not the same as
- * unpaid -- so it says nothing rather than guessing. */
-/* Scoped through .profile-history-row throughout, because that row colours
-   every span it contains at 0-1-1 and a bare badge class is 0-1-0. Without it
-   all three badges render the same grey as the line above them. */
-.profile-history-row .booking-paid-badge {
+ * Scoped through .profile-history-row because that row colours every span it
+ * contains at 0-1-1 and a bare badge class is 0-1-0. */
+.profile-history-row .booking-unpaid-badge {
   justify-self: start;
   padding: 1px var(--c-space-1);
   border-radius: var(--c-radius-control);
   border: 1px solid var(--c-border);
+  color: var(--c-text-soft);
   font-size: var(--c-size-meta);
   width: fit-content;
 }
 
-/* No --c-info-wash exists and adding one would mean a matching entry in all
-   three dark triggers for a single badge. The soft surface plus the info text
-   colour reads as clearly as a tint would. */
-.profile-history-row .booking-paid-pass {
-  background: var(--c-surface-soft);
-  color: var(--c-info-text);
-}
-
-.profile-history-row .booking-paid-money {
-  border-color: transparent;
+/* The Paid tag (PaidTag.tsx): how every paid lesson is marked, wherever it is
+ * listed. A button when it opens the receipt, a plain label inside a row that
+ * is already one. Written with the element so a parent that colours its spans
+ * or resets its buttons cannot take the tag's look back. */
+span.paid-tag,
+button.paid-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  width: fit-content;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--c-radius-pill);
   background: var(--c-success-wash);
   color: var(--c-success-text);
+  font: inherit;
+  font-size: var(--c-size-meta);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
-.profile-history-row .booking-paid-invoiced {
-  color: var(--c-text-soft);
+button.paid-tag {
+  cursor: pointer;
+}
+
+button.paid-tag:hover,
+button.paid-tag:focus-visible {
+  text-decoration: underline;
+}
+
+/* Standing in for the Checkout button on a lesson: same footprint, so the row
+   of actions does not reflow when a lesson is paid. */
+span.paid-tag.is-large,
+button.paid-tag.is-large {
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 14px;
 }
 
 /* Passes tab on a client profile.
@@ -8922,6 +8945,13 @@
   color: var(--c-text-soft);
 }
 
+/* The receipt, and the payment in Stripe when it was paid there. */
+.ip-actionbar .ip-payment-source .ip-payment-links {
+  display: flex;
+  gap: 14px;
+  font-size: var(--c-size-secondary);
+}
+
 /* A refused save, spelled out: which lessons, on which invoice, and a way
    through it. Full-width so it sits under the button row rather than squeezing
    into it - it is prose the coach has to read, not another control. */
@@ -10027,11 +10057,6 @@
   font-style: normal;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.ip-badge.is-paid {
-  background: var(--c-success-wash);
-  color: var(--c-success-text);
 }
 
 /* --- Narrow ---------------------------------------------------------------
@@ -11255,7 +11280,7 @@
   font-style: normal;
 }
 
-/* "Paid at POS" on a pull row. Information only - the row is still clickable,
+/* "Paid · Cash" on a pull row. Information only - the row is still clickable,
    because a counter payment does not stop the lesson being invoiced. */
 .completed-booking-list .pull-paid-flag {
   color: var(--c-muted);
@@ -12798,7 +12823,7 @@
   color: var(--c-text-body);
 }
 
-/* "Paid" line under the price on a lesson card. */
+/* "Unpaid · Invoice 12" under the price on a lesson card. */
 .pos-paid-line {
   color: var(--c-muted);
   font-size: 12px;
@@ -12898,24 +12923,6 @@
   height: 40px;
   padding: 0 16px;
   font-size: 14px;
-}
-
-/* What Checkout becomes once the lesson has been paid at the counter. Same
-   footprint as the button it replaces so the action row does not reflow, but
-   deliberately not a button: there is nothing left to click, and a disabled
-   button reads as "temporarily unavailable" rather than "done". */
-.booking-panel-actions .booking-paid-marker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 10px;
-  background: var(--c-success-wash);
-  color: var(--c-text-body);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: default;
 }
 
 /* Cancel Lesson / Remove Block / Remove from Clarity. */

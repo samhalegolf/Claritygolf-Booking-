@@ -147,23 +147,27 @@ test("the sweep marks an invoice paid that Stripe says was paid through its link
   }
 });
 
-test("a lesson's invoice link says whether that invoice is paid", async () => {
+test("a lesson's invoice link says whether that invoice is paid, and how", async () => {
   const stub = stubFetch([
     ["billing_booking_invoice_links", "GET", () => [
-      { booking_id: "appt-1", invoice_id: "inv-paid" },
+      { booking_id: "appt-1", invoice_id: "inv-online" },
       { booking_id: "appt-2", invoice_id: "inv-sent" },
+      { booking_id: "appt-3", invoice_id: "inv-hand" },
     ]],
     ["billing_invoices", "GET", () => [
-      { id: "inv-paid", invoice_number: "SHG-0001", status: "paid" },
+      // Paid at booking: the payment's id is the invoice's reference.
+      { id: "inv-online", invoice_number: "SHG-0001", status: "paid", reference: "pi_3Abc", paid_at: "2026-12-10T02:00:00Z" },
       { id: "inv-sent", invoice_number: "SHG-0002", status: "sent" },
+      { id: "inv-hand", invoice_number: "SHG-0003", status: "paid", paid_at: "2026-12-11T02:00:00Z" },
     ]],
     ["billing_invoice_items", "GET", () => []],
   ]);
   try {
-    const { links } = await checkBookingLinks("acct-1", ["appt-1", "appt-2"]);
+    const { links } = await checkBookingLinks("acct-1", ["appt-1", "appt-2", "appt-3"]);
     assert.deepEqual(links, {
-      "appt-1": { invoiceId: "inv-paid", invoiceNumber: "SHG-0001", paid: true },
+      "appt-1": { invoiceId: "inv-online", invoiceNumber: "SHG-0001", paid: true, paidVia: "stripe", paidAt: "2026-12-10T02:00:00Z" },
       "appt-2": { invoiceId: "inv-sent", invoiceNumber: "SHG-0002", paid: false },
+      "appt-3": { invoiceId: "inv-hand", invoiceNumber: "SHG-0003", paid: true, paidVia: "manual", paidAt: "2026-12-11T02:00:00Z" },
     });
   } finally {
     stub.restore();

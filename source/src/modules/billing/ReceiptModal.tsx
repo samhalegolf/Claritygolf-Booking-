@@ -1,22 +1,40 @@
-// One sale's receipt, opened from its receipt number: read it, print it, or
-// send it again.
+// One payment's receipt, opened from a receipt number or a Paid tag: read it,
+// print it, send it again, or follow it to where the money came from.
 //
-// The receipt is the server's own HTML -- the same block the emailed receipt
-// carries -- shown in a frame, so what is on screen, on paper and in the
-// customer's inbox cannot disagree. Sending goes to the address on the sale
-// unless another is typed; a different address is a one-off and is not saved
-// anywhere.
+// A till sale and a paid invoice both get one. The receipt is the server's own
+// HTML -- the same block the emailed receipt carries -- shown in a frame, so
+// what is on screen, on paper and in the customer's inbox cannot disagree.
+// When the money came through Stripe, the payment's own page there is one
+// click away.
+//
+// Sending is for a sale: it goes to the address on the sale unless another is
+// typed; a different address is a one-off and is not saved anywhere. An
+// invoice is sent from the invoice itself, which is one click away too.
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Printer, X } from "lucide-react";
+import { Check, ExternalLink, Printer, X } from "lucide-react";
 import { ClarityEmail } from "../shared/ClarityIcons";
 import { Loading } from "../shared/Loading";
 import { postPosJson } from "./posCheckoutPoll";
 import { t } from "../../lib/i18n";
+import type { PaymentRecord } from "./lessonPayment";
 
-type ReceiptView = { receiptNumber: string; customerEmail: string; html: string };
+type ReceiptView = { receiptNumber: string; customerEmail: string; html: string; stripeUrl?: string };
 
-export function ReceiptModal({ transactionId, onClose }: { transactionId: string; onClose: () => void }) {
+export function ReceiptModal({
+  record,
+  onClose,
+  onOpenInvoice,
+}: {
+  record: PaymentRecord;
+  onClose: () => void;
+  /** Go to the invoice this receipt is for. Only used for an invoice's receipt. */
+  onOpenInvoice?: (invoiceId: string) => void;
+}) {
+  const receiptPath =
+    record.kind === "sale"
+      ? `/api/billing/pos/transactions/${encodeURIComponent(record.id)}/receipt`
+      : `/api/billing/invoices/${encodeURIComponent(record.id)}/receipt`;
   const [receipt, setReceipt] = useState<ReceiptView | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "loaded" | "error">("loading");
   const [address, setAddress] = useState("");
@@ -28,7 +46,7 @@ export function ReceiptModal({ transactionId, onClose }: { transactionId: string
   useEffect(() => {
     let cancelled = false;
     setLoadState("loading");
-    fetch(`/api/billing/pos/transactions/${encodeURIComponent(transactionId)}/receipt`, { credentials: "same-origin", cache: "no-store" })
+    fetch(receiptPath, { credentials: "same-origin", cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("receipt");
         const data = (await response.json()) as ReceiptView;
@@ -43,7 +61,7 @@ export function ReceiptModal({ transactionId, onClose }: { transactionId: string
     return () => {
       cancelled = true;
     };
-  }, [transactionId]);
+  }, [receiptPath]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -70,9 +88,7 @@ export function ReceiptModal({ transactionId, onClose }: { transactionId: string
     setError("");
     setSentTo("");
     try {
-      const result = (await postPosJson(`/api/billing/pos/transactions/${encodeURIComponent(transactionId)}/receipt`, {
-        email: to,
-      })) as { recipient?: string };
+      const result = (await postPosJson(receiptPath, { email: to })) as { recipient?: string };
       setSentTo(result.recipient || to);
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : t("The receipt could not be sent."));
@@ -109,29 +125,44 @@ export function ReceiptModal({ transactionId, onClose }: { transactionId: string
               title={`${t("Receipt")} ${receipt.receiptNumber}`}
             />
             <div className="receipt-modal-send">
-              <input
-                type="email"
-                inputMode="email"
-                autoComplete="off"
-                value={address}
-                onChange={(event) => {
-                  setAddress(event.target.value);
-                  setError("");
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void send();
-                }}
-                placeholder={t("Customer's email")}
-                aria-label={t("Customer's email")}
-              />
-              <button className="primary-button" disabled={sendState === "sending" || !address.trim()} onClick={() => void send()} type="button">
-                <ClarityEmail size={15} />
-                {sendState === "sending" ? t("Sending...") : t("Send receipt")}
-              </button>
+              {record.kind === "sale" && (
+                <>
+                  <input
+                    type="email"
+                    inputMode="email"
+                    autoComplete="off"
+                    value={address}
+                    onChange={(event) => {
+                      setAddress(event.target.value);
+                      setError("");
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") void send();
+                    }}
+                    placeholder={t("Customer's email")}
+                    aria-label={t("Customer's email")}
+                  />
+                  <button className="primary-button" disabled={sendState === "sending" || !address.trim()} onClick={() => void send()} type="button">
+                    <ClarityEmail size={15} />
+                    {sendState === "sending" ? t("Sending...") : t("Send receipt")}
+                  </button>
+                </>
+              )}
               <button className="outline-button" onClick={print} type="button">
                 <Printer size={15} />
                 {t("Print")}
               </button>
+              {record.kind === "invoice" && onOpenInvoice && (
+                <button className="outline-button" onClick={() => onOpenInvoice(record.id)} type="button">
+                  {t("Open invoice")}
+                </button>
+              )}
+              {receipt.stripeUrl && (
+                <a className="outline-button" href={receipt.stripeUrl} target="_blank" rel="noreferrer noopener">
+                  {t("View in Stripe")}
+                  <ExternalLink size={14} />
+                </a>
+              )}
             </div>
             {error && <p className="pos-error">{error}</p>}
             {sentTo && (

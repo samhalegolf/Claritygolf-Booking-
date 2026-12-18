@@ -203,6 +203,7 @@ import type {
   InvoiceLine,
   InvoiceDraft,
   BillingInvoiceStatus,
+  InvoicePaidVia,
   InvoicePaymentSource,
   BillingInvoiceRecord,
   BillingReportFavourite,
@@ -523,7 +524,9 @@ import {
 import { useWorkspaceSync } from "./modules/workspace/useWorkspaceSync";
 import { AuthStatus } from "./modules/auth/authStatus";
 import { useClients } from "./modules/clients/useClients";
-import { invoicedBookingBadge, InvoicedBookingLink } from "./modules/clients/clientProfileModel";
+import { unpaidInvoiceLabel, InvoicedBookingLink } from "./modules/clients/clientProfileModel";
+import { lessonPayment, paidLabel, type PaymentRecord } from "./modules/billing/lessonPayment";
+import { PaidTag } from "./modules/billing/PaidTag";
 import {
   BundlesList,
   IssuedPassesPanel,
@@ -1909,6 +1912,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // from a real payment.
   const [openedInvoicePaidAt, setOpenedInvoicePaidAt] = useState("");
   const [openedInvoicePayment, setOpenedInvoicePayment] = useState<InvoicePaymentSource | null>(null);
+  // How the opened invoice was paid, and the payment's page in Stripe when it
+  // was paid there.
+  const [openedInvoicePaidVia, setOpenedInvoicePaidVia] = useState<InvoicePaidVia | null>(null);
+  const [openedInvoiceStripeUrl, setOpenedInvoiceStripeUrl] = useState("");
   const [activeInvoiceAmountPaid, setActiveInvoiceAmountPaid] = useState(0);
   const [reviseSource, setReviseSource] = useState<{
     id: string;
@@ -1954,7 +1961,9 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // The voucher whose card is open over Transactions, from a code on a sale.
   const [voucherPreviewId, setVoucherPreviewId] = useState("");
   // The sale whose receipt is open, from its number in Transaction History.
-  const [receiptSaleId, setReceiptSaleId] = useState("");
+  // The receipt on screen: a till sale's, or a paid invoice's. Opened from a
+  // receipt number or from any Paid tag.
+  const [receiptRecord, setReceiptRecord] = useState<PaymentRecord | null>(null);
   const [couponsLoadState, setCouponsLoadState] = useState<"idle" | "loading" | "loaded" | "error">("idle");
   const [billingDataLoadState, setBillingDataLoadState] = useState<"idle" | "loading" | "loaded" | "error">("idle");
   const [activeInvoiceId, setActiveInvoiceId] = useState("");
@@ -9583,6 +9592,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               amount: sale.amount,
               currency: sale.currency,
               paymentMethodName: sale.paymentMethodName,
+              paymentMethodKind: sale.paymentMethodKind === "coupon" ? "custom" : sale.paymentMethodKind,
               paidAt: sale.paidAt,
             };
           } else {
@@ -10929,6 +10939,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     setOpenedInvoiceSentAt("");
     setOpenedInvoicePaidAt("");
     setOpenedInvoicePayment(null);
+    setOpenedInvoicePaidVia(null);
+    setOpenedInvoiceStripeUrl("");
     setActiveInvoiceAmountPaid(0);
     setReviseSource(null);
     setBookingConflict(null);
@@ -11056,6 +11068,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       setOpenedInvoiceSentAt(typeof invoice.sentAt === "string" ? invoice.sentAt : "");
       setOpenedInvoicePaidAt(typeof invoice.paidAt === "string" ? invoice.paidAt : "");
       setOpenedInvoicePayment((invoice.paymentSource as InvoicePaymentSource | null | undefined) ?? null);
+      setOpenedInvoicePaidVia((invoice.paidVia as InvoicePaidVia | null | undefined) ?? null);
+      setOpenedInvoiceStripeUrl(typeof invoice.stripeUrl === "string" ? invoice.stripeUrl : "");
       setActiveInvoiceAmountPaid(Number(invoice.amountPaid) || 0);
       // Open read-only (a view for drafts, a preview for committed invoices); the
       // Edit button unlocks it.
@@ -11065,6 +11079,16 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     } catch (error) {
       setToast({ message: error instanceof Error ? error.message : t("Could not open invoice.") });
     }
+  }
+
+  // "Open invoice" on a receipt. The editor lives in the Billing view, so
+  // whatever the receipt was opened over (a lesson, a client profile) closes.
+  function openInvoiceFromReceipt(invoiceId: string) {
+    setReceiptRecord(null);
+    closeClientModal();
+    closeCalendarDetails();
+    switchView("billing");
+    void openInvoiceForEdit({ id: invoiceId, invoiceNumber: "" } as BillingInvoiceRecord);
   }
 
   // Shared request body for create/update from the current draft.
@@ -11371,6 +11395,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     setOpenedInvoiceSentAt("");
     setOpenedInvoicePaidAt("");
     setOpenedInvoicePayment(null);
+    setOpenedInvoicePaidVia(null);
+    setOpenedInvoiceStripeUrl("");
     setInvoiceEditing(true);
     setToast({ message: t("Editing as a new invoice ({invoiceNumber}); the original is voided when you save.", { invoiceNumber }) });
   }
@@ -11504,6 +11530,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       // Marked by hand, so there is no bank credit to point at.
       setOpenedInvoicePaidAt(new Date().toISOString());
       setOpenedInvoicePayment(null);
+      setOpenedInvoicePaidVia("manual");
+      setOpenedInvoiceStripeUrl("");
       setToast({ message: t("{activeInvoiceNumber} marked paid.", { activeInvoiceNumber }) });
       void fetchRecentInvoices();
     } catch (error) {
@@ -14238,6 +14266,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const selectedPosPayment = selected ? posPaidBookings[selected.id] : undefined;
   // The invoice it is on, if any: one the booker paid online is already paid.
   const selectedInvoiceLink = selected ? invoicedBookingIds[selected.id] : undefined;
+  // Whichever of the two paid for it, as its Paid tag reads.
+  const selectedPayment = selected ? lessonPayment(selected.id, posPaidBookings, invoicedBookingIds) : null;
 
   const selectedAppointmentDetails = selected ? (
     <>
@@ -14370,7 +14400,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       </div>
 
       <div className="service-summary">
-        <span>{selectedPosPayment || selectedInvoiceLink?.paid ? t("Paid") : t("Price")}</span>
+        <span>{selectedPayment ? t("Paid") : t("Price")}</span>
         <strong>
           {selectedPosPayment
             ? formatMoney(selectedPosPayment.amount, selectedPosPayment.currency)
@@ -14378,16 +14408,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               ? formatMoney(selectedCustomGroupPrice)
               : servicePriceLabel(selectedService)}
         </strong>
-        {/* Once a lesson is paid at the counter, what was actually taken is the
-            useful number - the list price is history. */}
-        {selectedPosPayment && (
-          <p className="pos-paid-line">
-            {selectedPosPayment.paymentMethodName} - {selectedPosPayment.receiptNumber}
-          </p>
-        )}
-        {/* On an invoice: say which, and whether it has been paid. */}
-        {!selectedPosPayment && selectedInvoiceLink && (
-          <p className="pos-paid-line">{invoicedBookingBadge(selectedInvoiceLink).label}</p>
+        {/* On an invoice nobody has paid yet: say which. Once it is paid, by
+            any route, the Paid tag in the actions below says how. */}
+        {!selectedPayment && selectedInvoiceLink && (
+          <p className="pos-paid-line">{unpaidInvoiceLabel(selectedInvoiceLink)}</p>
         )}
         <p>{selectedService?.description ?? selected.note}</p>
       </div>
@@ -14605,27 +14629,18 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       <div className="panel-actions booking-panel-actions">
         {/* Take payment for this lesson at the counter.
 
-            Once a sale has settled it the button becomes a plain Paid marker in
-            the same position rather than disappearing: the coach needs to see at
-            a glance that money was taken, and an inert marker cannot take it
-            twice. What was actually taken, and by which method, is on the price
-            row above.
+            Once it is paid -- at the counter, online at booking, or on its
+            invoice -- the button becomes the Paid tag in the same position
+            rather than disappearing: the coach needs to see at a glance that
+            money was taken, and the tag cannot take it twice. Hovering it says
+            how; clicking it opens the receipt.
 
             Hidden entirely for externally-owned bookings (Optix) - their money
             is collected over there and they carry a placeholder lesson type with
             no meaningful price. */}
         {selected.kind === "appointment" && billingWorkspaceEnabled && !isExternallyOwned(selected) && (
-          selectedPosPayment ? (
-            <span
-              className="booking-paid-marker"
-              title={`${selectedPosPayment.paymentMethodName} - ${selectedPosPayment.receiptNumber}`}
-            >
-              <Check size={16} />{t("Paid {amount}", { amount: formatMoney(selectedPosPayment.amount, selectedPosPayment.currency) })}</span>
-          ) : selectedInvoiceLink?.paid ? (
-            // Paid on its invoice -- online by the booker, or an invoice since
-            // settled. Checkout here would take the money twice.
-            <span className="booking-paid-marker" title={invoicedBookingBadge(selectedInvoiceLink).label}>
-              <Check size={16} />{t("Paid")}</span>
+          selectedPayment ? (
+            <PaidTag payment={selectedPayment} onOpen={setReceiptRecord} large />
           ) : (
             <button
               className="primary-button booking-checkout-button"
@@ -15415,6 +15430,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     closeCalendarDetails,
     posPaidBookings,
     invoicedBookingIds,
+    openReceipt: setReceiptRecord,
     selectedClientId,
     readApiFailure,
     setClientPasses,
@@ -17260,7 +17276,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                                 </em>
                               ) : (
                                 <>
-                                  {posPayment && <em className="pull-paid-flag">{t("Paid at POS")}</em>}
+                                  {posPayment && <em className="pull-paid-flag">{paidLabel(lessonPayment(item.id, posPaidBookings, {})!)}</em>}
                                   <Plus size={16} />
                                 </>
                               )}
@@ -17463,6 +17479,9 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   invoiceIssueState={invoiceIssueState}
                   openedInvoiceStatus={openedInvoiceStatus}
                   openedInvoicePayment={openedInvoicePayment}
+                  openedInvoicePaidVia={openedInvoicePaidVia}
+                  openedInvoiceStripeUrl={openedInvoiceStripeUrl}
+                  openReceipt={setReceiptRecord}
                   updateInvoiceLine={updateInvoiceLine}
                   updateInvoiceDraft={updateInvoiceDraft}
                   phoneLayout={phoneLayout}
@@ -17774,7 +17793,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                                 {row.sale.source === "optix" ? (
                                   row.sale.receiptNumber
                                 ) : (
-                                  <button className="link-button" onClick={() => setReceiptSaleId(row.sale.id)} type="button">
+                                  <button className="link-button" onClick={() => setReceiptRecord({ kind: "sale", id: row.sale.id })} type="button">
                                     {row.sale.receiptNumber}
                                   </button>
                                 )}
@@ -17837,11 +17856,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                     </table>
                   )}
                 </article>
-                {receiptSaleId && (
-                  <Suspense fallback={null}>
-                    <ReceiptModal transactionId={receiptSaleId} onClose={() => setReceiptSaleId("")} />
-                  </Suspense>
-                )}
                 {voucherPreviewId && (
                   <Suspense fallback={null}>
                     <VoucherPreviewModal couponId={voucherPreviewId} formatMoney={formatMoney} onClose={() => setVoucherPreviewId("")} />
@@ -18645,6 +18659,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
 
       {(selectedClient || isAddingClient) && (
         <ClientProfileView clientProfile={clientProfile} />
+      )}
+
+      {receiptRecord && (
+        <Suspense fallback={null}>
+          <ReceiptModal record={receiptRecord} onClose={() => setReceiptRecord(null)} onOpenInvoice={openInvoiceFromReceipt} />
+        </Suspense>
       )}
 
       {posCheckout && (

@@ -79,6 +79,7 @@ import { bankTransactionRuleText, parseExcludeTerms, ruleWords } from "./_shared
 import { businessProfileFromRow, businessTag, findBusiness, type BusinessProfile } from "./_shared/business-profiles.mts";
 import { expenseBusinessText, resolveExpenseGst } from "./_shared/expense-gst.mts";
 import { receiptHtml, receiptPage, receiptTax, receiptText, type ReceiptModel } from "./_shared/pos-receipt.mts";
+import { invoicePaidVia, invoiceStripeReference, stripeDashboardUrl } from "./_shared/payment-origin.mts";
 import {
   createStripeCheckoutSession as createStripeCheckoutSessionWith,
   applicationFeeCents,
@@ -1948,11 +1949,13 @@ function invoiceRowToApi(row: Record<string, unknown>, items: Array<Record<strin
     reference: row.reference || "",
     sentAt: row.sent_at || null,
     paidAt: row.paid_at || null,
-    // Where a "paid" came from. reconciledLocally = matched to a bank credit by
-    // the Akahu reconciler rather than paid through Stripe/Clarity Pay; the
-    // credit itself is attached as paymentSource by getInvoiceWithItems.
+    // Where a "paid" came from: Stripe, a matched bank credit, or Mark Paid.
+    // The credit itself (paymentSource) and the link to the payment in Stripe
+    // (stripeUrl) are attached by getInvoiceWithItems.
+    paidVia: row.status === "paid" ? invoicePaidVia(row) : null,
     reconciledLocally: row.reconciled_locally === true,
     paymentSource: null as InvoicePaymentSource | null,
+    stripeUrl: "",
     // The Clarity Pay link emailed with this invoice, once one has been minted.
     paymentLinkUrl: row.payment_link_url || "",
 
@@ -2010,6 +2013,8 @@ async function listInvoices(accountId: string, url: URL) {
   return { invoices: rows.map((row: Record<string, unknown>) => invoiceRowToApi(row)) };
 }
 
+type InvoicePaidVia = ReturnType<typeof invoicePaidVia>;
+
 type InvoicePaymentSource = {
   kind: "bank";
   txnId: string;
@@ -2057,7 +2062,17 @@ async function getInvoiceWithItems(accountId: string, id: string) {
   });
   const api = invoiceRowToApi(row, items) as Record<string, unknown>;
   api.paymentSource = await invoicePaymentSource(row);
+  if (api.paidVia === "stripe") api.stripeUrl = await stripePaymentUrl(accountId, invoiceStripeReference(row));
   return api as unknown as InvoiceApi;
+}
+
+/** The page for this payment in the business's own Stripe dashboard. Empty when there is none to open. */
+async function stripePaymentUrl(accountId: string, reference: unknown) {
+  if (!stripeDashboardUrl(reference, true)) return "";
+  // A connection that has since been removed still took the payment in live
+  // mode unless it says otherwise.
+  const livemode = await stripeFor(accountId).then((credential) => credential.livemode, () => true);
+  return stripeDashboardUrl(reference, livemode);
 }
 
 // The link rows for these bookings, each tagged with the status of the invoice
@@ -2072,16 +2087,20 @@ export async function bookingLinkOwners(accountId: string, bookingIds: string[])
   })) as Array<Record<string, unknown>>;
 
   const invoiceIds = [...new Set(rows.map((row) => String(row.invoice_id ?? "")).filter(Boolean))];
-  const invoices: Record<string, { invoiceNumber: string; status: string }> = {};
+  const invoices: Record<string, { invoiceNumber: string; status: string; paidVia: InvoicePaidVia | null; paidAt: string }> = {};
   for (let index = 0; index < invoiceIds.length; index += 200) {
     const list = invoiceIds.slice(index, index + 200).map((id) => `"${id.replace(/"/g, "")}"`).join(",");
     const invoiceRows = (await supabase("billing_invoices", {
-      query: `select=id,invoice_number,status&account_id=eq.${encodeFilter(accountId)}&id=in.(${encodeURIComponent(list)})`,
+      query:
+        `select=id,invoice_number,status,paid_at,reference,stripe_payment_intent_id,reconciled_locally,reconciled_bank_txn_id` +
+        `&account_id=eq.${encodeFilter(accountId)}&id=in.(${encodeURIComponent(list)})`,
     })) as Array<Record<string, unknown>>;
     for (const invoice of invoiceRows) {
       invoices[String(invoice.id ?? "")] = {
         invoiceNumber: String(invoice.invoice_number ?? ""),
         status: String(invoice.status ?? ""),
+        paidVia: invoice.status === "paid" ? invoicePaidVia(invoice) : null,
+        paidAt: String(invoice.paid_at ?? ""),
       };
     }
   }
@@ -2094,6 +2113,8 @@ export async function bookingLinkOwners(accountId: string, bookingIds: string[])
       invoiceId,
       invoiceNumber: invoice?.invoiceNumber || "",
       status: invoice?.status || "",
+      paidVia: invoice?.paidVia || null,
+      paidAt: invoice?.paidAt || "",
       // Only a status we actually read back counts as void. An invoice we
       // could not resolve is left alone: dropping a link on a failed lookup
       // would quietly un-invoice a lesson that is still billed.
@@ -2483,7 +2504,15 @@ async function updateInvoiceDraft(accountId: string, id: string, body: Record<st
   return getInvoiceWithItems(accountId, id);
 }
 
-export async function updateInvoiceStatus(accountId: string, id: string, body: Record<string, unknown>) {
+export async function updateInvoiceStatus(
+  accountId: string,
+  id: string,
+  body: Record<string, unknown>,
+  // The Stripe payment that paid it. Only ever passed by the code that heard
+  // from Stripe, never read off a request: it is what makes an invoice say
+  // "paid through Stripe" rather than "marked paid".
+  stripePaymentIntentId = "",
+) {
   const nextStatus = String(body?.status || "");
   if (!["draft", "sent", "paid", "overdue", "void"].includes(nextStatus)) {
     throw Object.assign(new Error("Invalid invoice status."), { status: 400 });
@@ -2505,6 +2534,7 @@ export async function updateInvoiceStatus(accountId: string, id: string, body: R
   if (nextStatus === "paid") {
     patch.paid_at = nowIso();
     if (body?.amountPaid !== undefined) patch.amount_paid = round2(cleanNumber(body.amountPaid, 0, { min: 0 }));
+    if (/^pi_[A-Za-z0-9]+$/.test(stripePaymentIntentId)) patch.stripe_payment_intent_id = stripePaymentIntentId;
   }
   const rows = await supabase("billing_invoices", {
     method: "PATCH",
@@ -2600,7 +2630,16 @@ export async function checkBookingLinks(accountId: string, bookingIds: string[])
     owners
       .filter((owner) => !owner.voided)
       // paid: the lesson card says Paid or Unpaid off this, not just "invoiced".
-      .map((owner) => [owner.bookingId, { invoiceId: owner.invoiceId, invoiceNumber: owner.invoiceNumber, paid: owner.status === "paid" }]),
+      // paidVia and paidAt are what its Paid tag says about how and when.
+      .map((owner) => [
+        owner.bookingId,
+        {
+          invoiceId: owner.invoiceId,
+          invoiceNumber: owner.invoiceNumber,
+          paid: owner.status === "paid",
+          ...(owner.status === "paid" ? { paidVia: owner.paidVia || "manual", paidAt: owner.paidAt } : {}),
+        },
+      ]),
   );
   // What each custom group's invited players are invoiced for, so the booker
   // is asked only for the rest.
@@ -3412,6 +3451,8 @@ interface InvoiceApi {
   reference: string;
   sentAt: string | null;
   paidAt: string | null;
+  paidVia: InvoicePaidVia | null;
+  stripeUrl: string;
   paymentLinkUrl: string;
   createdAt: unknown;
   updatedAt: unknown;
@@ -4208,7 +4249,7 @@ export async function settleLessonCheckout(accountId: string, session: Record<st
     if (!winner) throw error;
     return { invoice: String(winner.id), alreadySettled: "paid" };
   }
-  await updateInvoiceStatus(accountId, invoiceId, { status: "paid", amountPaid });
+  await updateInvoiceStatus(accountId, invoiceId, { status: "paid", amountPaid }, String(session.payment_intent || ""));
   if (kind === "group_share") await tellBookerAShareIsPaid(accountId, invoiceId);
   return { invoice: invoiceId, paid: amountPaid };
 
@@ -4670,7 +4711,12 @@ export async function settleInvoiceCheckoutFromWebhook(accountId: string, sessio
   // Stripe delivers at least once: an invoice already settled stays as it is.
   if (row.status === "paid" || row.status === "void") return { invoice: id, alreadySettled: row.status };
   const paid = round2((Number(row.amount_paid) || 0) + (Number(session.amount_total) || 0) / 100);
-  await updateInvoiceStatus(accountId, id, { status: "paid", amountPaid: Math.min(paid, Number(row.total) || paid) });
+  await updateInvoiceStatus(
+    accountId,
+    id,
+    { status: "paid", amountPaid: Math.min(paid, Number(row.total) || paid) },
+    String(session.payment_intent || ""),
+  );
   await tellBookerAShareIsPaid(accountId, id);
   return { invoice: id, paid };
 }
@@ -6235,6 +6281,73 @@ async function posReceiptView(accountId: string, id: string) {
     receiptNumber: transaction.receiptNumber,
     customerEmail: transaction.customerEmail,
     html: receiptPage(transaction.receiptNumber, receiptHtml(model, mt, money)),
+    stripeUrl: await stripePaymentUrl(accountId, (await posTransactionRow(accountId, id))?.stripe_payment_intent_id),
+  };
+}
+
+/**
+ * A paid invoice as a receipt: the same slip a till sale gets, so a lesson
+ * reads the same whether it was paid at the counter, at booking or on an
+ * invoice. The invoice itself is still the document; this is the proof of
+ * payment, and it says how the money arrived.
+ */
+async function invoiceReceiptView(accountId: string, id: string) {
+  const invoice = await getInvoiceWithItems(accountId, id);
+  if (!invoice) throw Object.assign(new Error("Invoice not found."), { status: 404 });
+  const branding = await resolveInvoiceBranding(accountId);
+  const mt = messageText(branding.messageLanguage);
+  const money = (amount: number) => formatMoney(amount, invoice.currency || "NZD");
+  const paidAt = new Date(invoice.paidAt || invoice.issueDate || Date.now());
+  const dateLocale = branding.messageLanguage === "en" ? "en-NZ" : localeForCountry(branding.country || "NZ", branding.messageLanguage);
+  const taxByRate = new Map<number, number>();
+  for (const item of invoice.items) {
+    const rate = Number(item.taxRate) || 0;
+    if (rate > 0) taxByRate.set(rate, round2((taxByRate.get(rate) || 0) + (Number(item.taxAmount) || 0)));
+  }
+  const paid = invoice.status === "paid";
+  const model: ReceiptModel = {
+    business: {
+      name: branding.businessName,
+      address: branding.businessAddress,
+      email: branding.contactEmail,
+      taxName: branding.taxName,
+      taxNumber: branding.taxNumber,
+    },
+    receiptNumber: invoice.invoiceNumber,
+    dateLabel: Number.isFinite(paidAt.getTime())
+      ? paidAt.toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" })
+      : "",
+    customerName: invoice.customerName,
+    lines: invoice.items.map((item) => ({
+      name: item.description,
+      quantity: Number(item.quantity) || 1,
+      unitPrice: Number(item.unitPrice) || 0,
+      lineTotal: Number(item.lineTotal) || 0,
+      taxRate: Number(item.taxRate) || 0,
+    })),
+    shipping: 0,
+    total: invoice.total,
+    tax: {
+      groups: [...taxByRate].map(([rate, tax]) => ({ rate, tax })).filter((group) => group.tax > 0).sort((a, b) => b.rate - a.rate),
+      taxTotal: invoice.taxTotal,
+      discount: invoice.discountTotal,
+    },
+    payments: paid
+      ? [{
+          label:
+            invoice.paidVia === "stripe" ? mt("Paid by card")
+            : invoice.paidVia === "bank" ? mt("Paid by bank transfer")
+            : mt("Paid"),
+          amount: invoice.amountPaid || invoice.total,
+        }]
+      : [],
+    status: paid ? "paid" : invoice.status === "void" ? "void" : "pending",
+  };
+  return {
+    receiptNumber: invoice.invoiceNumber,
+    customerEmail: invoice.customerEmail,
+    html: receiptPage(invoice.invoiceNumber, receiptHtml(model, mt, money)),
+    stripeUrl: invoice.stripeUrl,
   };
 }
 
@@ -9460,6 +9573,9 @@ export default async function handler(req: Request) {
     if (action.startsWith("invoices/") && action.endsWith("/pdf") && req.method === "GET") {
       const invoiceId = action.slice("invoices/".length, -"/pdf".length);
       return await invoicePdfResponse(accountId, invoiceId);
+    }
+    if (action.startsWith("invoices/") && action.endsWith("/receipt") && req.method === "GET") {
+      return json(await invoiceReceiptView(accountId, action.slice("invoices/".length, -"/receipt".length)));
     }
     if (action.startsWith("invoices/") && action.endsWith("/checkout") && req.method === "POST") {
       const invoiceId = action.slice("invoices/".length, -"/checkout".length);

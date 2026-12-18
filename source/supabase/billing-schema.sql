@@ -51,6 +51,9 @@ create table if not exists public.billing_invoices (
   -- second live way to pay the same invoice.
   payment_link_url text,
   payment_link_id text,
+  -- Added by database/migrations/20261218000100_invoice_stripe_payment_intent.
+  -- The Stripe payment (pi_...) that paid this invoice, when one did.
+  stripe_payment_intent_id text,
   sent_at timestamptz,
   paid_at timestamptz,
   created_at timestamptz not null default now(),
