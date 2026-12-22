@@ -110,6 +110,7 @@ const catalog: Record<string, string> = {
   "Map: {url}": "Karta: {url}",
   "New booking · {client}": "Ny bokning · {client}",
   "New booking: {{client}}": "Ny bokning: {{client}}",
+  "New enquiry from {name}": "Ny förfrågan från {name}",
   "New Optix booking · {client}": "Ny Optix-bokning · {client}",
   "New time confirmed": "Ny tid bekräftad",
   "Not supplied": "Ej angivet",

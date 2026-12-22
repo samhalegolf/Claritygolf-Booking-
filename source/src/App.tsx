@@ -634,6 +634,8 @@ const DrillLibrary = lazy(() =>
 // The overhead-camera putting gate. Camera, worker and engine load only when a
 // coach opens it.
 const PuttingLabPage = lazy(() => import("./modules/putting-lab/PuttingLabPage"));
+import { sharedLeadText } from "./modules/leads/leadIntake";
+const LeadsPage = lazy(() => import("./modules/leads/LeadsPage"));
 const ClarityVoiceTextPanel = lazy(() =>
   import("./modules/clarity-voice/ClarityVoiceTextPanel").then((module) => ({ default: module.ClarityVoiceTextPanel })),
 );
@@ -912,6 +914,8 @@ function sectionTitle(view: View, terms: BusinessTerminology = terminologyFor())
       return t("{customerSingular} Profiles", { customerSingular: terms.customerSingular });
     case "putting-lab":
       return t("Putting Lab");
+    case "leads":
+      return t("Leads");
     case "profile":
       return t("Business Hub");
     case "today":
@@ -951,6 +955,10 @@ function getInitialView(): View {
   if (requestedView === "players") return "players";
   if (requestedView === "video") return "video";
   if (requestedView === "profile") return "profile";
+  // Where a new-enquiry alert lands.
+  if (requestedView === "leads") return "leads";
+  // Something shared to Clarity from another app (the manifest's share_target).
+  if (sharedLeadText(window.location.search)) return "leads";
   if (requestedView === "today") return "today";
   // A phone opens on Today; the calendar's week view is a desktop screen.
   return isPhoneLayout() ? "today" : "calendar";
@@ -15523,6 +15531,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       active: activeView === "players",
       onSelect: () => switchView("players"),
     },
+    { key: "leads", label: t("Leads"), Icon: Inbox, active: activeView === "leads", onSelect: () => switchView("leads") },
     { key: "putting-lab", label: t("Putting Lab"), Icon: ClarityAssessments, active: activeView === "putting-lab", onSelect: () => switchView("putting-lab"), show: capabilities.puttingLab },
     { key: "sell", label: t("Sell"), Icon: ClarityStore, active: activeView === "sell", onSelect: () => switchView("sell"), show: billingWorkspaceEnabled && capabilities.billing },
     { key: "billing", label: t("Billing"), Icon: ClarityInvoices, active: activeView === "billing", onSelect: () => switchView("billing"), show: billingWorkspaceEnabled && capabilities.billing },
@@ -17064,6 +17073,14 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               createNewPlayer={createNewPlayer}
             />
           </Suspense>
+        )}
+
+        {adminWorkspaceReady && activeView === "leads" && (
+          <section className="module-page">
+            <Suspense fallback={<Loading size="panel" what={t("Leads")} />}>
+              <LeadsPage businessName={coachAccount.businessName} ownEmail={coachAccount.contactEmail ?? ""} />
+            </Suspense>
+          </section>
         )}
 
         {adminWorkspaceReady && activeView === "putting-lab" && (

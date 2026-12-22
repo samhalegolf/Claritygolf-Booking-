@@ -110,6 +110,7 @@ const catalog: Record<string, string> = {
   "Map: {url}": "地図：{url}",
   "New booking · {client}": "新規予約 · {client}",
   "New booking: {{client}}": "新規予約：{{client}}",
+  "New enquiry from {name}": "{name}さんから新しい問い合わせ",
   "New Optix booking · {client}": "Optixの新規予約 · {client}",
   "New time confirmed": "新しい日時が確定しました",
   "Not supplied": "未入力",

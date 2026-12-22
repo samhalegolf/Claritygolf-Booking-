@@ -1,0 +1,175 @@
+/* The leads inbox. */
+.leads-page {
+  display: grid;
+  gap: 14px;
+  max-width: 860px;
+}
+
+.leads-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.leads-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.leads-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.leads-filter span {
+  color: var(--c-muted);
+  font-size: 12px;
+}
+
+.leads-filter.is-active {
+  border-color: var(--c-accent);
+  background: var(--c-accent);
+  color: var(--c-accent-text);
+}
+
+.leads-filter.is-active span {
+  color: inherit;
+}
+
+.leads-list,
+.leads-draft,
+.lead-card-body {
+  display: grid;
+  gap: 12px;
+}
+
+.leads-empty {
+  color: var(--c-muted);
+}
+
+.lead-card-summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.lead-card-summary small {
+  color: var(--c-muted);
+}
+
+.lead-card-summary p {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow: hidden;
+  color: var(--c-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lead-stage {
+  padding: 2px 8px;
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.lead-stage-lead {
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+}
+
+.lead-card.is-open .lead-card-summary {
+  margin-bottom: 12px;
+}
+
+.lead-message {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.lead-contact,
+.lead-actions,
+.lead-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lead-contact a {
+  text-decoration: none;
+}
+
+.lead-details {
+  gap: 4px 14px;
+  color: var(--c-muted);
+  font-size: 13px;
+}
+
+.lead-details a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lead-actions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 760px) {
+  .lead-card-summary {
+    grid-template-columns: auto 1fr;
+  }
+
+  .lead-card-summary small {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Where a shared, pasted or dropped email or contact card goes in. */
+.leads-intake {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px dashed var(--c-border);
+  border-radius: 8px;
+}
+
+.leads-intake textarea {
+  width: var(--c-w-prose);
+  max-width: 100%;
+  border: 0;
+  background: none;
+  color: var(--c-text);
+  font: inherit;
+  resize: none;
+}
+
+.leads-intake-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.leads-intake-actions label {
+  cursor: pointer;
+}

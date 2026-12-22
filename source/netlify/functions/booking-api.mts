@@ -69,6 +69,8 @@ export const config: Config = {
     "/api/public-shop/download",
     "/api/site",
     "/api/site/*",
+    "/api/leads",
+    "/api/leads/*",
     "/api/studio-sites",
     "/api/studio-sites/*",
     "/api/public-cancel",
