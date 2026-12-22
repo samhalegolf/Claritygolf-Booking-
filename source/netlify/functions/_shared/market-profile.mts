@@ -24,6 +24,7 @@
  * vocabulary of the database.
  */
 
+import type { BookingMessageStyle } from "./notification-templates.mts";
 import {
   BUSINESS_TERMINOLOGY_PRESETS,
   DEFAULT_BUSINESS_TERMINOLOGY,
@@ -275,6 +276,12 @@ export type MarketProfile = {
     videoLabel: string;
     /** An example dose for the assignment engine's placeholder text. */
     assignmentDoseExample: string;
+    /**
+     * Which of Clarity's default booking emails and texts a customer gets
+     * (notification-templates.mts). "golf" talks about lessons, clubs and the
+     * range; "general" talks about a booking and nothing else.
+     */
+    bookingMessages: BookingMessageStyle;
   };
   legalMode: LegalMode;
   /**
@@ -307,7 +314,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     // Exactly what every business saw before profiles existed. An account with
     // no profile saved resolves here, so nothing about it changes.
     capabilities: ALL_ON,
-    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 balls" },
+    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 balls", bookingMessages: "golf" },
     legalMode: "standard",
     forbiddenTerms: [],
   },
@@ -317,7 +324,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-golf",
     terminology: terms("golf-instructor"),
     capabilities: ALL_ON,
-    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 balls" },
+    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 balls", bookingMessages: "golf" },
     legalMode: "standard",
     forbiddenTerms: ["coach", "coaches"],
   },
@@ -327,7 +334,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("hair-beauty"),
     capabilities: withOff("practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Video Consultation", assignmentDoseExample: "Once a week" },
+    presentation: { videoLabel: "Video Consultation", assignmentDoseExample: "Once a week", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills"],
   },
@@ -337,7 +344,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("coaching"),
     capabilities: withOff("swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Session Review", assignmentDoseExample: "20 minutes" },
+    presentation: { videoLabel: "Session Review", assignmentDoseExample: "20 minutes", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, "player", "players", "lesson", "lessons"],
   },
@@ -347,7 +354,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("personal-training"),
     capabilities: withOff("swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Movement Review", assignmentDoseExample: "3 × 10 reps" },
+    presentation: { videoLabel: "Movement Review", assignmentDoseExample: "3 × 10 reps", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS],
   },
@@ -357,7 +364,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("massage"),
     capabilities: withOff("videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Video Review", assignmentDoseExample: "5 minutes" },
+    presentation: { videoLabel: "Video Review", assignmentDoseExample: "5 minutes", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills"],
   },
@@ -367,7 +374,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("physio"),
     capabilities: withOff("videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Movement Review", assignmentDoseExample: "3 × 10 reps" },
+    presentation: { videoLabel: "Movement Review", assignmentDoseExample: "3 × 10 reps", bookingMessages: "general" },
     // Clinical wording is future specialist work. Naming it here does not turn
     // it on: legalModeFor() answers "standard" until it exists.
     legalMode: "clinical",
@@ -380,7 +387,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     terminology: terms("trades-hire"),
     // Resources stay on: they are the vans.
     capabilities: withOff("practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Video Review", assignmentDoseExample: "Once a week" },
+    presentation: { videoLabel: "Video Review", assignmentDoseExample: "Once a week", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills"],
   },
@@ -390,7 +397,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("generic-service"),
     capabilities: withOff("practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Video Review", assignmentDoseExample: "Once a week" },
+    presentation: { videoLabel: "Video Review", assignmentDoseExample: "Once a week", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills"],
   },
@@ -403,7 +410,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("custom"),
     capabilities: ALL_ON,
-    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 minutes" },
+    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 minutes", bookingMessages: "golf" },
     legalMode: "standard",
     forbiddenTerms: [],
   },

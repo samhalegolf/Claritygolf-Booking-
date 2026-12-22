@@ -50,7 +50,7 @@ export function extractMessageKeys() {
       }
       // The default templates and map-link label are translated as a whole.
       if (isTemplates && ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
-          ["DEFAULT_NOTIFICATION_TEMPLATES", "DEFAULT_MAP_LINK_LABEL"].includes(node.name.text) && node.initializer) {
+          ["DEFAULT_NOTIFICATION_TEMPLATES", "GENERAL_NOTIFICATION_TEMPLATES", "DEFAULT_MAP_LINK_LABEL"].includes(node.name.text) && node.initializer) {
         const collect = (inner) => {
           if (isText(inner) && inner.text.trim()) keys.add(inner.text);
           ts.forEachChild(inner, collect);

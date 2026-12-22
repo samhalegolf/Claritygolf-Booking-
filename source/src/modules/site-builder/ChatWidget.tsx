@@ -47,7 +47,7 @@ export function ChatWidget({
     if (open) input.current?.focus();
   }, [open]);
 
-  const greeting = ownGreeting || t("Hi! Ask me anything about lessons, or I can book one for you.");
+  const greeting = ownGreeting || t("Hi! Ask me anything, or I can make a booking for you.");
 
   return (
     <div className="site-chat" style={siteThemeStyle(theme)}>

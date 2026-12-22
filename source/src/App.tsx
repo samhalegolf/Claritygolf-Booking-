@@ -16299,6 +16299,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                 locked={giftVoucherTemplatesIsLocked}
                 businessName={coachAccount.businessName}
                 messageLanguage={coachAccount.messageLanguage}
+                messageStyle={market.presentation.bookingMessages}
                 logoUrl={brandSettings.showLogo ? brandSettings.logoPreview : ""}
                 venueName={coachAccount.venueShortName || coachAccount.venueName}
                 renderPreview={(template) => fillMergeFields(template, emailTemplateVariables)}
@@ -18337,6 +18338,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                       locked={messageTemplatesIsLocked}
                       businessName={coachAccount.businessName}
                       messageLanguage={coachAccount.messageLanguage}
+                messageStyle={market.presentation.bookingMessages}
                       logoUrl={brandSettings.showLogo ? brandSettings.logoPreview : ""}
                       venueName={coachAccount.venueShortName || coachAccount.venueName}
                       renderPreview={(template) => fillMergeFields(template, emailTemplateVariables)}

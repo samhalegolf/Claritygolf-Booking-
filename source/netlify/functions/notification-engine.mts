@@ -18,6 +18,7 @@ import {
   parseNotificationTemplates,
 } from "./_shared/notification-templates.mts";
 import { notificationTemplateText } from "./_shared/notification-template-text.mts";
+import { marketConfigFromSettings, resolveMarket } from "./_shared/market-profile.mts";
 import type {
   NotificationTemplateField,
   NotificationVariantId,
@@ -190,6 +191,17 @@ async function readSettings(accountId: string) {
   // country below: never a module value on a lambda serving many businesses.
   const messageLanguage = cleanMessageLanguage(s.accountMessageLanguage);
   const mt = messageText(messageLanguage);
+  // The business's type decides which default wording its customers get, and
+  // its own word for a service names the first row of the details table. A
+  // golf business keeps "Lesson", translated, as it always was.
+  let savedTerminology: unknown = {};
+  try {
+    savedTerminology = JSON.parse(s.accountTerminologyJson || "{}");
+  } catch {
+    savedTerminology = {};
+  }
+  const market = resolveMarket(marketConfigFromSettings(s), savedTerminology);
+  const bookingMessages = market.presentation.bookingMessages;
   // The coach-alert wording shipped in English. A stored value equal to that
   // shipped default was never touched, so it goes out in the business's
   // language; anything the coach changed goes out as they wrote it.
@@ -246,6 +258,9 @@ async function readSettings(accountId: string) {
     // last is not this one's. Every date formatter below takes it from here.
     country: cleanPhoneCountry(s.accountCountry),
     messageLanguage,
+    bookingMessages,
+    serviceLabel: bookingMessages === "golf" ? mt("Lesson") : market.terminology.serviceSingular,
+    productName: market.product.name,
     businessName: s.accountBusinessName || env("CLARITY_BUSINESS_NAME", ""),
     coachName: s.accountCoachName || env("CLARITY_COACH_NAME", ""),
     venueName: s.accountVenueName || env("CLARITY_VENUE_NAME", ""),
@@ -517,7 +532,7 @@ function customGroupInviteBody(attendee: any, appt: any, settings: any, baseVari
   const confirmLabel = text("cta").trim();
   const signoff = text("signoff");
   const rows: Array<[string, string]> = [
-    [mt("Lesson"), variables.service],
+    [settings.serviceLabel, variables.service],
     [mt("With"), variables.coach],
     [mt("When"), `${variables.date}, ${variables.time}`],
     [mt("Where"), variables.venue],
@@ -527,14 +542,14 @@ function customGroupInviteBody(attendee: any, appt: any, settings: any, baseVari
   const payAhead = friendShareAmount(appt) > 0 && (payUrl || settings.bankAccount || settings.paymentInstructions)
     ? [
         variables.sharePrice
-          ? mt("Paying ahead is optional. To pay your share of {share} before the lesson:", { share: variables.sharePrice })
-          : mt("Paying ahead is optional. To pay before the lesson:"),
+          ? mt("Paying ahead is optional. To pay your share of {share} before the day:", { share: variables.sharePrice })
+          : mt("Paying ahead is optional. To pay before the day:"),
         settings.paymentInstructions,
         settings.bankAccount ? mt("Bank account: {account}", { account: settings.bankAccount }) : "",
         settings.bankAccount ? mt("Use your name as the reference so we know it's from you.") : "",
       ].filter(Boolean)
     : [];
-  const brandName = escapeHtml(settings.businessName || settings.coachName || "Clarity Golf");
+  const brandName = escapeHtml(settings.businessName || settings.coachName || settings.productName);
   const button = confirmUrl && confirmLabel
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:16px 0 12px"><tr><td><a href="${escapeHtml(confirmUrl)}" style="display:inline-block;background:#07100a;color:#ffffff;padding:13px 20px;text-decoration:none;border-radius:7px;font-weight:700">${escapeHtml(confirmLabel)}</a></td></tr></table>`
     : "";
@@ -758,7 +773,7 @@ function clientText(
     return fillMergeFields(value, variables);
   }
 
-  return fillMergeFields(notificationTemplateText(settings.notificationTemplates, variant, field, settings.messageLanguage), variables);
+  return fillMergeFields(notificationTemplateText(settings.notificationTemplates, variant, field, settings.messageLanguage, settings.bookingMessages), variables);
 }
 
 function templateSubjects(
@@ -784,10 +799,10 @@ function templateSubjects(
           : action === "reminder"
             ? mt("Reminder: {client}", { client: variables.client })
             : action === "test"
-              ? mt("Clarity Golf booking email test")
+              ? mt("{product} booking email test", { product: settings.productName })
               : fillMergeFields(settings.adminEmailSubject, variables);
 
-  if (action === "test") return { client: mt("Clarity Golf booking email test"), admin };
+  if (action === "test") return { client: mt("{product} booking email test", { product: settings.productName }), admin };
   return { client: clientText(variant, "subject", settings, variables), admin };
 }
 
@@ -898,7 +913,7 @@ function bodyFor(
   const whereValue = variables.mapUrl ? `${variables.venue} — ${mapLabel}: ${variables.mapUrl}` : variables.venue;
   const rows: Array<[string, string]> = isClient
     ? [
-        [mt("Lesson"), serviceName],
+        [settings.serviceLabel, serviceName],
         [mt("With"), variables.coach],
         [mt("When"), `${variables.date}, ${variables.time}`],
         [mt("Previous"), previousValue],
@@ -907,7 +922,7 @@ function bodyFor(
       ]
     : [
         [mt("Client"), variables.client],
-        [mt("Lesson"), serviceName],
+        [settings.serviceLabel, serviceName],
         [mt("When"), `${variables.date}, ${variables.time}`],
         [mt("Previous"), previousValue],
         [mt("Phone"), variables.phone],
@@ -924,7 +939,7 @@ function bodyFor(
   const actionsHtml = isClient ? clientActionButtonsHtml(action, variant, variables, settings) : "";
   const actionsText = isClient ? clientActionButtonsText(action, variant, variables, settings) : [];
   const textRows = rows.filter(([, value]) => Boolean(value)).map(([label, value]) => `${label}: ${value}`);
-  const brandName = escapeHtml(settings.businessName || settings.coachName || "Clarity Golf");
+  const brandName = escapeHtml(settings.businessName || settings.coachName || settings.productName);
   const detailRows = detailTable(rows);
   const detailsSection = rows.length
     ? `<p style="margin:0 0 8px;font-size:12px;letter-spacing:.03em;text-transform:uppercase;color:#667066">${escapeHtml(mt("Booking details"))}</p><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;background:#f6f9f3;border:1px solid #e6ecdf;border-radius:8px;padding:12px;display:block"><tr><td style="padding:0">${detailRows}</td></tr></table>`
@@ -976,7 +991,7 @@ export function composeCoachPushMessage(input: {
 
   const appt = normaliseAppointment(input.appointment);
   const previous = input.previousAppointment ? normaliseAppointment(input.previousAppointment) : null;
-  const serviceName = cleanText(input.serviceName, mt("Golf Lesson"), 160);
+  const serviceName = cleanText(input.serviceName, mt("Booking"), 160);
   const fromOptix = String(input.source || "").startsWith("optix");
   const when = pushWhenLabel(appt.week, appt.day, appt.start, appt.duration, input.country, language);
   const client = appt.client;
@@ -1060,7 +1075,7 @@ export async function notifyBookingEvent(input: NotifyInput) {
   const appt = normaliseAppointment(input.appointment, mt("Client"));
   const previous = input.previousAppointment ? normaliseAppointment(input.previousAppointment, mt("Client")) : null;
   const service = services.find((candidate: any) => candidate.id === appt.serviceId);
-  const serviceName = cleanText(service?.name, mt("Golf Lesson"), 160);
+  const serviceName = cleanText(service?.name, mt("Booking"), 160);
   const variables = variablesFor(action, appt, previous, serviceName, settings, service);
   // A new booking splits three ways on what was booked - see notificationVariantFor.
   const variant = notificationVariantFor(action, service?.lessonFormat, appt.customGroup);
@@ -1322,7 +1337,7 @@ export async function notifyGroupSharePaid(input: { accountId: string; bookingId
     const payerName = cleanString(payer?.name, "", 120) || mt("Someone in your group");
     const services = await readServices(input.accountId);
     const service = services.find((candidate: any) => candidate.id === appt.serviceId);
-    const serviceName = cleanText(service?.name, mt("Golf Lesson"), 160);
+    const serviceName = cleanText(service?.name, mt("Booking"), 160);
     const variables = variablesFor("updated", appt, null, serviceName, settings, service);
     const amount = moneyLabel(Number(input.amount) || 0, settings);
     const subject = mt("{name} paid their share", { name: payerName });
@@ -1330,9 +1345,9 @@ export async function notifyGroupSharePaid(input: { accountId: string; bookingId
       ? mt("{name} has paid {amount} towards {service} on {date}.", { name: payerName, amount, service: serviceName, date: variables.date })
       : mt("{name} has paid their share of {service} on {date}.", { name: payerName, service: serviceName, date: variables.date });
     const after = mt("Anyone who hasn't paid ahead can pay on the day.");
-    const brandName = escapeHtml(settings.businessName || settings.coachName || "Clarity Golf");
+    const brandName = escapeHtml(settings.businessName || settings.coachName || settings.productName);
     const rows: Array<[string, string]> = [
-      [mt("Lesson"), serviceName],
+      [settings.serviceLabel, serviceName],
       [mt("When"), `${variables.date}, ${variables.time}`],
       [mt("Where"), variables.venue],
       ...customGroupRows(appt, variables, mt),

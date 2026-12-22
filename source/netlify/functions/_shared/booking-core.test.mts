@@ -305,7 +305,7 @@ test("invalid or non-public public booking serviceId keeps the request error pat
   for (const candidateServiceId of ["missing-service", privateServiceId]) {
     assert.throws(
       () => publicBookingSlots(calendarState(), { serviceId: candidateServiceId, week: testWeek }),
-      (error: any) => error?.status === 404 && /choose a public lesson type/i.test(error.message),
+      (error: any) => error?.status === 404 && /isn.t available to book online/i.test(error.message),
     );
   }
 });
@@ -561,7 +561,7 @@ test("public slot context preserves invalid serviceId error behaviour", async ()
           },
         },
       ),
-    (error: any) => error?.status === 404 && /choose a public lesson type/i.test(error.message),
+    (error: any) => error?.status === 404 && /isn.t available to book online/i.test(error.message),
   );
 });
 

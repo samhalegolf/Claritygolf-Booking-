@@ -65,6 +65,8 @@ type Handedness = "right" | "left";
 /** What each side means, for players who have never had to say. Shown on hover
  *  and read out as the option's description. */
 const NO_BAY_FOR_SWING = t("No bay is free at that time for your swing. Please pick another time above.");
+/** The same thing, for a business that never asks which way anyone swings. */
+const TIME_NO_LONGER_FREE = t("That time is no longer free. Please pick another time above.");
 
 const handednessOptions: Array<{ value: Handedness; label: string; short: string; explainer: string }> = [
   { value: "right", label: t("Right handed"), short: t("R"), explainer: t("You stand on the left side of the ball, with your left shoulder closest to the target. Most players swing this way.") },
@@ -250,8 +252,9 @@ export default function PublicBookingApp({ customer, onBookingComplete, accountI
     const stillOffered = (slotsByService[serviceId] ?? []).some(
       (candidate) => candidate.week === slot.week && candidate.day === slot.day && candidate.start === slot.start,
     );
-    if (!stillOffered) setError(NO_BAY_FOR_SWING);
-    else setError((current) => (current === NO_BAY_FOR_SWING ? "" : current));
+    const asksSwing = resolvedMarketFromWire(catalogue.account.market).capabilities.handedness;
+    if (!stillOffered) setError(asksSwing ? NO_BAY_FOR_SWING : TIME_NO_LONGER_FREE);
+    else setError((current) => (current === NO_BAY_FOR_SWING || current === TIME_NO_LONGER_FREE ? "" : current));
   }, [slotsByService, slotsState]);
 
   // This is deliberately the same final derivation as App.tsx:
@@ -408,7 +411,7 @@ export default function PublicBookingApp({ customer, onBookingComplete, accountI
   const shopHref = catalogue.shopLinked && shopBusiness && !customer ? publicShopHref(shopBusiness) : "";
   if (catalogueState === "ready" && !market.capabilities.publicBooking) return <BookingFrame brand={catalogue.brand}><main className={`public-booking booking-theme-${theme}`}><div className="booking-brand"><strong>{brandName}</strong></div><div className="booking-card booking-confirmation"><h1>{t("This booking page is not available.")}</h1></div></main></BookingFrame>;
   const bookAnother = () => { setSubmitState("idle"); setConfirmed(null); setSlot(null); setNotes(""); setGroupPayment(""); setPayChoice("day"); setVoucherCode(""); setAttendees(blankAttendees(service)); };
-  if (submitState === "done" && confirmed) return <BookingFrame brand={catalogue.brand}><main className={`public-booking booking-theme-${theme}`}><div className="booking-brand"><strong>{brandName}</strong></div>{videoReview ? <p className="booking-confirmed-help">{t("Send your swing from the {customerSingular} portal whenever you are ready — your {staffSingular} works to the turnaround from there.", { customerSingular: terms.customerSingular.toLowerCase(), staffSingular: terms.staffSingular.toLowerCase() })}</p> : null}<BookingConfirmed account={catalogue.account} api={api} booking={confirmed} onBookAnother={bookAnother} onlinePayments={catalogue.onlinePayments} /></main></BookingFrame>;
+  if (submitState === "done" && confirmed) return <BookingFrame brand={catalogue.brand}><main className={`public-booking booking-theme-${theme}`}><div className="booking-brand"><strong>{brandName}</strong></div>{videoReview ? <p className="booking-confirmed-help">{t("Send your swing from the {customerSingular} portal whenever you are ready — your {staffSingular} works to the turnaround from there.", { customerSingular: terms.customerSingular.toLowerCase(), staffSingular: terms.staffSingular.toLowerCase() })}</p> : null}<BookingConfirmed account={catalogue.account} api={api} serviceLabel={terms.serviceSingular} booking={confirmed} onBookAnother={bookAnother} onlinePayments={catalogue.onlinePayments} /></main></BookingFrame>;
 
   return <BookingFrame brand={catalogue.brand}><main className={`public-booking booking-theme-${theme}`}>
     <div className="booking-brand">{catalogue.brand.showLogo && catalogue.brand.logoPreview ? <img src={catalogue.brand.logoPreview} alt={t("{brandName} logo", { brandName })} /> : <strong>{brandName}</strong>}<em>{catalogue.account.venueShortName}</em></div>

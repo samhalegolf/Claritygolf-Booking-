@@ -9234,7 +9234,7 @@ async function giftVoucherEmail(
   };
   const wording = (field: GiftEmailField) =>
     fillMergeFields(
-      ownEmail?.[field].trim() ? ownEmail[field] : notificationTemplateText(templates, "giftVoucher", field, branding.messageLanguage),
+      ownEmail?.[field].trim() ? ownEmail[field] : notificationTemplateText(templates, "giftVoucher", field, branding.messageLanguage, "general"),
       variables,
     ).trim();
 

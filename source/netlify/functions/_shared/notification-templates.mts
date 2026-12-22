@@ -94,6 +94,8 @@ export const DEFAULT_MAP_LINK_LABEL = "Take me there";
 
 /**
  * Clarity's own wording, used wherever the coach has not written their own.
+ * This is the golf set; GENERAL_NOTIFICATION_TEMPLATES below replaces the
+ * golf-worded fields for every other kind of business.
  *
  * The merge fields are the ones variablesFor() in notification-engine.mts
  * actually supplies. Writing a field that isn't there renders as empty, so this
@@ -193,6 +195,58 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: NotificationTemplates = {
     smsText: "",
   },
 };
+
+/**
+ * The default wording for a business that is not a golf coach: the same
+ * messages with "booking" where the golf ones say "lesson", and without the
+ * clubs and the range. Only the fields that differ; the rest are shared.
+ *
+ * It says "booking" rather than the business's own word for a service, because
+ * these are translated whole and a word the business typed would land in the
+ * middle of another language's sentence. What was booked is named by
+ * {{service}} in the subject and the details table.
+ */
+const GENERAL_NOTIFICATION_TEMPLATES: Partial<Record<NotificationVariantId, Partial<NotificationTemplate>>> = {
+  booked: {
+    body: "Thanks {{firstName}}, your booking is confirmed. The details are below.",
+    signoff: "See you then, {{coachFirstName}}",
+  },
+  reschedule: {
+    body: "Your booking has been moved. The details below are the new ones — nothing else has changed.",
+    smsText: "{{business}}: your booking has moved to {{date}} at {{time}}. Details: {{rescheduleUrl}}",
+  },
+  reminder: {
+    heading: "Your booking is coming up",
+    smsText: "Reminder: your booking is at {{time}} on {{date}}, {{location}}. Map: {{mapUrl}}",
+  },
+  cancelled: {
+    heading: "That booking is cancelled",
+    body:
+      "This booking has been cancelled and nothing has been charged. Book again whenever suits — reply to this email and I'll find you a time.",
+    smsText: "{{business}}: your booking on {{date}} is cancelled and nothing has been charged.",
+  },
+  package: {
+    body: "Your package is set up. Book each visit as you go, and the balance updates as you use it.",
+    smsText: "{{business}}: your package is ready — book any time. {{bookingUrl}}",
+  },
+  groupInvite: {
+    body:
+      "{{client}} has booked {{service}} with {{coach}} and saved you a place. The total is {{totalPrice}} for the group of {{groupSize}}, so your share is {{sharePrice}}. Let us know you're coming with the button below.",
+  },
+};
+
+/** Which set of defaults a business's customers get. Set by its business type (market-profile.mts). */
+export type BookingMessageStyle = "golf" | "general";
+
+/** One field of Clarity's default wording, in English, for a business of this style. */
+export function defaultNotificationText(
+  variant: NotificationVariantId,
+  field: NotificationTemplateField,
+  style: BookingMessageStyle,
+): string {
+  const general = style === "general" ? GENERAL_NOTIFICATION_TEMPLATES[variant]?.[field] : undefined;
+  return general ?? DEFAULT_NOTIFICATION_TEMPLATES[variant][field];
+}
 
 /**
  * The merge fields the gift voucher email supplies (billing-api.mts builds them

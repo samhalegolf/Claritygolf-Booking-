@@ -2906,7 +2906,7 @@ export async function readPublicSlotContext({ accountId, serviceId, week } = {},
   const publicServices = options.coach ? coachBookableServices(accountState.services) : publicBookableServices(accountState.services);
   const targetService = cleanServiceId ? publicServices.find((service) => service.id === cleanServiceId) : null;
   if (cleanServiceId && !targetService) {
-    throw publicBookingSlotsRequestError("Choose a public lesson type.", 404);
+    throw publicBookingSlotsRequestError("That isn't available to book online.", 404);
   }
 
   const itemsStartedAt = Date.now();
@@ -7656,7 +7656,7 @@ export function publicBookingSlots(state, options = {}) {
   }
   const targetService = serviceId ? services.find((service) => service.id === serviceId) : null;
   if (serviceId && !targetService) {
-    throw publicBookingSlotsRequestError("Choose a public lesson type.", 404);
+    throw publicBookingSlotsRequestError("That isn't available to book online.", 404);
   }
   const requestedWeekItems = publicSlotRequestedWeekItems(accountState.items, week);
   const cancelledGroupSessions = (accountState.items || []).filter(
@@ -7770,7 +7770,7 @@ function publicSlotUnavailableError(detail) {
   // time rather than retrying this one.
   const message =
     detail?.reason === "resource_full"
-      ? "No bay or room is free at that time. Please choose another time."
+      ? "That time is fully booked. Please choose another time."
       : "That time is no longer available.";
   return Object.assign(new Error(message), {
     status: 409,
@@ -7840,7 +7840,7 @@ async function createPublicBookingLocked(
       candidate.lessonFormat !== "package",
   );
   if (!service)
-    throw Object.assign(new Error("Choose a public lesson type."), {
+    throw Object.assign(new Error("That isn't available to book online."), {
       status: 400,
     });
 
@@ -8438,7 +8438,7 @@ export async function handlePublicBookingPayRequest(req: Request) {
     if (body?.action === "offers" || body?.action === "package" || body?.action === "package-status") {
       if (appointment.customGroup) {
         if (body.action === "offers") return json({ ok: true, offers: [] });
-        throw Object.assign(new Error("Packages can't pay for a group lesson."), { status: 400 });
+        throw Object.assign(new Error("Packages can't pay for a group booking."), { status: 400 });
       }
       if (body.action === "offers") {
         return json({ ok: true, offers: await billing.bookingPackageOffers(accountId, appointment.serviceId) });
@@ -8636,7 +8636,7 @@ export async function handleCustomGroupConfirmRequest(req: Request) {
       ["Your share", share > 0 ? shareLabel : cleanGroupPayment(appointment.groupPayment) === "booker" ? `Covered by ${booker}` : ""],
     ];
     if (cancelled) {
-      return invitePage({ business, heading: "This lesson was cancelled", lines: [`${booker}'s booking is no longer going ahead.`], rows });
+      return invitePage({ business, heading: "This booking was cancelled", lines: [`${booker}'s booking is no longer going ahead.`], rows });
     }
 
     let notice = "";
