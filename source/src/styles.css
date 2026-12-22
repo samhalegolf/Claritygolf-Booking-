@@ -19618,3 +19618,14 @@ button.paid-tag.is-large {
     gap: 0;
   }
 }
+
+/* The address of a job done at the customer's place: asked for on the public
+   booking page only for those bookings. */
+.booking-form .booking-visit-address {
+  border: 1px solid var(--booking-border, var(--c-border));
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--booking-input, var(--c-surface));
+  color: var(--booking-text, var(--c-text));
+  font: inherit;
+}

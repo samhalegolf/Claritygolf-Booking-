@@ -527,7 +527,7 @@ export function cleanService(service?: Partial<Service>, index = 0): Service {
     accountId: cleanSlug(service?.accountId, fallback.accountId || defaultWorkspaceAccountFromCoachAccount().id),
     coachIds: cleanScopeIds(serviceCoachIds(service)),
     name,
-    duration: clamp(Math.round(duration), 15, 240),
+    duration: clamp(Math.round(duration), 15, 720),
     // A custom group's price is its base price. The editor has one price box,
     // so `price` follows it rather than holding a second number nobody sees.
     price: customGroup ? basePrice : Math.max(0, Math.round(price)),
@@ -618,7 +618,7 @@ export type ServiceNumberField =
   | "extraPersonPrice";
 
 export const SERVICE_NUMBER_LIMITS: Record<ServiceNumberField, { min: number; max: number; fallback: number }> = {
-  duration: { min: 15, max: 240, fallback: 60 },
+  duration: { min: 15, max: 720, fallback: 60 },
   price: { min: 0, max: 100000, fallback: 0 },
   packageAllowance: { min: 1, max: 100, fallback: 5 },
   reviewTurnaroundDays: {

@@ -5651,5 +5651,15 @@
   "Pay {amount} on the day.": "Betal {amount} på dagen.",
   "That time is no longer free. Please pick another time above.": "Den tid er ikke længere ledig. Vælg en anden tid ovenfor.",
   "Make a booking": "Lav en booking",
-  "Hi! Ask me anything, or I can make a booking for you.": "Hej! Spørg mig om hvad som helst, eller lad mig lave en booking til dig."
+  "Hi! Ask me anything, or I can make a booking for you.": "Hej! Spørg mig om hvad som helst, eller lad mig lave en booking til dig.",
+  "Address for the visit": "Adresse for besøget",
+  "Could not save the address.": "Adressen kunne ikke gemmes.",
+  "Change address": "Skift adresse",
+  "Add the address": "Tilføj adressen",
+  "Where the job is": "Hvor opgaven er",
+  "What do you need done? Anything about access or parking helps.": "Hvad skal der laves? Oplysninger om adgang eller parkering hjælper.",
+  "Address for the visit *": "Adresse for besøget *",
+  "Travel time between jobs (minutes)": "Rejsetid mellem opgaver (minutter)",
+  "At the customer's address": "På kundens adresse",
+  "You go to them. Each booking asks for the address, and travel time is kept clear around it.": "Du tager ud til kunden. Hver booking spørger om adressen, og rejsetiden omkring holdes fri."
 }

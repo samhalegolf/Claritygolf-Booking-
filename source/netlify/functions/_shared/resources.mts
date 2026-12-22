@@ -21,7 +21,12 @@
  * resources at that location, and write back whatever this picks.
  */
 
-export type LocationKind = "physical" | "online";
+/**
+ * "customer" is a job done at the customer's own address: the business goes
+ * to them, so the place has no address or resources of its own and each
+ * booking carries the address it is at.
+ */
+export type LocationKind = "physical" | "online" | "customer";
 export type ResourceSource = "clarity" | "external";
 export type ResourceHandedness = "any" | "left" | "right";
 export type ResourceMode = "none" | "usable" | "required";
@@ -38,6 +43,7 @@ export type LocationResource = {
 export type ResourceLocation = {
   id?: string;
   kind?: LocationKind;
+  travelMinutes?: number;
   resourceSource?: ResourceSource;
   resources?: LocationResource[];
 };
@@ -71,7 +77,19 @@ function slug(value: unknown, fallback: string) {
 }
 
 export function cleanLocationKind(value: unknown): LocationKind {
-  return value === "online" ? "online" : "physical";
+  return value === "online" || value === "customer" ? value : "physical";
+}
+
+const MAX_TRAVEL_MINUTES = 240;
+
+/**
+ * The gap kept clear either side of a job at the customer's address, for
+ * getting there and back. One fixed figure per location; nowhere else has one.
+ */
+export function locationTravelMinutes(location: ResourceLocation | null | undefined): number {
+  if (!location || cleanLocationKind(location.kind) !== "customer") return 0;
+  const minutes = Math.round(Number(location.travelMinutes));
+  return Number.isFinite(minutes) ? Math.max(0, Math.min(MAX_TRAVEL_MINUTES, minutes)) : 0;
 }
 
 export function cleanResourceSource(value: unknown): ResourceSource {
@@ -180,7 +198,7 @@ export function clarityResourcesApply(
   service: ResourceService | null | undefined,
 ) {
   if (!location || serviceResourceMode(service) === "none") return false;
-  if (cleanLocationKind(location.kind) === "online") return false;
+  if (cleanLocationKind(location.kind) !== "physical") return false;
   if (cleanResourceSource(location.resourceSource) !== "clarity") return false;
   return (location.resources || []).some((resource) => resource.active !== false);
 }

@@ -115,7 +115,7 @@ export function externalRescheduleMessage(item: Pick<CalendarItem, "origin" | "e
   return t("{provider} owns this lesson, so move it there — changing it only in Clarity would leave the two out of step. You can also remove it from Clarity from the booking card.", { provider });
 }
 
-type BookingLocationSnapshot = {
+export type BookingLocationSnapshot = {
   locationId?: string;
   name: string;
   shortName?: string;
@@ -124,6 +124,8 @@ type BookingLocationSnapshot = {
   arrivalInstructions?: string;
   publicNotes?: string;
   timezone?: string;
+  /** Set on a job at the customer's place: `address` is then theirs. */
+  kind?: "customer";
 };
 
 export type BookingCoachSnapshot = {
@@ -305,6 +307,8 @@ export type QuickCreateState = {
   phone: string;
   email: string;
   note: string;
+  /** For a job at the customer's address. */
+  address?: string;
   attendees: CustomGroupAttendee[];
   attendeeName: string;
   attendeeEmail: string;
@@ -637,7 +641,14 @@ export function locationSnapshot(location: Location): BookingLocationSnapshot {
     arrivalInstructions: location.arrivalInstructions,
     publicNotes: location.publicNotes,
     timezone: location.timezone,
+    ...(location.kind === "customer" ? { kind: "customer" as const } : {}),
   };
+}
+
+/** A job at the customer's place keeps their address; anywhere else is unchanged. */
+export function withCustomerAddress(snapshot: BookingLocationSnapshot, address: string | undefined): BookingLocationSnapshot {
+  if (snapshot.kind !== "customer") return snapshot;
+  return { ...snapshot, address: address?.trim().slice(0, 240) || undefined, mapUrl: undefined };
 }
 
 export function serviceLocation(service: Partial<Service> | undefined, locations: Location[], account: Partial<CoachAccount>) {
@@ -678,6 +689,7 @@ export function cleanBookingLocationSnapshot(
         ? source.publicNotes.trim().slice(0, 500)
         : undefined,
     timezone: typeof source.timezone === "string" && source.timezone.trim() ? source.timezone.trim().slice(0, 80) : undefined,
+    ...(source.kind === "customer" ? { kind: "customer" as const } : {}),
   };
 }
 

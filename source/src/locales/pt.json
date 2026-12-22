@@ -5651,5 +5651,15 @@
   "Pay {amount} on the day.": "Pague {amount} no dia.",
   "That time is no longer free. Please pick another time above.": "Essa hora já não está livre. Escolha outra hora acima.",
   "Make a booking": "Fazer uma reserva",
-  "Hi! Ask me anything, or I can make a booking for you.": "Olá! Pergunte-me o que quiser, ou posso fazer uma reserva para si."
+  "Hi! Ask me anything, or I can make a booking for you.": "Olá! Pergunte-me o que quiser, ou posso fazer uma reserva para si.",
+  "Address for the visit": "Morada da visita",
+  "Could not save the address.": "Não foi possível guardar a morada.",
+  "Change address": "Alterar morada",
+  "Add the address": "Adicionar a morada",
+  "Where the job is": "Onde é o trabalho",
+  "What do you need done? Anything about access or parking helps.": "O que precisa que façamos? Qualquer informação sobre acesso ou estacionamento ajuda.",
+  "Address for the visit *": "Morada da visita *",
+  "Travel time between jobs (minutes)": "Tempo de deslocação entre trabalhos (minutos)",
+  "At the customer's address": "Na morada do cliente",
+  "You go to them. Each booking asks for the address, and travel time is kept clear around it.": "Vai até ao cliente. Cada marcação pede a morada e o tempo de deslocação fica livre à volta."
 }

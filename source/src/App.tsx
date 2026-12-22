@@ -319,6 +319,7 @@ import {
   bookingCoachSnapshotFor,
   bookingLocationDisplay,
   bookingLocationSnapshotFor,
+  withCustomerAddress,
   BookingStatus,
   buildWeekDays,
   businessNow,
@@ -7376,10 +7377,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       return;
     }
     const clean = cleanLocation(
-      // An online location has nowhere to travel to: no address, no map, no bays.
+      // Only a physical place has its own address, map and bays. A job at the
+      // customer's address keeps its instructions ("someone must be home").
       locationEditor.kind === "online"
         ? { ...locationEditor, address: "", mapUrl: undefined, arrivalInstructions: undefined, resources: [] }
-        : locationEditor,
+        : locationEditor.kind === "customer"
+          ? { ...locationEditor, address: "", mapUrl: undefined, resources: [] }
+          : locationEditor,
       defaultLocationFromCoachAccount(coachAccount),
       locations.length,
     );
@@ -8335,7 +8339,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         const keepLocation = nextService.locationIds.includes(currentLocationId);
         const location = keepLocation ? locationById(locations, currentLocationId) : undefined;
         return location
-          ? { location: locationSnapshot(location), locationId: location.id }
+          ? { location: withCustomerAddress(locationSnapshot(location), targetItem.location?.address), locationId: location.id }
           : {
               location: bookingLocationSnapshotFor(nextService, locations, coachAccount),
               locationId: serviceLocation(nextService, locations, coachAccount).id,
@@ -8361,6 +8365,27 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       setToast({ message: error instanceof Error ? error.message : t("Could not change the lesson type.") });
     } finally {
       setLessonTypeChangeState("idle");
+    }
+  }
+
+  /** The address of a job at the customer's place, set or corrected by staff. */
+  async function changeSelectedVisitAddress() {
+    if (!selected || selected.kind !== "appointment" || selected.location?.kind !== "customer") return;
+    const answer = window.prompt(t("Address for the visit"), selected.location.address ?? "");
+    if (answer === null) return;
+    const previous = items;
+    const nextItem: CalendarItem = {
+      ...selected,
+      location: withCustomerAddress(selected.location, answer),
+      updatedAt: new Date().toISOString(),
+    };
+    const optimisticItems = items.map((item) => (item.id === selected.id ? nextItem : item));
+    setItems(optimisticItems);
+    try {
+      await persistUpsertItem(nextItem, previous, optimisticItems);
+    } catch (error) {
+      setItems(previous);
+      setToast({ message: error instanceof Error ? error.message : t("Could not save the address.") });
     }
   }
 
@@ -14369,6 +14394,23 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           <div>
             <ClarityBookingPages size={16} />
             <span>{selectedLocationSnapshot.arrivalInstructions}</span>
+          </div>
+        )}
+        {selectedLocationSnapshot?.kind === "customer" && selected.kind === "appointment" && (
+          <div>
+            <ExternalLink size={16} />
+            {selectedLocationSnapshot.address ? (
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedLocationSnapshot.address)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t("Map")}
+              </a>
+            ) : null}
+            <button className="text-link-button" onClick={() => void changeSelectedVisitAddress()} type="button">
+              {selectedLocationSnapshot.address ? t("Change address") : t("Add the address")}
+            </button>
           </div>
         )}
         {selectedLocationSnapshot?.mapUrl && (

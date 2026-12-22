@@ -5651,5 +5651,15 @@
   "Pay {amount} on the day.": "当日{amount}をお支払いください。",
   "That time is no longer free. Please pick another time above.": "その時間は空きがなくなりました。上から別の時間をお選びください。",
   "Make a booking": "予約する",
-  "Hi! Ask me anything, or I can make a booking for you.": "こんにちは！何でもお尋ねください。ご予約も承ります。"
+  "Hi! Ask me anything, or I can make a booking for you.": "こんにちは！何でもお尋ねください。ご予約も承ります。",
+  "Address for the visit": "訪問先の住所",
+  "Could not save the address.": "住所を保存できませんでした。",
+  "Change address": "住所を変更",
+  "Add the address": "住所を追加",
+  "Where the job is": "作業場所",
+  "What do you need done? Anything about access or parking helps.": "ご依頼内容をお書きください。入り方や駐車場の情報もあると助かります。",
+  "Address for the visit *": "訪問先の住所 *",
+  "Travel time between jobs (minutes)": "作業間の移動時間（分）",
+  "At the customer's address": "お客様の住所で",
+  "You go to them. Each booking asks for the address, and travel time is kept clear around it.": "お客様のもとへ伺います。予約ごとに住所を伺い、前後の移動時間を空けておきます。"
 }

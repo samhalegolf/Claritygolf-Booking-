@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ExternalLink, GitMerge, Phone, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, GitMerge, MapPin, Phone, Plus, Trash2, X } from "lucide-react";
 import { Suspense, useRef, useState } from "react";
 import { readerLocale, t, tn } from "../../lib/i18n";
 import { formatMoney } from "../../lib/money";
@@ -158,6 +158,15 @@ export function ClientProfileView({ clientProfile }: { clientProfile: ClientProf
               />
             </label>
             <label className="settings-field">
+              <span>{t("Address")}</span>
+              <input
+                value={clientEditor.address ?? ""}
+                autoComplete="street-address"
+                maxLength={240}
+                onChange={(event) => setClientEditor((current) => ({ ...current, address: event.target.value }))}
+              />
+            </label>
+            <label className="settings-field">
               <span>{t("Caddy profile URL")}</span>
               <input
                 value={clientEditor.caddyProfileUrl}
@@ -186,6 +195,18 @@ export function ClientProfileView({ clientProfile }: { clientProfile: ClientProf
                 <Phone size={16} />
                 <span>{selectedClient?.phone || t("No phone yet")}</span>
               </div>
+              {selectedClient?.address ? (
+                <div>
+                  <MapPin size={16} />
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedClient.address)}`}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    {selectedClient.address}
+                  </a>
+                </div>
+              ) : null}
               <div>
                 <ClarityCalendar size={16} />
                 <span>

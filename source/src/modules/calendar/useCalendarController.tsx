@@ -62,6 +62,7 @@ import {
   bookingCoachSnapshotFor,
   bookingLocationShortDisplay,
   bookingLocationSnapshotFor,
+  withCustomerAddress,
   type BookingStatus,
   CalendarItem,
   calendarItemCoachColumnId,
@@ -942,6 +943,7 @@ export function useCalendarController(app: CalendarControllerInputs) {
             ...current,
             phone: client.phone || current.phone,
             email: client.email || current.email,
+            address: client.address || current.address,
             error: "",
           }
         : current,
@@ -968,7 +970,7 @@ export function useCalendarController(app: CalendarControllerInputs) {
     );
   }
 
-  function updateQuickCreateField(field: "phone" | "email" | "note", value: string) {
+  function updateQuickCreateField(field: "phone" | "email" | "note" | "address", value: string) {
     setQuickCreate((current) => (current ? { ...current, [field]: value, error: "" } : current));
   }
 
@@ -1111,9 +1113,10 @@ export function useCalendarController(app: CalendarControllerInputs) {
     }
     if (!confirmPastAdminLesson(candidate)) return null;
     const chosenLocation = locationById(locations, locationId);
-    const location = chosenLocation
-      ? locationSnapshot(chosenLocation)
-      : bookingLocationSnapshotFor(quickCreateService, locations, coachAccount);
+    const location = withCustomerAddress(
+      chosenLocation ? locationSnapshot(chosenLocation) : bookingLocationSnapshotFor(quickCreateService, locations, coachAccount),
+      quickCreate.address,
+    );
     const item: CalendarItem = {
       id: newCalendarItemId("appt"),
       kind: "appointment",

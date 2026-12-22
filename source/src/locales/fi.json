@@ -5651,5 +5651,15 @@
   "Pay {amount} on the day.": "Maksa {amount} varauspäivänä.",
   "That time is no longer free. Please pick another time above.": "Tämä aika ei ole enää vapaa. Valitse toinen aika yltä.",
   "Make a booking": "Tee varaus",
-  "Hi! Ask me anything, or I can make a booking for you.": "Hei! Kysy mitä tahansa, tai voin tehdä varauksen puolestasi."
+  "Hi! Ask me anything, or I can make a booking for you.": "Hei! Kysy mitä tahansa, tai voin tehdä varauksen puolestasi.",
+  "Address for the visit": "Käynnin osoite",
+  "Could not save the address.": "Osoitetta ei voitu tallentaa.",
+  "Change address": "Vaihda osoite",
+  "Add the address": "Lisää osoite",
+  "Where the job is": "Missä työ tehdään",
+  "What do you need done? Anything about access or parking helps.": "Mitä tarvitset? Tiedot kulusta tai pysäköinnistä auttavat.",
+  "Address for the visit *": "Käynnin osoite *",
+  "Travel time between jobs (minutes)": "Matka-aika töiden välillä (minuuttia)",
+  "At the customer's address": "Asiakkaan osoitteessa",
+  "You go to them. Each booking asks for the address, and travel time is kept clear around it.": "Menet asiakkaan luo. Jokainen varaus kysyy osoitteen, ja matka-aika sen ympärillä pidetään vapaana."
 }

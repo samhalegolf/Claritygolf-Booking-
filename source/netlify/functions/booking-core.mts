@@ -168,6 +168,7 @@ import {
   canReadCalendarItem,
   clarityResourceFor,
   cleanBookingCoachSnapshot,
+  bookingLocationWithAddress,
   cleanBookingLocationSnapshot,
   cleanCalendarItem,
   cleanCustomGroupAttendee,
@@ -8012,7 +8013,14 @@ async function createPublicBookingLocked(
       })))
     : "";
   const coachId = chosen.coachId;
-  const location = cleanBookingLocationSnapshot(locationSnapshot(chosen.location));
+  const market = resolveMarket(accountState.account?.market, accountState.account?.terminology);
+  // A job at the customer's address is booked with that address. The public
+  // must give one; a staff member booking by voice may not have it yet.
+  const customerAddress = cleanString(payload?.address, "", 240);
+  if (chosen.location?.kind === "customer" && !customerAddress && !coachRules) {
+    throw Object.assign(new Error("Enter the address for the visit."), { status: 400 });
+  }
+  const location = bookingLocationWithAddress(chosen.location, customerAddress);
   const coach = cleanBookingCoachSnapshot(
     bookingCoachSnapshotFor(coachId, accountState.coaches || []),
   );
@@ -8040,15 +8048,15 @@ async function createPublicBookingLocked(
       // The booking page always asks which way the player swings. A coach
       // booking by voice may not have said, and "Right" written down unasked
       // would steer the bay picker on a guess -- so then the line is left out.
-      capabilitiesFor(accountState.account?.market).handedness && (!coachRules || payload?.handedness)
+      market.capabilities.handedness && (!coachRules || payload?.handedness)
         ? handednessNoteLine(handedness)
         : "",
-      capabilitiesFor(accountState.account?.market).handedness ? groupSwings : "",
+      market.capabilities.handedness ? groupSwings : "",
       reviewDue
         ? `Video review booked from ${bookedVia}. Due back ${formatBookingDate(reviewDue.week, reviewDue.day)}.`
         : `Booked from ${bookedVia}.`,
       // From the coach it is simply their note; from the page it is the player's.
-      playerNotes ? (coachRules ? playerNotes : `Player notes: ${playerNotes}`) : "",
+      playerNotes ? (coachRules ? playerNotes : `${market.terminology.clientSingular} notes: ${playerNotes}`) : "",
     ].filter(Boolean).join("\n"),
     location,
     ...(customGroup || {}),
@@ -9067,7 +9075,7 @@ async function reschedulePublicBookingLocked(
         }
       : {}),
     ...(changedLocation
-      ? { locationId: moved.locationId, location: cleanBookingLocationSnapshot(locationSnapshot(moved.location)) }
+      ? { locationId: moved.locationId, location: bookingLocationWithAddress(moved.location, appointment.location?.address) }
       : {}),
     note: appointment.note || "Rescheduled from public booking page.",
   };

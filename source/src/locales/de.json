@@ -5651,5 +5651,15 @@
   "Pay {amount} on the day.": "Zahle {amount} am Tag selbst.",
   "That time is no longer free. Please pick another time above.": "Diese Zeit ist nicht mehr frei. Bitte wähle oben eine andere Zeit.",
   "Make a booking": "Buchung vornehmen",
-  "Hi! Ask me anything, or I can make a booking for you.": "Hallo! Frag mich, was du möchtest, oder ich mache eine Buchung für dich."
+  "Hi! Ask me anything, or I can make a booking for you.": "Hallo! Frag mich, was du möchtest, oder ich mache eine Buchung für dich.",
+  "Address for the visit": "Adresse für den Termin",
+  "Could not save the address.": "Die Adresse konnte nicht gespeichert werden.",
+  "Change address": "Adresse ändern",
+  "Add the address": "Adresse hinzufügen",
+  "Where the job is": "Wo der Auftrag ist",
+  "What do you need done? Anything about access or parking helps.": "Was soll erledigt werden? Hinweise zu Zugang oder Parken helfen.",
+  "Address for the visit *": "Adresse für den Termin *",
+  "Travel time between jobs (minutes)": "Fahrzeit zwischen Aufträgen (Minuten)",
+  "At the customer's address": "Beim Kunden vor Ort",
+  "You go to them. Each booking asks for the address, and travel time is kept clear around it.": "Sie fahren zum Kunden. Jede Buchung fragt nach der Adresse, und die Fahrzeit davor und danach bleibt frei."
 }

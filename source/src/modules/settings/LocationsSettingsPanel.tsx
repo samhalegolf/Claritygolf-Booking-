@@ -104,7 +104,18 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
                 <span>{t("Short name")}</span>
                 <input value={locationEditor.shortName} onChange={(event) => updateLocationEditor("shortName", event.target.value)} />
               </label>
-              {locationEditor.kind !== "online" ? (
+              {locationEditor.kind === "customer" ? (
+                <label className="settings-field">
+                  <span>{t("Travel time between jobs (minutes)")}</span>
+                  <input
+                    value={locationEditor.travelMinutes ?? 0}
+                    inputMode="numeric"
+                    onChange={(event) => updateLocationEditor("travelMinutes", Number(event.target.value) || 0)}
+                    type="text"
+                  />
+                </label>
+              ) : null}
+              {(locationEditor.kind ?? "physical") === "physical" ? (
                 <>
                   <label className="settings-field">
                     <span>{t("Address")}</span>
@@ -142,6 +153,7 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
                   [
                     ["physical", t("Physical place"), t("Customers come here. Can have bays or rooms.")],
                     ["online", t("Online"), t("Video calls and remote lessons. No address, no limit.")],
+                    ["customer", t("At the customer's address"), t("You go to them. Each booking asks for the address, and travel time is kept clear around it.")],
                   ] as const
                 ).map(([kind, label, hint]) => (
                   <button
@@ -160,7 +172,7 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
               {/* A business with resources switched off is not offered them --
                   unless this place already has some, which the server still
                   enforces, so they stay editable (and removable) here. */}
-              {locationEditor.kind !== "online" && (capabilities.resources || (locationEditor.resources?.length ?? 0) > 0) ? (
+              {(locationEditor.kind ?? "physical") === "physical" && (capabilities.resources || (locationEditor.resources?.length ?? 0) > 0) ? (
                 <div className="location-resources">
                   <div className="location-resources-header">
                     <div>
@@ -357,8 +369,8 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
                   {location.isDefault ? t("Default · ") : ""}{location.active && !location.archived ? t("Active") : t("Archived")}
                 </span>
                 <strong>{location.name}</strong>
-                {location.kind === "online" ? <em>{t("Online")}</em> : location.address && <em>{location.address}</em>}
-                {location.kind !== "online" && (location.resources ?? []).some((resource) => resource.active) ? (
+                {location.kind === "online" ? <em>{t("Online")}</em> : location.kind === "customer" ? <em>{t("At the customer's address")}</em> : location.address && <em>{location.address}</em>}
+                {(location.kind ?? "physical") === "physical" && (location.resources ?? []).some((resource) => resource.active) ? (
                   <em>{tn((location.resources ?? []).filter((resource) => resource.active).length, "{count} resource", "{count} resources")}
                     {location.resourceSource === "external" ? t(" · kept by another system") : ""}
                   </em>

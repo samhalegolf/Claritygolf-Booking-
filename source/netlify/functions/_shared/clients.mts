@@ -76,6 +76,7 @@ function cleanPerson(person, source = "import", accountId: string) {
     email,
     phone: cleanString(person.phone, "", 80),
     notes: cleanString(person.notes || person.note, "", 1200),
+    address: cleanString(person.address, "", 240),
     source: cleanString(person.source, source, 80),
     caddyProfileId: cleanString(
       person.caddyProfileId || person.caddyId,
@@ -253,6 +254,8 @@ export function personFromAppointment(item, accountId: string) {
       name: item.client || item.title,
       email: item.email,
       phone: item.phone,
+      // Where a job at the customer's place was done: their address.
+      address: item.location?.kind === "customer" ? item.location.address : "",
       source: "appointment",
     },
     "appointment",
@@ -272,6 +275,7 @@ export function rowToPerson(row) {
     email: row.email || "",
     phone: row.phone || "",
     notes: row.notes || "",
+    address: row.address || "",
     source: row.source || "",
     caddyProfileId: row.caddy_profile_id || "",
     caddyProfileUrl: row.caddy_profile_url || "",
@@ -403,6 +407,8 @@ export function personRowUnchanged(person, existing, fallbackAccountId, source) 
     matches(person.email, existing.email) &&
     matches(person.phone, existing.phone) &&
     matches(person.notes, existing.notes) &&
+    // A booking's address only fills a blank; see importPeople.
+    (!person.address || Boolean(existing.address)) &&
     matches(person.source || source, existing.source) &&
     matches(person.caddyProfileId, existing.caddyProfileId) &&
     matches(person.caddyProfileUrl, existing.caddyProfileUrl) &&
@@ -502,6 +508,9 @@ export async function importPeople(rawPeople, source = "import", accountId: stri
 	               caddy_profile_id = COALESCE(NULLIF($7, ''), caddy_profile_id),
 	               caddy_profile_url = COALESCE(NULLIF($8, ''), caddy_profile_url),
 	               account_id = COALESCE(NULLIF($9, ''), account_id),
+               -- Fills a blank only. Every save re-derives contacts from every
+               -- booking, so an old job's address must not undo a later edit.
+               address = COALESCE(NULLIF(address, ''), NULLIF($10, '')),
 	               updated_at = NOW()
 	           WHERE id = $1`,
 	          [
@@ -514,6 +523,7 @@ export async function importPeople(rawPeople, source = "import", accountId: stri
 	            person.caddyProfileId,
 	            person.caddyProfileUrl,
               cleanAccountId,
+            person.address,
 	          ],
 	        );
 	        Object.assign(existing, {
@@ -522,6 +532,7 @@ export async function importPeople(rawPeople, source = "import", accountId: stri
           email: person.email || existing.email,
           phone: person.phone || existing.phone,
           notes: person.notes || existing.notes,
+          address: existing.address || person.address,
           source: person.source || source || existing.source,
           caddyProfileId: person.caddyProfileId || existing.caddyProfileId,
           caddyProfileUrl: person.caddyProfileUrl || existing.caddyProfileUrl,
@@ -532,8 +543,8 @@ export async function importPeople(rawPeople, source = "import", accountId: stri
         const personId = linkedId && !linkedId.startsWith("appointment-") ? linkedId : randomUUID();
 	        await client.query(
 	          `INSERT INTO people (
-	             id, name, email, phone, notes, source, caddy_profile_id, caddy_profile_url, account_id, created_at, updated_at
-	           ) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), $6, NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''), NOW(), NOW())`,
+	             id, name, email, phone, notes, source, caddy_profile_id, caddy_profile_url, account_id, address, created_at, updated_at
+	           ) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), $6, NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''), NULLIF($10, ''), NOW(), NOW())`,
 	          [
             personId,
             person.name,
@@ -544,6 +555,7 @@ export async function importPeople(rawPeople, source = "import", accountId: stri
 	            person.caddyProfileId,
 	            person.caddyProfileUrl,
               cleanAccountId,
+            person.address,
 	          ],
 	        );
         const created = { ...person, id: personId };
@@ -634,6 +646,8 @@ export async function updatePerson(rawPerson, accountId: string) {
              caddy_profile_id = NULLIF($7, ''),
              caddy_profile_url = NULLIF($8, ''),
              account_id = COALESCE(NULLIF($9, ''), account_id),
+             -- Left alone by a caller that does not send one (the API, older screens).
+             address = CASE WHEN $12::boolean THEN NULLIF($11, '') ELSE address END,
              updated_at = NOW()
          WHERE id = $1`,
         [
@@ -647,13 +661,15 @@ export async function updatePerson(rawPerson, accountId: string) {
           person.caddyProfileUrl,
           cleanAccountId,
           emailUnchanged,
+          person.address,
+          rawPerson?.address !== undefined,
         ],
       );
     } else {
 	      await client.query(
 	        `INSERT INTO people (
-	          id, name, email, phone, notes, source, caddy_profile_id, caddy_profile_url, account_id, created_at, updated_at
-	        ) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), $6, NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''), NOW(), NOW())`,
+	          id, name, email, phone, notes, source, caddy_profile_id, caddy_profile_url, account_id, address, created_at, updated_at
+	        ) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), $6, NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''), NULLIF($10, ''), NOW(), NOW())`,
 	        [
           personId,
           person.name,
@@ -664,6 +680,7 @@ export async function updatePerson(rawPerson, accountId: string) {
 	          person.caddyProfileId,
 	          person.caddyProfileUrl,
             cleanAccountId,
+          person.address,
 	        ],
 	      );
     }
@@ -725,9 +742,10 @@ export async function mergePeople(rawSurvivorId, rawLoserId, fieldOverrides = {}
            notes = NULLIF($5, ''),
            caddy_profile_id = NULLIF($6, ''),
            caddy_profile_url = NULLIF($7, ''),
+           address = NULLIF($8, ''),
            updated_at = NOW()
        WHERE id = $1`,
-      [survivorId, merged.name, merged.email, merged.phone, merged.notes, merged.caddyProfileId, merged.caddyProfileUrl],
+      [survivorId, merged.name, merged.email, merged.phone, merged.notes, merged.caddyProfileId, merged.caddyProfileUrl, merged.address || loserRow.address],
     );
     const reassigned = await client.query(
       "UPDATE calendar_items SET person_id = $1, updated_at = NOW() WHERE person_id = $2 RETURNING id",

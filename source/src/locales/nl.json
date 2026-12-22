@@ -5651,5 +5651,15 @@
   "Pay {amount} on the day.": "Betaal {amount} op de dag zelf.",
   "That time is no longer free. Please pick another time above.": "Die tijd is niet meer vrij. Kies hierboven een andere tijd.",
   "Make a booking": "Maak een boeking",
-  "Hi! Ask me anything, or I can make a booking for you.": "Hoi! Vraag me wat je wilt, of ik maak een boeking voor je."
+  "Hi! Ask me anything, or I can make a booking for you.": "Hoi! Vraag me wat je wilt, of ik maak een boeking voor je.",
+  "Address for the visit": "Adres voor het bezoek",
+  "Could not save the address.": "Het adres kon niet worden opgeslagen.",
+  "Change address": "Adres wijzigen",
+  "Add the address": "Adres toevoegen",
+  "Where the job is": "Waar de klus is",
+  "What do you need done? Anything about access or parking helps.": "Wat moet er gebeuren? Informatie over toegang of parkeren helpt.",
+  "Address for the visit *": "Adres voor het bezoek *",
+  "Travel time between jobs (minutes)": "Reistijd tussen klussen (minuten)",
+  "At the customer's address": "Op het adres van de klant",
+  "You go to them. Each booking asks for the address, and travel time is kept clear around it.": "Je gaat naar de klant. Elke boeking vraagt om het adres en de reistijd eromheen blijft vrij."
 }

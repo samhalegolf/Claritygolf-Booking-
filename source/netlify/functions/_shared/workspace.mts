@@ -3,7 +3,7 @@ import { legacyOriginalWorkspaceId } from "./account.mts";
 import { cleanCoachAccount, defaultCoachAccount, defaultTimeZone } from "./coach-account.mts";
 import { recordBelongsToAccountStrict } from "./coach-auth.mts";
 import { accountPlanCatalog } from "./permissions.mts";
-import { cleanLocationKind, cleanLocationResources, cleanResourceSource } from "./resources.mts";
+import { cleanLocationKind, cleanLocationResources, cleanResourceSource, locationTravelMinutes } from "./resources.mts";
 import { getSetting } from "./settings-store.mts";
 import { cleanEmail, cleanSlug, cleanString, cleanUrl } from "./values.mts";
 
@@ -248,15 +248,16 @@ function cleanLocation(raw = {}, fallback = defaultLocationFromCoachAccount(), i
     accountId: cleanSlug(raw?.accountId, fallback.accountId || ""),
     name,
     shortName,
-    // An online location has no address; without this the first location
-    // would inherit the venue's.
-    address: cleanLocationKind(raw?.kind) === "online" ? "" : cleanString(raw?.address, fallback.address || "", 240),
+    // Only a physical place has an address of its own; without this the first
+    // location would inherit the venue's.
+    address: cleanLocationKind(raw?.kind) === "physical" ? cleanString(raw?.address, fallback.address || "", 240) : "",
     mapUrl: cleanUrl(raw?.mapUrl, "", 300) || undefined,
     arrivalInstructions: cleanString(raw?.arrivalInstructions, "", 500) || undefined,
     publicNotes: cleanString(raw?.publicNotes, "", 500) || undefined,
     timezone: cleanString(raw?.timezone, fallback.timezone, 80),
     // Physical or online, and the bays or rooms it has. See _shared/resources.mts.
     kind: cleanLocationKind(raw?.kind),
+    ...(locationTravelMinutes(raw) ? { travelMinutes: locationTravelMinutes(raw) } : {}),
     resourceSource: cleanResourceSource(raw?.resourceSource),
     resources: cleanLocationResources(raw?.resources),
     active: raw?.active !== false,
@@ -314,6 +315,8 @@ export function locationSnapshot(location) {
     arrivalInstructions: location.arrivalInstructions || undefined,
     publicNotes: location.publicNotes || undefined,
     timezone: location.timezone || undefined,
+    // The booking fills in the address: see customerVisitLocation.
+    ...(cleanLocationKind(location.kind) === "customer" ? { kind: "customer" } : {}),
   };
 }
 
