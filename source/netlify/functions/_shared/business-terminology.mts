@@ -36,6 +36,7 @@ export type BusinessTerminologyPreset =
   | "personal-training"
   | "massage"
   | "physio"
+  | "trades-hire"
   | "generic-service"
   | "custom";
 
@@ -51,21 +52,6 @@ export const DEFAULT_BUSINESS_TERMINOLOGY: Readonly<BusinessTerminology> = Objec
   assignmentPlural: "Practice",
   assignmentSingular: "Drill",
 });
-
-/**
- * The six words the terminology editor has always had. Saved terminology from
- * before resources and assignments were added carries only these, so preset
- * matching compares on them -- otherwise every business that picked "Physio"
- * last month would read as "Custom" today.
- */
-export const CORE_TERMINOLOGY_KEYS = [
-  "staffSingular",
-  "staffPlural",
-  "customerSingular",
-  "customerPlural",
-  "serviceSingular",
-  "servicePlural",
-] as const satisfies ReadonlyArray<keyof BusinessTerminology>;
 
 export const BUSINESS_TERMINOLOGY_PRESETS: ReadonlyArray<{
   id: BusinessTerminologyPreset;
@@ -163,6 +149,23 @@ export const BUSINESS_TERMINOLOGY_PRESETS: ReadonlyArray<{
     },
   },
   {
+    // A tradesperson who goes to the customer, and hires out vehicles too.
+    id: "trades-hire",
+    label: "Trades & Hire",
+    terminology: {
+      staffSingular: "Electrician",
+      staffPlural: "Electricians",
+      customerSingular: "Customer",
+      customerPlural: "Customers",
+      serviceSingular: "Job",
+      servicePlural: "Jobs",
+      resourceSingular: "Van",
+      resourcePlural: "Vans",
+      assignmentPlural: "Follow-ups",
+      assignmentSingular: "Follow-up",
+    },
+  },
+  {
     id: "generic-service",
     label: "Generic Service",
     terminology: {
@@ -220,14 +223,4 @@ export function terminologyFor(
 export function terminologyPreset(id: unknown): BusinessTerminology {
   const preset = BUSINESS_TERMINOLOGY_PRESETS.find((candidate) => candidate.id === id);
   return terminologyFor(preset?.terminology);
-}
-
-export function matchingTerminologyPreset(source?: unknown): BusinessTerminologyPreset {
-  const terms = terminologyFor(source);
-  const match = BUSINESS_TERMINOLOGY_PRESETS.find(
-    (preset) =>
-      preset.id !== "custom" &&
-      CORE_TERMINOLOGY_KEYS.every((key) => preset.terminology[key] === terms[key]),
-  );
-  return match?.id ?? "custom";
 }

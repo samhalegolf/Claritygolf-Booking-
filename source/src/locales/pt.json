@@ -833,7 +833,6 @@
   " · kept by another system": " · gerido por outro sistema",
   "Default": "Predefinido",
   "Choose the words customers see. This does not change booking data, permissions, integrations, or how the calendar works.": "Escolha as palavras que os clientes veem. Isto não altera os dados das reservas, as permissões, as integrações nem o funcionamento do calendário.",
-  "Preset": "Predefinição",
   "Blocked": "Bloqueado",
   "Availability": "Disponibilidade",
   "Google Calendar": "Google Calendar",
@@ -5650,5 +5649,9 @@
   "Covered by a pass": "Coberta por um passe",
   "Paid online by card, through Stripe": "Paga online com cartão, através da Stripe",
   "Paid by bank transfer, matched to the invoice": "Paga por transferência bancária, associada à fatura",
-  "Invoice marked as paid by hand": "Fatura marcada como paga manualmente"
+  "Invoice marked as paid by hand": "Fatura marcada como paga manualmente",
+  "Business type": "Tipo de negócio",
+  "Business type and terminology": "Tipo de negócio e terminologia",
+  "Sets the words below and which modules this business is shown. Bookings, people and billing stay as they are.": "Define as palavras abaixo e os módulos mostrados a este negócio. As reservas, as pessoas e a faturação ficam como estão.",
+  "Change the business type to {name}? The words and the modules shown are reset to that type's defaults. Nothing is deleted.": "Alterar o tipo de negócio para {name}? As palavras e os módulos mostrados voltam às predefinições desse tipo. Nada é eliminado."
 }

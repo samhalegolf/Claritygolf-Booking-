@@ -833,7 +833,6 @@
   " · kept by another system": " · 別のシステムで管理",
   "Default": "デフォルト",
   "Choose the words customers see. This does not change booking data, permissions, integrations, or how the calendar works.": "お客様に表示される用語を選択します。予約データ、権限、連携、カレンダーの動作は変わりません。",
-  "Preset": "プリセット",
   "Blocked": "ブロック済み",
   "Availability": "空き状況",
   "Google Calendar": "Google Calendar",
@@ -5650,5 +5649,9 @@
   "Covered by a pass": "パスで支払い済み",
   "Paid online by card, through Stripe": "オンラインでカード払い（Stripe経由）",
   "Paid by bank transfer, matched to the invoice": "銀行振込で支払い済み（請求書と照合済み）",
-  "Invoice marked as paid by hand": "請求書を手動で支払い済みに設定"
+  "Invoice marked as paid by hand": "請求書を手動で支払い済みに設定",
+  "Business type": "事業の種類",
+  "Business type and terminology": "事業の種類と用語",
+  "Sets the words below and which modules this business is shown. Bookings, people and billing stay as they are.": "下の用語と、この事業に表示するモジュールを決めます。予約、顧客、請求はそのまま残ります。",
+  "Change the business type to {name}? The words and the modules shown are reset to that type's defaults. Nothing is deleted.": "事業の種類を{name}に変更しますか？用語と表示するモジュールは、その種類の初期設定に戻ります。削除されるものはありません。"
 }

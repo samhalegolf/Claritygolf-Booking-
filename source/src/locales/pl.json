@@ -833,7 +833,6 @@
   " · kept by another system": " · zarządzane przez inny system",
   "Default": "Domyślna",
   "Choose the words customers see. This does not change booking data, permissions, integrations, or how the calendar works.": "Wybierz słowa, które widzą klienci. Nie zmienia to danych rezerwacji, uprawnień, integracji ani działania kalendarza.",
-  "Preset": "Ustawienie wstępne",
   "Blocked": "Zablokowano",
   "Availability": "Dostępność",
   "Google Calendar": "Google Calendar",
@@ -5650,5 +5649,9 @@
   "Covered by a pass": "Pokryte z karnetu",
   "Paid online by card, through Stripe": "Opłacono online kartą, przez Stripe",
   "Paid by bank transfer, matched to the invoice": "Opłacono przelewem, dopasowanym do faktury",
-  "Invoice marked as paid by hand": "Fakturę ręcznie oznaczono jako opłaconą"
+  "Invoice marked as paid by hand": "Fakturę ręcznie oznaczono jako opłaconą",
+  "Business type": "Rodzaj działalności",
+  "Business type and terminology": "Rodzaj działalności i terminologia",
+  "Sets the words below and which modules this business is shown. Bookings, people and billing stay as they are.": "Ustawia poniższe słowa oraz moduły widoczne dla tej firmy. Rezerwacje, osoby i rozliczenia pozostają bez zmian.",
+  "Change the business type to {name}? The words and the modules shown are reset to that type's defaults. Nothing is deleted.": "Zmienić rodzaj działalności na {name}? Słowa i widoczne moduły zostaną przywrócone do ustawień domyślnych tego rodzaju. Nic nie zostanie usunięte."
 }

@@ -251,3 +251,20 @@ test("capability leak signatures list only what is switched off", () => {
   assert.ok(keys.has("caddy"));
   assert.equal(capabilityLeakSignatures(capabilitiesFor(null)).length, 0);
 });
+
+test("a trades and hire business reads as jobs and vans, with the golf modules off and resources on", () => {
+  const market = resolveMarket(applyMarketProfile("trades-hire").config);
+  assert.equal(market.product.name, "Clarity Booking");
+  assert.equal(market.terminology.staffSingular, "Electrician");
+  assert.equal(market.terminology.serviceSingular, "Job");
+  assert.equal(market.terminology.resourcePlural, "Vans");
+  for (const key of ["practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"] as const) {
+    assert.equal(market.capabilities[key], false, `${key} should be off`);
+  }
+  for (const key of ["calendar", "publicBooking", "resources", "billing", "products"] as const) {
+    assert.equal(market.capabilities[key], true, `${key} should be on`);
+  }
+  // A business provisioned with the type and no words of its own gets the type's.
+  const provisioned = marketConfigFromSettings(marketConfigSettingsRows({ profileId: "trades-hire", capabilityOverrides: {} }));
+  assert.equal(resolveMarket(provisioned, {}).terminology.customerPlural, "Customers");
+});

@@ -1,9 +1,16 @@
-// Settings › Business › Terminology: what this business calls its people, staff and services.
+// Settings › Business › Terminology: what kind of business this is, and what
+// it calls its people, staff and services.
+//
+// The business type is applied at once and on its own, not as part of the
+// words' edit-and-save: it also decides which modules are shown, so it is one
+// write the server makes whole (see marketProfileApi.ts).
+import { useState } from "react";
 import { t } from "../../lib/i18n";
 import { EditableSettingsBlock, SettingsGroup } from "./SettingsLayout";
 import { ClarityServices } from "../shared/ClarityIcons";
-import { BUSINESS_TERMINOLOGY_PRESETS, matchingTerminologyPreset } from "../../../netlify/functions/_shared/business-terminology.mts";
-import type { BusinessTerminology, BusinessTerminologyPreset } from "../../../netlify/functions/_shared/business-terminology.mts";
+import type { BusinessTerminology } from "../../../netlify/functions/_shared/business-terminology.mts";
+import { MARKET_PROFILES, type AccountMarketConfig, type MarketProfileId } from "../../../netlify/functions/_shared/market-profile.mts";
+import { saveMarketProfile } from "./marketProfileApi";
 import type { CoachAccount } from "../workspace/workspaceModel";
 import type { EditableBlockStatus } from "./SettingsLayout";
 
@@ -13,7 +20,8 @@ export type TerminologySettingsPanelProps = {
   terminologyIsLocked: boolean;
   startEditableBlock: (id: string) => void;
   cancelEditableBlock: (id: string) => void;
-  applyTerminologyPreset: (preset: BusinessTerminologyPreset) => void;
+  /** The business type was changed on the server: its config and its words. */
+  onBusinessTypeChange: (market: AccountMarketConfig, terminology: BusinessTerminology) => void;
   updateTerminologyDraft: (field: keyof BusinessTerminology, value: string) => void;
   saveEditableBlock: (id: string) => Promise<void>;
 };
@@ -25,12 +33,53 @@ export function TerminologySettingsPanel(props: TerminologySettingsPanelProps) {
     terminologyIsLocked,
     startEditableBlock,
     cancelEditableBlock,
-    applyTerminologyPreset,
+    onBusinessTypeChange,
     updateTerminologyDraft,
     saveEditableBlock,
   } = props;
+  const [changingType, setChangingType] = useState(false);
+  const [typeError, setTypeError] = useState("");
+  const businessType = terminologyEditor.savedValue.market.profileId;
+
+  async function changeBusinessType(profileId: MarketProfileId) {
+    const name = MARKET_PROFILES.find((profile) => profile.id === profileId)?.label ?? profileId;
+    if (
+      !window.confirm(
+        t("Change the business type to {name}? The words and the modules shown are reset to that type's defaults. Nothing is deleted.", { name }),
+      )
+    ) {
+      return;
+    }
+    setChangingType(true);
+    setTypeError("");
+    try {
+      const next = await saveMarketProfile({ applyProfileId: profileId });
+      onBusinessTypeChange(next.config, next.market.terminology);
+    } catch (cause) {
+      setTypeError(cause instanceof Error ? cause.message : t("That did not work. Try again in a moment."));
+    } finally {
+      setChangingType(false);
+    }
+  }
   return (
-    <SettingsGroup id="terminology" icon={ClarityServices} section="business" title={t("Terminology")}>
+    <SettingsGroup id="terminology" icon={ClarityServices} section="business" title={t("Business type and terminology")}>
+      <div className="data-card wide">
+        <label className="settings-field">
+          <span>{t("Business type")}</span>
+          <select
+            value={businessType}
+            // Not while the words are being edited: the change replaces them.
+            disabled={changingType || !terminologyIsLocked}
+            onChange={(event) => void changeBusinessType(event.target.value as MarketProfileId)}
+          >
+            {MARKET_PROFILES.map((profile) => (
+              <option key={profile.id} value={profile.id}>{profile.label}</option>
+            ))}
+          </select>
+        </label>
+        <p className="field-help">{t("Sets the words below and which modules this business is shown. Bookings, people and billing stay as they are.")}</p>
+        {typeError ? <p className="workspace-save-error" role="alert">{typeError}</p> : null}
+      </div>
       <EditableSettingsBlock
         id="terminology-block"
         title={t("Terminology")}
@@ -43,18 +92,6 @@ export function TerminologySettingsPanel(props: TerminologySettingsPanelProps) {
       >
         <div className="data-card wide">
           <p className="field-help">{t("Choose the words customers see. This does not change booking data, permissions, integrations, or how the calendar works.")}</p>
-          <label className="settings-field">
-            <span>{t("Preset")}</span>
-            <select
-              value={matchingTerminologyPreset(terminologyDraft)}
-              disabled={terminologyIsLocked}
-              onChange={(event) => applyTerminologyPreset(event.target.value as BusinessTerminologyPreset)}
-            >
-              {BUSINESS_TERMINOLOGY_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>{preset.label}</option>
-              ))}
-            </select>
-          </label>
           <div className="service-form-grid">
             {([
               ["staffSingular", "Staff — singular"],

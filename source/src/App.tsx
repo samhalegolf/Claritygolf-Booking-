@@ -98,9 +98,7 @@ import {
 import { cleanPhoneCountry } from "../netlify/functions/_shared/phone.mts";
 import {
   terminologyFor,
-  terminologyPreset,
   type BusinessTerminology,
-  type BusinessTerminologyPreset,
 } from "../netlify/functions/_shared/business-terminology.mts";
 import { type CapabilityKey } from "../netlify/functions/_shared/market-profile.mts";
 import { availabilityConflicts, type AvailabilityConflict } from "./availabilityConflicts";
@@ -2464,14 +2462,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     terminologyEditor.setDraftValue((current) => ({
       ...current,
       terminology: { ...current.terminology, [field]: value },
-    }));
-  }
-
-  function applyTerminologyPreset(preset: BusinessTerminologyPreset) {
-    if (preset === "custom") return;
-    terminologyEditor.setDraftValue((current) => ({
-      ...current,
-      terminology: terminologyPreset(preset),
     }));
   }
 
@@ -13920,7 +13910,9 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         terminologyIsLocked={terminologyIsLocked}
         startEditableBlock={startEditableBlock}
         cancelEditableBlock={cancelEditableBlock}
-        applyTerminologyPreset={applyTerminologyPreset}
+        onBusinessTypeChange={(market, terminology) =>
+          setCoachAccount((current) => cleanCoachAccount({ ...current, market, terminology }))
+        }
         updateTerminologyDraft={updateTerminologyDraft}
         saveEditableBlock={saveEditableBlock}
       />

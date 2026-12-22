@@ -374,6 +374,17 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills", "client", "clients"],
   },
   {
+    id: "trades-hire",
+    label: "Trades & Hire",
+    product: "clarity-booking",
+    terminology: terms("trades-hire"),
+    // Resources stay on: they are the vans.
+    capabilities: withOff("practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
+    presentation: { videoLabel: "Video Review", assignmentDoseExample: "Once a week" },
+    legalMode: "standard",
+    forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills"],
+  },
+  {
     id: "generic-service",
     label: "Generic Service",
     product: "clarity-booking",

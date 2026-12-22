@@ -23,6 +23,12 @@
 //     --name "Boundary Test Business" \
 //     --email owner@boundary-test.example
 //
+// Optional:
+//   --profile trades-hire   the business type (its words and modules). Without
+//                           it the business starts as golf.
+//   --plan academy          the plan. Without it, solo: no invoicing and no
+//                           online checkout.
+//
 // The Supabase Auth user must already exist for that email (create it in the
 // Supabase dashboard, or invite them). This script only links it; it never
 // creates credentials.
@@ -30,6 +36,9 @@
 // Add --dry-run to print what it would do and change nothing.
 
 import pg from "pg";
+
+import { MARKET_PROFILES, marketConfigSettingsRows } from "../netlify/functions/_shared/market-profile.mts";
+import { accountPlanCatalog } from "../netlify/functions/_shared/plan-catalog.mts";
 
 const { Pool } = pg;
 
@@ -58,11 +67,17 @@ function fail(message) {
 const slug = slugify(arg("slug"));
 const businessName = arg("name").trim();
 const ownerEmail = arg("email").trim().toLowerCase();
+const profileId = arg("profile").trim();
+const planKey = arg("plan", "solo").trim();
 const dryRun = arg("dry-run", "") === "true";
 
 if (!slug) fail("--slug is required (it becomes the account id and the public booking slug)");
 if (!businessName) fail("--name is required (the business's display name)");
 if (!ownerEmail.includes("@")) fail("--email is required (the owner's Supabase Auth email)");
+if (profileId && !MARKET_PROFILES.some((profile) => profile.id === profileId)) {
+  fail(`--profile must be one of: ${MARKET_PROFILES.map((profile) => profile.id).join(", ")}`);
+}
+if (!(planKey in accountPlanCatalog)) fail(`--plan must be one of: ${Object.keys(accountPlanCatalog).join(", ")}`);
 if (!process.env.DATABASE_URL) fail("DATABASE_URL is not set");
 
 const pool = new Pool({
@@ -72,9 +87,11 @@ const pool = new Pool({
 
 // Only what a workspace needs to name itself. Everything else -- lesson types,
 // availability, locations, branding, integrations -- is left unset so the new
-// business configures its own rather than inheriting anyone's.
+// business configures its own rather than inheriting anyone's. Its words are
+// left unset too: they read from the business type until it changes one.
 function initialSettings() {
   return {
+    ...(profileId ? marketConfigSettingsRows({ profileId, capabilityOverrides: {} }) : {}),
     accountId: slug,
     accountCalendarSlug: slug,
     accountBusinessName: businessName,
@@ -93,7 +110,7 @@ function initialSettings() {
         id: slug,
         name: businessName,
         slug,
-        planKey: "solo",
+        planKey,
         subscriptionStatus: "trialing",
         billingProvider: "none",
         active: true,
@@ -128,6 +145,8 @@ async function main() {
       console.log(`  accounts            id=${slug} name="${businessName}"`);
       console.log(`  account_memberships ${ownerEmail} (${authUserId}) as owner of ${slug}`);
       console.log(`  settings            ${Object.keys(settings).length} keys, all scoped to ${slug}`);
+      console.log(`  business type       ${profileId || "golf (none given)"}`);
+      console.log(`  plan                ${planKey}`);
       return;
     }
 

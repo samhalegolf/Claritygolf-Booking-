@@ -833,7 +833,6 @@
   " · kept by another system": " · hanteras av ett annat system",
   "Default": "Standard",
   "Choose the words customers see. This does not change booking data, permissions, integrations, or how the calendar works.": "Välj vilka ord kunderna ser. Det här ändrar inte bokningsdata, behörigheter, integrationer eller hur kalendern fungerar.",
-  "Preset": "Förval",
   "Blocked": "Blockerad",
   "Availability": "Tillgänglighet",
   "Google Calendar": "Google Calendar",
@@ -5650,5 +5649,9 @@
   "Covered by a pass": "Täckt av ett klippkort",
   "Paid online by card, through Stripe": "Betald online med kort, via Stripe",
   "Paid by bank transfer, matched to the invoice": "Betald med banköverföring, matchad mot fakturan",
-  "Invoice marked as paid by hand": "Faktura manuellt markerad som betald"
+  "Invoice marked as paid by hand": "Faktura manuellt markerad som betald",
+  "Business type": "Verksamhetstyp",
+  "Business type and terminology": "Verksamhetstyp och terminologi",
+  "Sets the words below and which modules this business is shown. Bookings, people and billing stay as they are.": "Bestämmer orden nedan och vilka moduler verksamheten får se. Bokningar, personer och fakturering förblir som de är.",
+  "Change the business type to {name}? The words and the modules shown are reset to that type's defaults. Nothing is deleted.": "Ändra verksamhetstyp till {name}? Orden och modulerna som visas återställs till typens standardvärden. Inget raderas."
 }
