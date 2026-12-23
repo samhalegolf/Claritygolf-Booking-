@@ -668,9 +668,6 @@ const VoucherPreviewModal = lazy(() => import("./modules/billing/VoucherPreview"
 const BillingReportsPanel = lazy(() =>
   import("./modules/billing/BillingReportsPanel").then((module) => ({ default: module.BillingReportsPanel })),
 );
-const InvoiceTemplatePanel = lazy(() =>
-  import("./modules/billing/InvoiceTemplatePanel").then((module) => ({ default: module.InvoiceTemplatePanel })),
-);
 const PosCheckoutModal = lazy(() =>
   import("./modules/billing/PosCheckoutModal").then((module) => ({ default: module.PosCheckoutModal })),
 );
@@ -18006,6 +18003,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               <Suspense fallback={<Loading what={t("billing settings")} />}>
                 <BillingSettingsPanel
                   publicBusinessSlug={publicBusinessSlug}
+                  invoiceLogoUrl={brandSettings.showLogo ? brandSettings.logoPreview : ""}
                   stripeStatus={stripeStatus}
                   invoiceSettingsDraft={invoiceSettingsDraft}
                   billingSettingsIsLocked={billingSettingsIsLocked}
