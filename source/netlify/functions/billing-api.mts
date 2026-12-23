@@ -4551,7 +4551,7 @@ const LESSON_ON_COACH_INVOICE = "This lesson is already on an invoice from your 
 /** Whether this booking is already paid. Throws where a voucher cannot be used on it at all. */
 async function bookerVoucherAlreadyPaid(accountId: string, payment: BookerVoucherPayment) {
   if (payment.share) {
-    throw Object.assign(new Error("A gift voucher can't pay a share of a split lesson online. Bring it on the day."), { status: 400, code: "VOUCHER_NOT_FOR_SHARE" });
+    throw Object.assign(new Error("A gift voucher can't pay a share of a split booking online. Bring it on the day."), { status: 400, code: "VOUCHER_NOT_FOR_SHARE" });
   }
   if (await bookerPaymentPaid(accountId, payment)) return true;
   if (await bookerInvoice(accountId, payment)) throw Object.assign(new Error(LESSON_ON_COACH_INVOICE), { status: 409 });
@@ -4585,7 +4585,7 @@ async function readBookerVoucher(accountId: string, payment: BookerVoucherPaymen
   const redemption = voucherRedemption(coupon, voucherSaleLines([], { serviceId: payment.serviceId, saleTotal: total }), total, {
     hasClient: canHoldCredit(payment.personId),
   });
-  if (redemption.pays <= 0) throw Object.assign(new Error("That voucher can't be used for this lesson."), { status: 409, code: "VOUCHER_UNAVAILABLE" });
+  if (redemption.pays <= 0) throw Object.assign(new Error("That voucher can't be used for this booking."), { status: 409, code: "VOUCHER_UNAVAILABLE" });
   return { coupon, total, redemption };
 }
 
@@ -4632,7 +4632,7 @@ export async function payBookingWithVoucher(accountId: string, payment: BookerVo
     throw Object.assign(
       new Error(covered
         ? "Vouchers can't be used online for this business right now. Bring it on the day."
-        : "This voucher doesn't cover the whole lesson, and the rest can't be paid by card here. Bring it on the day."),
+        : "This voucher doesn't cover the whole booking, and the rest can't be paid by card here. Bring it on the day."),
       { status: 409, code: "VOUCHER_NEEDS_CARD" },
     );
   }
