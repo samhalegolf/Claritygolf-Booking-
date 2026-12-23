@@ -17,6 +17,7 @@ import type { BusinessTerminology } from "../../../netlify/functions/_shared/bus
 
 import {
   createSandbox,
+  enterSandboxAsExample,
   fetchSandboxStatus,
   setSandboxPlan,
   switchWorkspace,
@@ -91,6 +92,19 @@ export default function SandboxPanel({ onMarketChange }: SandboxPanelProps = {})
             >
               {status.inSandbox ? t("You are in the sandbox") : t("Enter sandbox")}
             </button>
+            {status.inSandbox ? null : (
+              <button
+                type="button"
+                className="outline-button"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm(t("Enter the sandbox set up as an electrician with van hire? It replaces the sandbox's business type, name, hours, places and services."))) return;
+                  void run(() => enterSandboxAsExample(status.sandbox!.id, "trades-hire"));
+                }}
+              >
+                {t("Enter as: electrician with van hire")}
+              </button>
+            )}
             <label className="settings-field">
               <span>{t("Plan it runs on")}</span>
               <select
