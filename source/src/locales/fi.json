@@ -5736,5 +5736,9 @@
   "Book again": "Varaa uudelleen",
   "Book them in": "Varaa aika",
   "Ask for a review again": "Pyydä arvostelua uudelleen",
-  "Ask for a review": "Pyydä arvostelua"
+  "Ask for a review": "Pyydä arvostelua",
+  "Comes with a visit": "Sisältää käynnin",
+  "For something you also install. The buyer gets a link to book this service, already paid for by the product's price.": "Tuotteelle, jonka myös asennat. Ostaja saa linkin tämän palvelun varaamiseen, ja se on jo maksettu tuotteen hinnassa.",
+  "Included with your order": "Sisältyy tilaukseesi",
+  "Already paid for. Pick a time that suits you.": "Jo maksettu. Valitse sinulle sopiva aika."
 }

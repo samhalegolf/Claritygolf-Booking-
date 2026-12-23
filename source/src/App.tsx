@@ -9042,6 +9042,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             trackStock: values.trackStock,
             isVoucher: values.isVoucher,
             voucherItemId: values.isVoucher ? values.voucherItemId : "",
+            includesItemId: values.isVoucher ? "" : values.includesItemId,
             voucherShowsValue: values.voucherShowsValue,
             voucherExpiryMonths: values.isVoucher ? values.voucherExpiryMonths : 0,
             sellOnline: values.sellOnline,
@@ -9098,6 +9099,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           // leaving these off used to wipe a voucher's setup, its place on the
           // website store, its picture and its options on Retire or Restore.
           voucherItemId: product.voucherItemId || "",
+          includesItemId: product.includesItemId || "",
           voucherShowsValue: product.voucherShowsValue !== false,
           voucherExpiryMonths: product.voucherExpiryMonths || 0,
           sellOnline: product.sellOnline === true,

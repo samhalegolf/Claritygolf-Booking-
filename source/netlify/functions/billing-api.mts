@@ -380,6 +380,13 @@ function cleanProductPayload(raw: Record<string, unknown>, accountId: string) {
     // What its vouchers are for: an amount (null), or a lesson type or product
     // by its till id. See the vouchers_for_items migration.
     voucher_item_id: raw?.isVoucher === true ? cleanString(raw?.voucherItemId, "", 160) || null : null,
+    // The visit that comes with it (an installation), by the service's till
+    // id. Each one sold issues a voucher for that service. Not on a gift
+    // voucher, which is already a voucher for something.
+    includes_item_id: (() => {
+      const itemId = cleanString(raw?.includesItemId, "", 160);
+      return raw?.isVoucher !== true && itemId.startsWith(LESSON_ITEM_PREFIX) ? itemId : null;
+    })(),
     voucher_shows_value: raw?.voucherShowsValue !== false,
     voucher_expiry_months: (() => {
       const months = Math.round(cleanNumber(raw?.voucherExpiryMonths, 0, { min: 0, max: 120 }));
@@ -441,6 +448,7 @@ function productRowToApi(row: Record<string, unknown>) {
     lowStock: trackStock && (stockLevel <= 0 || (lowStockThreshold > 0 && stockLevel <= lowStockThreshold)),
     isVoucher: row.is_voucher === true,
     voucherItemId: String(row.voucher_item_id ?? ""),
+    includesItemId: String(row.includes_item_id ?? ""),
     voucherShowsValue: row.voucher_shows_value !== false,
     voucherExpiryMonths: Number(row.voucher_expiry_months) || 0,
     sellOnline: row.sell_online === true,
@@ -5701,6 +5709,9 @@ async function getPosTransaction(accountId: string, id: string) {
 // (account_id, source_line_id) holds to one code. Counted per product rather
 // than per line, so the reference does not depend on the order lines are read
 // back in.
+/** Ends the reference of a voucher issued for the visit a product comes with. */
+const INCLUDED_VISIT_REF = ":visit";
+
 function saleCouponRef(transactionId: string, productId = "", unit = 0) {
   return productId ? `pos:${transactionId}:${productId}:${unit}` : `pos:${transactionId}:`;
 }
@@ -5744,6 +5755,52 @@ async function issueCouponsForSale(
         // The money is already taken; a failed coupon write must not undo the
         // sale. It shows up as a sale with no voucher, which is fixable by hand.
         console.error("billing_api:coupon_issue_failed", row.id, item.productId, error);
+      }
+    }
+  }
+  await issueIncludedVisits(accountId, row, items.filter((item) => !item.isVoucher));
+}
+
+/**
+ * The visits that come with what was just sold: one voucher per unit of a
+ * product that includes a service, good for that service whatever it costs on
+ * the day. A service that is free needs no voucher and gets none.
+ */
+async function issueIncludedVisits(accountId: string, row: Record<string, unknown>, items: StockLine[]) {
+  const ids = [...new Set(items.map((item) => item.productId).filter((id) => id && !id.startsWith(LESSON_ITEM_PREFIX)))];
+  if (!ids.length) return;
+  const list = ids.map((id) => `"${id.replace(/"/g, "")}"`).join(",");
+  const products = (await supabase("billing_products_services", {
+    query: `select=id,name,includes_item_id&account_id=eq.${encodeFilter(accountId)}&includes_item_id=not.is.null&id=in.(${encodeURIComponent(list)})`,
+  })) as Array<Record<string, unknown>>;
+  if (!products.length) return;
+  const services = await readServiceList(accountId);
+  const transactionId = String(row.id ?? "");
+  const units = new Map<string, number>();
+  for (const item of items) {
+    const product = products.find((entry) => String(entry.id) === item.productId);
+    const itemId = cleanString(product?.includes_item_id, "", 160);
+    const service = services.find((entry) => `${LESSON_ITEM_PREFIX}${String(entry?.id || "")}` === itemId);
+    const value = service && service.priceMode !== "free" ? round2(Number(service.price) || 0) : 0;
+    if (!service || value <= 0) continue;
+    for (let copy = 0; copy < item.quantity; copy += 1) {
+      const unit = units.get(item.productId) || 0;
+      units.set(item.productId, unit + 1);
+      try {
+        await issueCoupon(accountId, {
+          value,
+          currency: String(row.currency ?? ""),
+          issuedToName: String(row.customer_name ?? ""),
+          issuedToEmail: String(row.customer_email ?? ""),
+          customerId: String(row.customer_id ?? ""),
+          source: row.source === "online" ? "online" : "pos",
+          sourceLineId: `${saleCouponRef(transactionId, item.productId, unit)}${INCLUDED_VISIT_REF}`,
+          covers: { itemId, itemName: cleanString(service.name, "", 180) },
+          note: `Included with ${cleanString(product?.name, "a product", 140)} on ${row.receipt_number}`,
+        });
+      } catch (error) {
+        // As for a gift voucher: the sale stands, and the visit can be booked by hand.
+        console.error("billing_api:included_visit_issue_failed", row.id, item.productId, error);
       }
     }
   }
@@ -7575,6 +7632,8 @@ function couponRowToApi(row: Record<string, unknown>) {
     customerId: String(row.customer_id ?? ""),
     // 'credit': the client's account credit rather than a voucher.
     kind: row.kind === "credit" ? ("credit" as const) : ("voucher" as const),
+    // The visit that came with a product, not a gift: booked with, never handed on.
+    includedVisit: String(row.source_line_id ?? "").endsWith(INCLUDED_VISIT_REF),
     // What a voucher is for, when it is for a lesson or product rather than an amount.
     coversItemId: String(row.covers_item_id ?? ""),
     coversItemName: String(row.covers_item_name ?? ""),
@@ -7693,13 +7752,19 @@ async function issueCoupon(
     expiresAt?: string | null;
     note?: string;
     giftMessage?: string;
+    /** What it is for, when that is not the product's own voucher setup: the visit a product comes with. */
+    covers?: { itemId: string; itemName: string };
   },
 ) {
   const value = round2(cleanNumber(input.value, 0, { min: 0 }));
   if (value <= 0) throw Object.assign(new Error("A coupon needs a value greater than zero."), { status: 400 });
   // Sold from a voucher product: what that product says its vouchers are for,
   // whether the card shows the value, and how long they last.
-  const terms = input.productId ? await voucherProductTerms(accountId, input.productId) : null;
+  const terms = input.covers
+    ? { ...input.covers, showsValue: false, expiryMonths: 0 }
+    : input.productId
+      ? await voucherProductTerms(accountId, input.productId)
+      : null;
 
   const row: Record<string, unknown> = {
     id: randomUUID(),
@@ -8990,7 +9055,11 @@ async function onlineOrderSummary(accountId: string, row: Record<string, unknown
     currency: String(row.currency ?? ""),
     email: String(row.customer_email ?? ""),
     recipientName: String(row.gift_recipient_name ?? ""),
-    vouchers: coupons.map((coupon) => ({ code: coupon.code, value: coupon.originalValue, currency: coupon.currency })),
+    vouchers: coupons
+      .filter((coupon) => !coupon.includedVisit)
+      .map((coupon) => ({ code: coupon.code, value: coupon.originalValue, currency: coupon.currency })),
+    // The visits that came with what was bought, each booked with its own code.
+    visits: coupons.filter((coupon) => coupon.includedVisit).map((coupon) => ({ code: coupon.code, name: coupon.coversItemName })),
     downloads: downloads.map((download) => ({ name: download.name, url: download.url })),
     shippingAddress: String(row.shipping_address ?? ""),
   };
@@ -9376,10 +9445,17 @@ async function emailOnlineOrder(accountId: string, id: string) {
   const row = await posTransactionRow(accountId, id);
   const to = cleanString(row?.customer_email, "", 180);
   if (!row || !to) return;
-  const coupons = await couponsForSale(accountId, id);
+  const issued = await couponsForSale(accountId, id);
+  const coupons = issued.filter((coupon) => !coupon.includedVisit);
   if (coupons.length) {
     await emailGiftVouchers(accountId, row, coupons, to).catch((error) =>
       console.error("billing_api:gift_voucher_email_failed", accountId, id, error),
+    );
+  }
+  const visits = issued.filter((coupon) => coupon.includedVisit);
+  if (visits.length) {
+    await emailIncludedVisits(accountId, row, visits, to).catch((error) =>
+      console.error("billing_api:included_visit_email_failed", accountId, id, error),
     );
   }
   const { result } = await sendPosReceipt(accountId, id, to, `online-order-${id}`);
@@ -9410,6 +9486,49 @@ function voucherBookingUrl(bookingUrl: string, code: string) {
   const url = new URL(bookingUrl);
   url.searchParams.set("voucher", code);
   return url.toString();
+}
+
+/** "Book your installation": the link that books each visit a purchase came with, already paid for. */
+async function emailIncludedVisits(
+  accountId: string,
+  row: Record<string, unknown>,
+  visits: Array<ReturnType<typeof couponRowToApi>>,
+  to: string,
+) {
+  const branding = await resolveInvoiceBranding(accountId);
+  const mt = messageText(branding.messageLanguage);
+  const bookingUrl = await bookingPageUrl(accountId);
+  const name = cleanString(row.customer_name, "", 140);
+  const intro = mt("Your order includes a visit from us. It is already paid for: pick a time that suits you.");
+  const lines = visits.map((visit) => ({
+    label: mt("Book your {item}", { item: visit.coversItemName }),
+    url: voucherBookingUrl(bookingUrl, visit.code),
+    code: mt("Booking code: {code}", { code: visit.code }),
+  }));
+  const result = await deliverEmail({
+    accountId,
+    to,
+    subject: mt("Book your {item} - {businessName}", { item: visits[0].coversItemName, businessName: branding.businessName }),
+    text: [name ? mt("Hi {name},", { name }) : "", intro, "", ...lines.flatMap((line) => [`${line.label}: ${line.url}`, line.code, ""]), mt("Thanks,"), branding.businessName]
+      .filter((line, index, all) => line !== "" || all[index - 1] !== "")
+      .join("\n"),
+    html:
+      `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1c1f">` +
+      (name ? `<p style="margin:0 0 8px">${escapeHtml(mt("Hi {name},", { name }))}</p>` : "") +
+      `<p style="margin:0 0 8px">${escapeHtml(intro)}</p>` +
+      lines
+        .map(
+          (line) =>
+            `<p style="margin:12px 0 4px"><a href="${escapeHtml(line.url)}" style="display:inline-block;background:#07100a;color:#ffffff;` +
+            `padding:9px 16px;text-decoration:none;border-radius:7px;font-weight:700">${escapeHtml(line.label)}</a></p>` +
+            `<p style="margin:0 0 8px;color:#6a6d72">${escapeHtml(line.code)}</p>`,
+        )
+        .join("") +
+      `<p style="margin:12px 0 0">${escapeHtml(mt("Thanks,"))}<br/>${escapeHtml(branding.businessName)}</p></div>`,
+    replyTo: branding.contactEmail || undefined,
+    idempotencyKey: `included-visit-${String(row.id ?? "")}`,
+  });
+  if (!result.sent) console.error("billing_api:included_visit_email_not_sent", accountId, row.id, result.reason);
 }
 
 /**
