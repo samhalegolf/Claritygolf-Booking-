@@ -1,5 +1,5 @@
 // Billing › Settings: Clarity Pay, the online shop, payment history re-read, defaults for new
-// invoices, payment methods, discounts and expense categories. Drawn here;
+// invoices and the invoice template, payment methods, discounts and expense categories. Drawn here;
 // the editors and their save handlers still live in App.tsx and arrive as
 // props. Loaded with the section, not with the shell.
 import { t } from "../../lib/i18n";
@@ -13,6 +13,7 @@ import { tapToPayName } from "./terminal";
 import { ClarityPayReturnBanner } from "./ClarityPayReturnBanner";
 import { OnlineShopSetup } from "./OnlineShopSetup";
 import { BusinessNames } from "./BusinessNames";
+import { InvoiceTemplatePanel } from "./InvoiceTemplatePanel";
 import type { ProfileTarget } from "../business-hub/BusinessHubPanel";
 import type { EditableBlockStatus } from "../settings/SettingsLayout";
 import type { View, WorkspaceOverlay } from "../shared/appView";
@@ -65,6 +66,8 @@ export type BillingSettingsPanelProps = {
   toggleDiscountActive: (discount: BillingDiscount) => Promise<void>;
   /** The business as its public pages name it, for the shop's link. */
   publicBusinessSlug: string;
+  /** The logo an invoice prints, or "" when the business shows none. */
+  invoiceLogoUrl: string;
 };
 
 export function BillingSettingsPanel(props: BillingSettingsPanelProps) {
@@ -107,6 +110,7 @@ export function BillingSettingsPanel(props: BillingSettingsPanelProps) {
     addDiscountPreset,
     toggleDiscountActive,
     publicBusinessSlug,
+    invoiceLogoUrl,
   } = props;
   return (
     <SettingsGroups>
@@ -267,17 +271,6 @@ export function BillingSettingsPanel(props: BillingSettingsPanelProps) {
             />
           </label>
         </div>
-        <div className="service-form-row">
-          <label className="settings-field">
-            <span>{t("{taxName} number", { taxName: invoiceSettingsDraft.taxName })}</span>
-            <input
-              value={invoiceSettingsDraft.taxNumber}
-              readOnly={billingSettingsIsLocked}
-              onChange={(event) => updateBillingAccountDraft("taxNumber", event.target.value)}
-              placeholder={`${invoiceSettingsDraft.taxName} number`}
-            />
-          </label>
-        </div>
         <label className="settings-field">
           <span>{t("Unpaid invoice loudness")}</span>
           <select
@@ -291,24 +284,17 @@ export function BillingSettingsPanel(props: BillingSettingsPanelProps) {
           </select>
           <span className="field-help">{t("Controls how strongly the Dashboard calls out overdue, unpaid invoices. Doesn't change invoice status or send anything - display only.")}</span>
         </label>
-        <label className="settings-field">
-          <span>{t("Default customer note")}</span>
-          <textarea
-            value={invoiceSettingsDraft.defaultCustomerNote}
-            readOnly={billingSettingsIsLocked}
-            onChange={(event) => updateBillingAccountDraft("defaultCustomerNote", event.target.value)}
-            rows={2}
-          />
-        </label>
-        <label className="settings-field">
-          <span>{t("Payment instructions")}</span>
-          <textarea
-            value={invoiceSettingsDraft.paymentInstructions}
-            readOnly={billingSettingsIsLocked}
-            onChange={(event) => updateBillingAccountDraft("paymentInstructions", event.target.value)}
-            rows={2}
-          />
-        </label>
+        {/* The standing wording of an invoice -- address, tax number, bank
+            account, how to pay, note and footer -- is written on a sample
+            invoice rather than in more boxes here. */}
+        <InvoiceTemplatePanel
+          settings={invoiceSettingsDraft}
+          locked={billingSettingsIsLocked}
+          businessName={coachAccount.businessName}
+          logoUrl={invoiceLogoUrl}
+          formatMoney={(value) => formatMoney(value, invoiceSettingsDraft.currency)}
+          onChange={updateBillingAccountDraft}
+        />
         </EditableSettingsBlock>
       </SettingsGroup>
 

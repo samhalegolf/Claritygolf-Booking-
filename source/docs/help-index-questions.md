@@ -114,7 +114,7 @@ For Clarity the first win is **a customer can book a lesson**.
 
 | # | Welcome card | Goes to | Needs first | Done when |
 |---|---|---|---|---|
-| C1 | Set invoice numbering, tax number and payment instructions | Billing › Settings › Defaults for new invoices | B1 | Saved once |
+| C1 | Set your invoice numbering, and add your address, tax number and bank account to the invoice | Billing › Settings › Defaults for new invoices | B1 | Bank account or payment instructions set |
 | C2 | Set up Clarity Pay to take cards | Billing › Settings › Card payments | nothing | Clarity Pay is on |
 | C3 | Add your first product | Billing › Products › New Product | nothing | One product exists |
 | C4 | Tour the Sell screen and ring up a first sale | Sell | A4 or C3 | One sale recorded |
@@ -214,7 +214,6 @@ can never disagree about what is missing.
 | Invoice a sale that has a voucher on it | Take the voucher off | "Remove the coupon first…" | Leave as is |
 | Invoice lessons | The lesson is marked Completed | "No completed bookings yet. Mark a lesson completed…" | Button: Open the calendar |
 | Put a pay-by-card link on an invoice | Card payments connected | Box is not ticked | Note under the box with a link |
-| Show bank details on an invoice | A screen that does not exist yet | Hub says "Bank account: Not set" with nowhere to set it | Fix first (section 6). Until then: Payment instructions |
 | Match bank money, auto approve, Check records | A bank feed | Lists are empty | Banner: "Connect your bank" (or use CSV import for expenses) |
 | See payout detail in reports | Stripe (accounting) connected | Message says so | Button: Integrations |
 | Find vouchers sold through Stripe or Squarespace | A Stripe connection | Empty | Banner with a link |
@@ -386,7 +385,8 @@ Billing.
 | Find, resend or download an invoice | Billing › Invoices | find invoice, resend, PDF, download, copy | "resend an invoice" |
 | Mark an invoice paid | Billing › Invoices | mark paid, paid, received | "they paid by bank transfer" |
 | Void or delete an invoice | Billing › Invoices | void, delete, cancel invoice, mistake | "I sent the wrong invoice" |
-| Invoice numbering, terms and tax number | Billing › Settings | invoice number, prefix, terms, due date, GST number, payment instructions | "change my invoice number" · "add my GST number" |
+| Invoice numbering and terms | Billing › Settings | invoice number, prefix, terms, due date | "change my invoice number" · "give people 14 days to pay" |
+| Bank details and what prints on every invoice | Billing › Settings | bank account, bank details, address, tax number, GST number, footer, header, payment instructions, note, template | "add my bank account to invoices" · "add my GST number" · "change the invoice footer" |
 | Discounts and discount codes | Billing › Settings | discount, percent off, coupon code, promo | "set up a 10% discount" |
 | Overdue invoices | Billing › Dashboard | overdue, late, unpaid, chase | "who hasn't paid" |
 
@@ -476,7 +476,6 @@ points at the nearest thing, rather than no result.
 |---|---|---|
 | "Link my Gmail / Outlook" · "send from my own address" | Emails go out from Clarity's address. A business sets its sender name and a reply-to address. | You can't send from your own address. Set your name and reply-to so replies reach you. |
 | "Send text reminders" | The SMS settings save, but no code sends a text. | Not available yet. |
-| "Add my bank account to invoices" | The screen that edits bank account, address, header and footer is never shown. | Put bank details in Payment instructions for now. |
 | "Book the same client every week" | Only group sessions repeat. | Use Book Next after each lesson. |
 | "Message a client" | No messaging. Email, Call and Text buttons exist only on Leads. | Not available; "Emails sent" is a log. |
 | "Connect a card reader / eftpos machine" | No physical readers. | Use Tap to Pay, or record it as Eftpos. |
@@ -494,22 +493,19 @@ points at the nearest thing, rather than no result.
 Not part of the help index, but each one would otherwise be a help topic that
 apologises for the app.
 
-1. **Invoice bank details have no screen.** `InvoiceTemplatePanel` is imported
-   in `src/App.tsx:671` and never rendered. The Business Hub still shows
-   "Bank account: Not set".
-2. **"Add Clarity Caddy" does nothing.** The button in
+1. **"Add Clarity Caddy" does nothing.** The button in
    `src/modules/clients/ClientProfileView.tsx:611` has no click handler.
-3. **SMS settings lead nowhere.** Settings and templates exist; nothing sends.
-4. **Player Profiles › Passes says "Passes are not built yet"** while passes
+2. **SMS settings lead nowhere.** Settings and templates exist; nothing sends.
+3. **Player Profiles › Passes says "Passes are not built yet"** while passes
    work on the Clients screen.
-5. **Products › Orders and Products › Integrations are empty placeholders.**
-6. **A new owner may not get a coach profile.** A coach added in Settings gets
+4. **Products › Orders and Products › Integrations are empty placeholders.**
+5. **A new owner may not get a coach profile.** A coach added in Settings gets
    a new id, so the Business Hub may keep showing the plain owner card with no
    profile or Google Calendar card. Read from code, not confirmed.
-7. **Some Business Hub cards may vanish for non-golf businesses.** They are
+6. **Some Business Hub cards may vanish for non-golf businesses.** They are
    filed under the business's own word for "Player portal" but the hub only
    draws the section called "Player portal". Read from code, not confirmed.
-8. **Settings › Language is in an admin-only tab,** so a non-admin coach cannot
+7. **Settings › Language is in an admin-only tab,** so a non-admin coach cannot
    change their own language.
 
 ---
