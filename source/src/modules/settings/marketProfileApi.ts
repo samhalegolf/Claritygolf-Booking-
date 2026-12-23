@@ -26,6 +26,8 @@ export type MarketProfileSummary = {
 
 export type MarketProfileState = {
   inSandbox: boolean;
+  /** The workspace that builds business types: free to change any word or module. */
+  builder: boolean;
   config: AccountMarketConfig;
   market: ResolvedMarket;
   profiles: MarketProfileSummary[];

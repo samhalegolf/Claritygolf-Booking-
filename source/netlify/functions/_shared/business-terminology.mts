@@ -167,7 +167,7 @@ export const BUSINESS_TERMINOLOGY_PRESETS: ReadonlyArray<{
   },
   {
     id: "generic-service",
-    label: "Generic Service",
+    label: "Other",
     terminology: {
       staffSingular: "Staff member",
       staffPlural: "Staff",

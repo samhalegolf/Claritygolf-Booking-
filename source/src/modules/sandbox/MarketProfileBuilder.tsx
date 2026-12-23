@@ -19,13 +19,14 @@ import {
   type BusinessTerminology,
 } from "../../../netlify/functions/_shared/business-terminology.mts";
 import {
+  BUILDER_ONLY_PROFILE_IDS,
   overridesFor,
   type AccountMarketConfig,
   type CapabilityKey,
   type MarketCapabilities,
 } from "../../../netlify/functions/_shared/market-profile.mts";
 import { fetchMarketProfile, saveMarketProfile, type MarketProfileState } from "../settings/marketProfileApi";
-import { deleteCustomMarketPreset, saveCustomMarketPreset } from "./sandboxApi";
+import { deleteCustomMarketPreset, loadSandboxExample, saveCustomMarketPreset } from "./sandboxApi";
 import { LEAK_DETECTOR_EVENT, leakDetectorEnabled, setLeakDetectorEnabled } from "./leakDetectorSwitch";
 import "./sandbox.css";
 
@@ -112,6 +113,18 @@ export default function MarketProfileBuilder({ onMarketChange }: MarketProfileBu
   const selectValue = activePreset ? `preset:${activePreset.id}` : `profile:${config.profileId}`;
 
   function choose(value: string) {
+    // An example is more than a profile: it fills the sandbox in as that kind
+    // of business, then reloads, because every screen has just changed.
+    if (value === "example:trades-hire") {
+      if (!window.confirm("Load the electrician with van hire example? It replaces this sandbox's business type, name, hours, places and services.")) return;
+      setBusy(true);
+      setError("");
+      loadSandboxExample("trades-hire").catch((cause: Error) => {
+        setError(cause.message);
+        setBusy(false);
+      });
+      return;
+    }
     if (value.startsWith("preset:")) {
       const id = value.slice("preset:".length);
       void run(() => saveMarketProfile({ applyPresetId: id }), "Preset applied.");
@@ -134,21 +147,26 @@ export default function MarketProfileBuilder({ onMarketChange }: MarketProfileBu
   return (
     <div className="market-builder">
       <p className="sandbox-panel__lede">
-        One application, presented per industry. Pick a starting profile, then change any word or module — a
-        preset only fills these controls, it never locks them. Strange combinations are welcome: they are how
-        hidden golf assumptions get found.
+        {state.builder
+          ? "One application, presented per industry. Pick a starting profile, then change any word or module — a preset only fills these controls, it never locks them. Strange combinations are welcome: they are how hidden golf assumptions get found."
+          : "Try the app as another kind of business. Picking a type sets its words and which modules are shown."}
       </p>
 
       <div className="market-builder__row">
         <label className="settings-field">
-          <span>Industry preset</span>
+          <span>Business type</span>
           <select value={selectValue} disabled={busy} onChange={(event) => choose(event.target.value)}>
             <optgroup label="Built in">
-              {state.profiles.map((profile) => (
+              {state.profiles
+                .filter((profile) => state.builder || profile.id === config.profileId || !BUILDER_ONLY_PROFILE_IDS.includes(profile.id))
+                .map((profile) => (
                 <option key={profile.id} value={`profile:${profile.id}`}>
                   {profile.label}
                 </option>
               ))}
+            </optgroup>
+            <optgroup label="Ready-made examples (fills in the sandbox)">
+              <option value="example:trades-hire">Electrician with van hire</option>
             </optgroup>
             {state.customPresets.length ? (
               <optgroup label="Saved presets">
@@ -169,6 +187,8 @@ export default function MarketProfileBuilder({ onMarketChange }: MarketProfileBu
         </p>
       </div>
 
+      {state.builder ? (
+        <>
       <h4 className="market-builder__heading">Vocabulary</h4>
       <div className="market-builder__words">
         {TERMINOLOGY_KEYS.map((key) => (
@@ -298,6 +318,8 @@ export default function MarketProfileBuilder({ onMarketChange }: MarketProfileBu
           Sandbox only, this browser only.
         </span>
       </label>
+        </>
+      ) : null}
 
       {notice ? <p className="sandbox-panel__note">{notice}</p> : null}
       {error ? <p className="sandbox-panel__error">{error}</p> : null}

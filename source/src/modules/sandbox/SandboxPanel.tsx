@@ -18,7 +18,6 @@ import type { BusinessTerminology } from "../../../netlify/functions/_shared/bus
 import {
   createSandbox,
   fetchSandboxStatus,
-  loadSandboxExample,
   setSandboxPlan,
   switchWorkspace,
   SANDBOX_PLAN_KEYS,
@@ -117,23 +116,6 @@ export default function SandboxPanel({ onMarketChange }: SandboxPanelProps = {})
           <p className="sandbox-panel__note">{t("Everyone on this business shares this one sandbox. Dropping to a smaller plan keeps anything already over its limit and refuses the next one — the same thing a coach who downgrades sees.")}</p>
           {/* The industry builder edits the account it runs in, so it is only
               offered from inside the sandbox -- never against the live one. */}
-          {status.inSandbox ? (
-            <div className="sandbox-panel__row">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  if (!window.confirm(t("Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services."))) return;
-                  void run(() => loadSandboxExample("trades-hire"));
-                }}
-              >
-                {busy ? t("Loading…") : t("Load example: electrician with van hire")}
-              </button>
-            </div>
-          ) : null}
-          {status.inSandbox ? (
-            <p className="sandbox-panel__note">{t("Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.")}</p>
-          ) : null}
           {status.inSandbox ? (
             <Suspense fallback={null}>
               <MarketProfileBuilder onMarketChange={onMarketChange} />

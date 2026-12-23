@@ -6,7 +6,7 @@ import { activeLocale } from "../../lib/activeCountry";
 import { addHireDays, hireDays, hireOverlaps } from "../../../netlify/functions/_shared/hire-dates.mts";
 import type { HireExtraChoice, HireExtraLine } from "../../../netlify/functions/_shared/hire-extras.mts";
 
-export type HireItem = { id: string; name: string; description: string; dayPrice: number; active: boolean };
+export type HireItem = { id: string; name: string; description: string; dayPrice: number; bond: number; active: boolean };
 
 export type HireBooking = {
   id: string;
@@ -26,6 +26,14 @@ export type HireBooking = {
   source: "staff" | "online";
   invoiceId: string;
   paid: boolean;
+  /** The refundable bond, kept apart from `total`. */
+  bond: number;
+  bondStatus: "none" | "due" | "held" | "returned";
+  /** It sits in a card payment, so returning it refunds the card. */
+  bondOnCard: boolean;
+  bondReturned: number;
+  bondNote: string;
+  licenceNumber: string;
 };
 
 /** Days an item is already out, and the extras out with it. */

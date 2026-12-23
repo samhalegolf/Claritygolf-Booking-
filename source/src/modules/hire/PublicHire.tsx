@@ -19,7 +19,7 @@ import { hireDatesLabel, hireIsFree, type TakenDays } from "./hireModel";
 import HireExtrasPicker from "./HireExtrasPicker";
 import { extrasTotal, hireExtraLines, type HireExtra, type HireExtraChoice } from "../../../netlify/functions/_shared/hire-extras.mts";
 
-type PublicItem = { id: string; name: string; description: string; dayPrice: number };
+type PublicItem = { id: string; name: string; description: string; dayPrice: number; bond: number };
 type HirePageData = {
   open: boolean;
   businessName: string;
@@ -33,8 +33,8 @@ type HirePageData = {
   extras: HireExtra[];
   taken: TakenDays[];
 };
-type Booked = { booking: { itemName: string; startDate: string; endDate: string; days: number }; amountDue: number; payUrl: string };
-type Details = { name: string; email: string; phone: string; note: string };
+type Booked = { booking: { itemName: string; startDate: string; endDate: string; days: number; bond: number }; amountDue: number; payUrl: string };
+type Details = { name: string; email: string; phone: string; licence: string; note: string };
 
 const VALID_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -60,7 +60,7 @@ export default function PublicHire() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [extraChoices, setExtraChoices] = useState<HireExtraChoice[]>([]);
-  const [details, setDetails] = useState<Details>({ name: "", email: "", phone: "", note: "" });
+  const [details, setDetails] = useState<Details>({ name: "", email: "", phone: "", licence: "", note: "" });
   const [booking, setBooking] = useState(false);
   const [error, setError] = useState("");
   const [booked, setBooked] = useState<Booked | null>(null);
@@ -96,7 +96,8 @@ export default function PublicHire() {
   const datesReady = Boolean(item) && days > 0 && free && !tooLong;
   const extras = page?.extras ?? [];
   const total = item ? hireTotal(item.dayPrice, days) + extrasTotal(hireExtraLines(extras, extraChoices, days, true)) : 0;
-  const canBook = datesReady && details.name.trim() !== "" && VALID_EMAIL.test(details.email.trim()) && details.phone.trim() !== "" && !booking;
+  const canBook = datesReady && details.name.trim() !== "" && VALID_EMAIL.test(details.email.trim()) && details.phone.trim() !== "" && details.licence.trim() !== "" && !booking;
+  const bond = item?.bond ?? 0;
   const payNow = Boolean(page?.cardPayments) && total > 0;
   const theme = brand.bookingTheme === "dark" ? "dark" : "light";
   const terms = resolvedMarketFromWire(account.market, account.terminology).terminology;
@@ -119,6 +120,7 @@ export default function PublicHire() {
         customerName: details.name.trim(),
         customerEmail: details.email.trim(),
         customerPhone: details.phone.trim(),
+        licenceNumber: details.licence.trim(),
         note: details.note.trim(),
         extras: extraChoices,
         returnPath: window.location.pathname,
@@ -158,6 +160,7 @@ export default function PublicHire() {
                 <p><strong>{booked.booking.itemName}</strong></p>
                 <p>{hireDatesLabel(booked.booking.startDate, booked.booking.endDate)} · {tn(booked.booking.days, "{count} day", "{count} days")}</p>
                 {booked.amountDue > 0 ? <p>{t("To pay: {amount}", { amount: money(booked.amountDue, account) })}</p> : null}
+                {booked.booking.bond > 0 ? <p>{t("That includes a refundable bond of {amount}.", { amount: money(booked.booking.bond, account) })}</p> : null}
                 <p>{t("We have emailed you the details.")}</p>
               </>
             ) : (
@@ -195,7 +198,10 @@ export default function PublicHire() {
                   {(item ? [item] : items).map((candidate) => (
                     <button className={candidate.id === itemId ? "selected-service" : ""} key={candidate.id} onClick={() => setItemId(candidate.id === itemId ? "" : candidate.id)} type="button">
                       <strong>{candidate.name}</strong>
-                      <em>{t("{amount} per day", { amount: quotedMoney(candidate.dayPrice, account) })}</em>
+                      <em>
+                        {t("{amount} per day", { amount: quotedMoney(candidate.dayPrice, account) })}
+                        {candidate.bond > 0 ? ` · ${t("{amount} refundable bond", { amount: money(candidate.bond, account) })}` : ""}
+                      </em>
                       {candidate.description ? <small>{candidate.description}</small> : null}
                     </button>
                   ))}
@@ -240,6 +246,7 @@ export default function PublicHire() {
                     />
                   ) : null}
                   {datesReady ? <p className="hire-total">{tn(days, "{count} day", "{count} days")} · <strong>{quotedMoney(total, account)}</strong></p> : null}
+                  {datesReady && bond > 0 ? <p className="hire-fine-print">{t("Plus a refundable bond of {amount}, returned after the hire.", { amount: money(bond, account) })}</p> : null}
                   {upcoming.length ? (
                     <p className="hire-fine-print">
                       {t("Already booked:")} {upcoming.map((entry) => hireDatesLabel(entry.startDate, entry.endDate)).join(", ")}
@@ -259,10 +266,11 @@ export default function PublicHire() {
                     <input autoComplete="name" className="w-name" onChange={set("name")} placeholder={t("Your name *")} value={details.name} />
                     <input autoComplete="email" className="w-email" onChange={set("email")} placeholder={t("Email *")} type="email" value={details.email} />
                     <input autoComplete="tel" className="w-name" onChange={set("phone")} placeholder={t("Phone *")} type="tel" value={details.phone} />
+                    <input autoComplete="off" className="w-name" maxLength={40} onChange={set("licence")} placeholder={t("Driver licence number *")} value={details.licence} />
                     <textarea aria-label={t("Anything we should know? (optional)")} className="booking-notes" maxLength={1000} onChange={set("note")} placeholder={t("Anything we should know? (optional)")} rows={3} value={details.note} />
                     {error ? <p className="email-status failed" role="alert">{error}</p> : null}
                     <button className="primary-button confirm-booking" disabled={!canBook} onClick={() => void book()} type="button">
-                      {booking ? (payNow ? t("Taking you to secure payment…") : t("Booking…")) : payNow ? t("Book and pay {amount}", { amount: quotedMoney(total, account) }) : t("Book it")}
+                      {booking ? (payNow ? t("Taking you to secure payment…") : t("Booking…")) : payNow ? (bond > 0 ? t("Book and pay {amount} + bond", { amount: quotedMoney(total, account) }) : t("Book and pay {amount}", { amount: quotedMoney(total, account) })) : t("Book it")}
                     </button>
                   </div>
                 </div>
