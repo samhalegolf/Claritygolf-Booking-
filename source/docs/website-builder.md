@@ -356,6 +356,7 @@ inert: a click lands on the block, not inside the frame.
 | The shelf, carts and orders (shared with the shop page) | `netlify/functions/_shared/online-shop.mts`, routes in `billing-api.mts`, migration `20261031000600_online_store` |
 | Contact form block | `src/modules/site-builder/FormBlock.tsx` |
 | Section style to CSS variables | `src/modules/site-builder/siteTheme.ts` |
+| One-click DNS setup (Domain Connect) | `netlify/functions/_shared/site/domain-connect.mts`, templates in `docs/domain-connect/` |
 | Domains panel | `src/modules/site-builder/DomainPanel.tsx` |
 | Public page | `src/modules/site-builder/PublicSitePage.tsx`, routed from `src/boot.tsx` |
 | Meta tags for crawlers, sitemap on a custom domain | `netlify/edge-functions/site-meta.ts` |
@@ -425,6 +426,38 @@ token that may change the site; `NETLIFY_PURGE_API_TOKEN` is used if that is
 unset) and `SITE_ID`, which Netlify sets. Without a token the panel says
 custom domains are not switched on, and domains stop at "verified".
 `SITE_NAME` (also set by Netlify) names the CNAME target.
+
+### One-click setup (Domain Connect)
+
+Where the coach's domain provider speaks [Domain Connect](https://www.domainconnect.org)
+(GoDaddy, IONOS, Cloudflare and others) and has taken on Clarity's template,
+the panel shows **Connect with <provider>** above the records. It opens the
+provider's own window; the coach signs in and approves; the provider writes
+the same two records and sends the window to `/domain-connected.html`, which
+tells the panel and closes. The panel then checks DNS by itself until the
+domain is live. Every other provider, and every failure, falls back to the
+records table, which is always shown.
+
+- **Templates.** `docs/domain-connect/claritygolf.app.website.json`
+  (subdomain: TXT + CNAME) and `claritygolf.app.website-apex.json` (bare
+  domain: TXT + A). They are submitted to
+  <https://github.com/Domain-Connect/Templates>; each provider then takes
+  them on in its own time (GoDaddy and Cloudflare on request). A provider
+  that has not is never offered, because the code asks it first.
+- **Signing.** The templates name `claritygolf.app` as the home of the public
+  key, so every request is signed. `DOMAIN_CONNECT_PRIVATE_KEY` holds the RSA
+  private key (PEM); without it one-click setup is off and nothing else
+  changes. The public key is published as TXT records at
+  `_dck1.claritygolf.app` (`DOMAIN_CONNECT_KEY_HOST` renames `_dck1`), in the
+  form `p=1,a=RS256,d=<base64 of the public key, split across records p=1,
+  p=2 ... if it is longer than one record>`.
+- **If the CNAME target or apex IP ever changes**, the templates must be
+  re-submitted with a higher `version`: providers write what the template
+  says, not what `dnsInstructions` says.
+
+Code: `netlify/functions/_shared/site/domain-connect.mts` (discovery, the
+signed address), `POST /api/site/domains/connect`, and the connecting state in
+`DomainPanel.tsx`.
 
 The entry point (`src/boot.tsx`) treats any hostname that is not
 `*.claritygolf.app`, `*.netlify.app`, localhost or an IP as a business's

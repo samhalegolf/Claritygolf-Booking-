@@ -1,0 +1,28 @@
+{
+  "providerId": "claritygolf.app",
+  "providerName": "Clarity Golf",
+  "serviceId": "website-apex",
+  "serviceName": "Clarity website (bare domain)",
+  "version": 1,
+  "logoUrl": "https://claritygolf.app/assets/clarity-golf-logo-208.png",
+  "description": "Serves a Clarity Golf website from a bare domain such as yourclub.com.",
+  "variableDescription": "token: the code that proves this Clarity business controls the domain",
+  "syncBlock": false,
+  "syncPubKeyDomain": "claritygolf.app",
+  "syncRedirectDomain": "claritygolf.app",
+  "records": [
+    {
+      "type": "TXT",
+      "host": "_clarity-verify",
+      "data": "clarity-site=%token%",
+      "ttl": 3600,
+      "txtConflictMatchingMode": "All"
+    },
+    {
+      "type": "A",
+      "host": "@",
+      "pointsTo": "75.2.60.5",
+      "ttl": 3600
+    }
+  ]
+}
