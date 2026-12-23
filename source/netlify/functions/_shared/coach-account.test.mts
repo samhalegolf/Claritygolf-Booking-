@@ -33,6 +33,45 @@ test("the account carries the business's own country, currency and tax", () => {
   assert.equal(account.invoiceSettings.taxInclusive, false);
 });
 
+// A business whose saved invoice settings were missing the footer, customer
+// note or payment instructions printed the original business's wording, because
+// the shared defaults held it.
+test("invoice wording a business has not written is blank, never another business's", () => {
+  const partial = coachAccountFromSettings(
+    { accountId: "us-business", accountInvoiceSettingsJson: JSON.stringify({ currency: "USD" }) },
+    "us-business",
+  ).invoiceSettings;
+  const unset = coachAccountFromSettings({ accountId: "new-business" }, "new-business").invoiceSettings;
+  // The original workspace gets no special wording either: its words live in
+  // its own saved settings.
+  const original = coachAccountFromSettings(
+    { accountId: "sam-hale-golf", accountInvoiceSettingsJson: JSON.stringify({ prefix: "SHG" }) },
+    "sam-hale-golf",
+  ).invoiceSettings;
+  for (const settings of [partial, unset, original]) {
+    assert.equal(settings.footerText, "");
+    assert.equal(settings.defaultCustomerNote, "");
+    assert.equal(settings.paymentInstructions, "");
+  }
+});
+
+test("invoice wording a business has saved is kept", () => {
+  const { invoiceSettings } = coachAccountFromSettings(
+    {
+      accountId: "us-business",
+      accountInvoiceSettingsJson: JSON.stringify({
+        footerText: "See you next week.",
+        defaultCustomerNote: "Invoice attached.",
+        paymentInstructions: "Pay by card at the desk.",
+      }),
+    },
+    "us-business",
+  );
+  assert.equal(invoiceSettings.footerText, "See you next week.");
+  assert.equal(invoiceSettings.defaultCustomerNote, "Invoice attached.");
+  assert.equal(invoiceSettings.paymentInstructions, "Pay by card at the desk.");
+});
+
 test("the calendar shell builds its state from the shared modules", () => {
   // The shell answers every calendar load. It used to carry its own copies of
   // the visibility filter, the booking row reader and the settings cleaners,

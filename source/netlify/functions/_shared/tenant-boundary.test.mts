@@ -609,7 +609,6 @@ test("no source file falls back to the original business's identity", async () =
     /id: "member-(30|60)"/,
     /range-three-kings/,          // known outstanding: booking-screen paths
     /Range Three Kings/,
-    /footerText: "Thank you for training with Sam Hale Golf\."/, // blanked by neutralInvoiceSettings
   ];
 
   const roots = ["netlify/functions", "src"];
