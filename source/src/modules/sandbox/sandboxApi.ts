@@ -93,6 +93,11 @@ export async function setSandboxPlan(planKey: SandboxPlanKey): Promise<void> {
  * to avoid.
  */
 export async function switchWorkspace(accountId: string): Promise<void> {
+  await pointSessionAt(accountId);
+  window.location.assign("/");
+}
+
+async function pointSessionAt(accountId: string): Promise<void> {
   await readJson(
     await apiFetch("/api/workspace/switch", {
       method: "POST",
@@ -100,7 +105,12 @@ export async function switchWorkspace(accountId: string): Promise<void> {
       body: JSON.stringify({ accountId }),
     }),
   );
-  window.location.assign("/");
+}
+
+/** Enter the sandbox and fill it in as an example business, in one go. */
+export async function enterSandboxAsExample(sandboxId: string, example: "trades-hire"): Promise<void> {
+  await pointSessionAt(sandboxId);
+  await loadSandboxExample(example);
 }
 
 // --- Saved industry presets --------------------------------------------------

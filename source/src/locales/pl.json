@@ -5822,5 +5822,7 @@
   "Plus a refundable bond of {amount}, returned after the hire.": "Plus kaucja zwrotna w wysokości {amount}, zwracana po zakończeniu wynajmu.",
   "Driver licence number *": "Numer prawa jazdy *",
   "Book and pay {amount} + bond": "Zarezerwuj i zapłać {amount} + kaucja",
-  "Sets the words used and which modules this business is shown. Bookings, people and billing stay as they are.": "Ustawia używane słowa oraz moduły widoczne dla tej firmy. Rezerwacje, osoby i rozliczenia pozostają bez zmian."
+  "Sets the words used and which modules this business is shown. Bookings, people and billing stay as they are.": "Ustawia używane słowa oraz moduły widoczne dla tej firmy. Rezerwacje, osoby i rozliczenia pozostają bez zmian.",
+  "Enter the sandbox set up as an electrician with van hire? It replaces the sandbox's business type, name, hours, places and services.": "Wejść do piaskownicy skonfigurowanej jako elektryk z wynajmem vanów? Zastąpi to typ firmy, nazwę, godziny, miejsca i usługi piaskownicy.",
+  "Enter as: electrician with van hire": "Wejdź jako: elektryk z wynajmem vanów"
 }
