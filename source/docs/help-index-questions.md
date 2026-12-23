@@ -47,7 +47,12 @@ than one topic on purpose:
 
 ---
 
-## 2. The setup guide (the tutorial part)
+## 2. The setup guide lives on the Business Hub
+
+The Business Hub is where the tutorial prompts live. It is already the app's
+map of setup jobs, and it is the first thing in the sidebar, so a new owner
+lands next to the things they have not done yet. The help search points at the
+same steps; it does not keep a second copy.
 
 What the research says a setup guide should be: short, aimed at the first real
 win, skippable, and able to be left and picked up again. Square, Acuity and
@@ -55,50 +60,68 @@ Shore all run the same order: who you are, what you sell and when, a test
 booking, share the link, then payments. Extras are held back until after the
 first win.
 
-For Clarity the first win is **a customer can book a lesson**. The code makes
-the order strict, because a lesson type cannot be saved until a coach exists.
+For Clarity the first win is **a customer can book a lesson**.
 
-Each step is a help topic with a **Take me there** button. A step ticks itself
-off when the app can see it is done, so nobody has to mark their own homework.
+### How the welcome cards behave
+
+- A **Welcome** band sits at the top of the Hub, above the existing cards,
+  with a line of progress ("3 of 6 done: you are nearly bookable").
+- Each prompt is a card: a friendly title, one line on why it matters, and one
+  button that opens the real screen. "Welcome. Add yourself as a coach so
+  people have someone to book." "Take cards at the counter: set up Clarity
+  Pay." "Add your first product."
+- A card ticks itself off when the app can see the job is done. Nobody marks
+  their own homework.
+- A card that depends on something else says so and offers that step instead:
+  "Needs a coach first" (see section 3).
+- Only cards that apply are shown: nothing about Sell on a plan without it,
+  nothing admin-only for a coach who is not an admin.
+- Every card has **Not now**. Skipped cards fold into a "Later" row rather
+  than vanishing, and the band goes away once Track A is done and the rest are
+  done or skipped. It can be reopened from Help.
+- Existing Hub cards keep their job (showing "Not set" and linking to the
+  setting). The welcome cards are the same links, put in order.
+- A coach who is not an admin sees a short version on their profile: photo and
+  bio, their hours, Google Calendar.
 
 ### Track A: Get bookable (everyone, in this order)
 
-| # | Step | Goes to | Done when |
-|---|---|---|---|
-| A1 | Add yourself as a coach | Settings › Business › Coaches | At least one active coach |
-| A2 | Name your location (or mark it online / at the customer's) | Settings › Business › Locations | The location has a name |
-| A3 | Set your weekly hours | Settings › Booking › Availability | Any open hours for a coach |
-| A4 | Add your first lesson type, with a price | Settings › Lesson types | One active, public lesson type |
-| A5 | Make a test booking | Calendar, click an empty time | One booking exists |
-| A6 | Share your booking page | Settings › Booking › Booking page | Link copied or page opened |
+| # | Welcome card | Goes to | Needs first | Done when |
+|---|---|---|---|---|
+| A1 | Add yourself as a coach | Settings › Business › Coaches | nothing | At least one active coach |
+| A2 | Name your location (or mark it online / at the customer's) | Settings › Business › Locations | nothing | The location has a name |
+| A3 | Set your weekly hours | Settings › Booking › Availability | A1 | Any open hours for a coach |
+| A4 | Add your first lesson type, with a price | Settings › Lesson types | A1 | One active, public lesson type |
+| A5 | Make a test booking | Calendar, click an empty time | A3, A4 | One booking exists |
+| A6 | Share your booking page | Settings › Booking › Booking page | A3, A4 | Link copied or page opened |
 
 ### Track B: Make it yours (recommended, any order)
 
-| # | Step | Goes to | Done when |
-|---|---|---|---|
-| B1 | Check country, currency and tax | Settings › Account › Country & region | Viewed and saved once |
-| B2 | Add your business name, logo and colours | Settings › Business › Business branding | Logo or business name set |
-| B3 | Fill out your coach profile (photo, bio, phone) | Business Hub › your profile | Photo or bio set |
-| B4 | Set who emails come from and where replies go | Settings › Email / SMS › Sender & delivery | Sender name and reply-to set |
-| B5 | Send yourself a test email | Same place, Send Test Email | Test sent |
-| B6 | Turn on lesson reminders | Settings › Email / SMS › What sends | Reminder on |
-| B7 | Read through the message wording | Settings › Notifications › Templates | Opened once |
-| B8 | Get booking alerts on this device | Settings › Notifications › Browser notifications | On for this device |
-| B9 | Connect Google Calendar | Settings › Booking › Google Calendar | Connected |
-| B10 | Bring in your client list | Clients › Import | Any client exists |
+| # | Welcome card | Goes to | Needs first | Done when |
+|---|---|---|---|---|
+| B1 | Check country, currency and tax | Settings › Account › Country & region | nothing | Viewed and saved once |
+| B2 | Add your business name, logo and colours | Settings › Business › Business branding | nothing | Logo or business name set |
+| B3 | Fill out your profile (photo, bio, phone) | Business Hub › your profile | A1 | Photo or bio set |
+| B4 | Set who emails come from and where replies go | Settings › Email / SMS › Sender & delivery | nothing | Sender name and reply-to set |
+| B5 | Send yourself a test email | Same place, Send Test Email | B4 | Test sent |
+| B6 | Turn on lesson reminders | Settings › Email / SMS › What sends | nothing | Reminder on |
+| B7 | Read through the message wording | Settings › Notifications › Templates | nothing | Opened once |
+| B8 | Get booking alerts on this device | Settings › Notifications › Browser notifications | iPhone: add Clarity to the home screen | On for this device |
+| B9 | Connect your calendar (Google) | Settings › Booking › Google Calendar | A1 | Connected |
+| B10 | Bring in your client list | Clients › Import | nothing | Any client exists |
 
 ### Track C: Take money (only when the plan includes Sell and Billing)
 
-| # | Step | Goes to | Done when |
-|---|---|---|---|
-| C1 | Set invoice numbering, tax number and payment instructions | Billing › Settings › Defaults for new invoices | Saved once |
-| C2 | Set up card payments (Clarity Pay) | Billing › Settings › Card payments | Clarity Pay is on |
-| C3 | Add a product | Billing › Products › New Product | One product exists |
-| C4 | Tour the Sell screen and ring up a first sale | Sell | One sale recorded |
-| C5 | Take payment for a lesson from the calendar | Calendar › a lesson › Checkout | One lesson paid |
-| C6 | Set up Tap to Pay on your phone | Billing › Settings › Tap to Pay (staff app only) | Phone set up |
-| C7 | Create a pass | Billing › Passes › Create or Edit Passes | One pass type exists |
-| C8 | Create a gift voucher | Billing › Vouchers › Create or Edit Vouchers | One voucher product exists |
+| # | Welcome card | Goes to | Needs first | Done when |
+|---|---|---|---|---|
+| C1 | Set invoice numbering, tax number and payment instructions | Billing › Settings › Defaults for new invoices | B1 | Saved once |
+| C2 | Set up Clarity Pay to take cards | Billing › Settings › Card payments | nothing | Clarity Pay is on |
+| C3 | Add your first product | Billing › Products › New Product | nothing | One product exists |
+| C4 | Tour the Sell screen and ring up a first sale | Sell | A4 or C3 | One sale recorded |
+| C5 | Take payment for a lesson from the calendar | Calendar › a lesson › Checkout | A5 | One lesson paid |
+| C6 | Set up Tap to Pay on your phone | Billing › Settings › Tap to Pay | C2, and the staff app | Phone set up |
+| C7 | Create a pass | Billing › Passes › Create or Edit Passes | A4 | One pass type exists |
+| C8 | Create a gift voucher | Billing › Vouchers › Create or Edit Vouchers | nothing | One voucher product exists |
 
 Lesson types appear on the Sell screen by themselves, so C4 works straight
 after Track A. Cash and Eftpos sales work from day one; only card, QR and tap
@@ -107,23 +130,125 @@ need C2.
 ### Track D: Later, when you want it
 
 Website, chat assistant, online shop, memberships, rewards, bundles, bank feed,
-player portal access, video storage. Each is an ordinary help topic; the guide
-only lists them so a new user knows they exist.
+player portal access, video storage. These show in the "Later" row as one-line
+cards, so a new user knows they exist without being walked through them.
 
 ---
 
-## 3. Topics and the questions that lead to them
+## 3. "You need this before that"
+
+Every place the app needs one thing before another. Today most of these end in
+a line of text, an empty screen or a button that is not there. Each one should
+instead send the user to the thing that is missing.
+
+Three treatments, used the same way everywhere:
+
+- **Button in the message.** Where the app already says "X first", the message
+  gets a button that opens X.
+- **Banner on the screen.** While a screen cannot do its job, a banner at the
+  top says why and links to the fix. It goes away by itself.
+- **Hub card and help topic.** The welcome card shows "Needs X first", and the
+  help topic lists the same thing above its steps.
+
+All three read **one shared list of checks** (has a coach, has hours, Clarity
+Pay is on, bank feed connected and so on), so a banner, a card and a help topic
+can never disagree about what is missing.
+
+### 3.1 Getting bookable
+
+| To do this | You need first | Today | Should do |
+|---|---|---|---|
+| Save a lesson type | A coach | Error: "Choose at least one coach for this lesson type." | Button: Add a coach. Banner on Lesson types while there are no coaches |
+| Save a lesson type | A location to offer it at | Error: "Choose at least one location…" | Button: Locations |
+| Make a lesson type public | It is on a booking screen | Error text | Leave as is: fixed on the same form |
+| Make a booking on the calendar | A lesson type | "Add a lesson type first." | Button: Add a lesson type |
+| Customers see times to book | Hours set for a coach (all closed to begin with) | Booking page shows no times, no reason given | Banner on Booking page and on Availability: "Nobody can book yet: no hours set" |
+| Customers see times to book | A public lesson type, with a coach who works at that location | "No active coaches are assigned to this location yet." | Banner on Booking page naming which piece is missing, with a link |
+| Share the booking link | All of Track A | Link can be copied while the page is empty | Banner beside the link: "This page has nothing to book yet" |
+| Add a second coach or location | A plan that allows it | Not confirmed how the limit shows | Say the limit and who to contact |
+| See a coach's or a location's own calendar | Admin, and for locations a plan that includes it | Tabs are not shown | Help topic says so |
+| Remove a group session | Attendees moved or cancelled | Message says so | Leave as is |
+| Archive a location | Another active location | "Keep at least one active location." | Leave as is |
+| Put a bay on a booking | Bays switched on, and usually a connected bay system | Panel is missing | Help topic links to Settings › Booking › Bay & room system |
+
+### 3.2 Calendar connections
+
+| To do this | You need first | Today | Should do |
+|---|---|---|---|
+| Connect Google Calendar from the Hub | Your own coach profile | The card may not show for an owner with no profile | Welcome card B9 depends on A1 |
+| Choose which Google calendars to use | Google connected | "Connect Google Calendar to choose calendars." | Button: Connect Google |
+| See Google events on the Clarity calendar | Connected, plus an import rule | "No import rules yet, so nothing from Google appears…" | Banner on the calendar panel straight after connecting. This is the step people will miss |
+| Connect Google at all | Clarity's own Google setup | "Needs OAuth credentials" | Say "Contact Clarity": the user cannot fix it |
+
+### 3.3 Clients, portal and video
+
+| To do this | You need first | Today | Should do |
+|---|---|---|---|
+| Give or sell someone a pass | They are a saved client, not only a name on a booking | "Save this booking contact as a client" | Button does the save, then carries on |
+| Create a pass | A lesson type for it to cover | "No services to cover yet." | Button: Add a lesson type |
+| Give portal access | The client has an email | Not confirmed how it shows | Button: Add their email |
+| Portal invite arrives by email | Email working (B4, B5) | Link is copied for you instead | Say why, link to Sender & delivery |
+| Send a swing review to a player | Portal access | "Give this player portal access first…" | Button: Give portal access |
+| Send a video to a player | Portal access, and Clarity Cloud | Same message | Buttons for each missing piece |
+| Save a video | Somewhere to keep it: a library folder or Clarity Cloud | "Clarity Cloud isn't connected. Choose a folder…" | Button: Video storage |
+| See videos from other devices | Clarity Cloud | "Connect Clarity Cloud to see transfers…" | Button: Video storage |
+| Write a note on a booking | The booking has a name or email | Message says so | Leave as is |
+| Sync a player's bag | A Clarity Caddy account | "No Clarity Caddy account yet." | Help topic explains; the button there does nothing today (section 6) |
+| Rewards counting lessons | Lessons marked Completed | Nothing says so | Note on the Rewards screen and in the topic |
+
+### 3.4 Money
+
+| To do this | You need first | Today | Should do |
+|---|---|---|---|
+| See Sell and Billing at all | A plan and business type that include them | Menu items are not there | Help topic: "Not on your plan", contact Clarity |
+| Use the Sell screen | A lesson type or a product (Custom works with neither) | "Nothing here… add items under Billing > Products > New Product" | Make that a button, and add one for Lesson types |
+| Take a card, QR or Afterpay at the till | Clarity Pay | "Clarity Pay isn't set up" | Button: Set up Clarity Pay. Welcome card C2 |
+| Tap to Pay | Clarity Pay approved, the staff app, a supported phone, and on iPhone Apple's terms | The card is empty in a browser | Say which of the four is missing, one at a time |
+| Take orders in the online shop | Clarity Pay | "Card payments are not set up yet: connect Clarity Pay…" | Button |
+| Have anything in the online shop | Items ticked "Show on your website store"; a digital product needs its file | Empty shop | Banner on Online shop: "Nothing is ticked to sell online" |
+| Let players buy in the portal, or join a membership online | Clarity Pay | Message says so | Button |
+| Bill members' cards automatically | Clarity Pay | "Automatic card billing needs Clarity Pay (Billing › Settings)…" | Make the path a button |
+| Take till or portal payments with your own Stripe | Clarity Pay as well: own Stripe covers invoices only | Message says so | Leave, add a button |
+| Sell a package or invoice a sale at the till | A customer on the sale | "Add the customer first…" | Put the cursor in the customer box |
+| Pay for a lesson with a pass | Start from the lesson's Checkout, and the client holds a pass that covers it | Pass is not offered on Sell | Help topic and a note on Sell: "Paying with a pass? Open the lesson" |
+| Invoice a sale that has a voucher on it | Take the voucher off | "Remove the coupon first…" | Leave as is |
+| Invoice lessons | The lesson is marked Completed | "No completed bookings yet. Mark a lesson completed…" | Button: Open the calendar |
+| Put a pay-by-card link on an invoice | Card payments connected | Box is not ticked | Note under the box with a link |
+| Show bank details on an invoice | A screen that does not exist yet | Hub says "Bank account: Not set" with nowhere to set it | Fix first (section 6). Until then: Payment instructions |
+| Match bank money, auto approve, Check records | A bank feed | Lists are empty | Banner: "Connect your bank" (or use CSV import for expenses) |
+| See payout detail in reports | Stripe (accounting) connected | Message says so | Button: Integrations |
+| Find vouchers sold through Stripe or Squarespace | A Stripe connection | Empty | Banner with a link |
+| Send a quote from a lead | Billing | Not confirmed how it shows without Billing | Hide the button or say why |
+| Invoice a hire booking | Billing | Same | Same |
+| Cancel a paid hire | Refund it in Billing first | Message says so | Button: Transaction History |
+| Get passes back after a refund | Void them on the client's Passes tab: a refund leaves them | Nothing says so | Say it in the refund confirmation, with a link to the client |
+| Choose dashboard charts | Something switched on to chart | "Switch something on first…" | Leave as is |
+
+### 3.5 Website and alerts
+
+| To do this | You need first | Today | Should do |
+|---|---|---|---|
+| Show the chat assistant | A published website | Not confirmed | Banner on Chat assistant: "Your site is not public yet" |
+| Get enquiries in Leads from the web | A published website with a contact form | "No leads yet. Messages from your website's contact form arrive here…" | Add a button: Website |
+| Use your own domain | The site published, and DNS changed at your domain company | Steps on screen | Help topic walks through it |
+| Alerts on an iPhone or iPad | Clarity added to the home screen | "On iPhone and iPad, add Clarity to the home screen first…" | Show the two taps to do it |
+| Alerts on any device | Turned on once per device, by an admin | Easy to miss | Welcome card B8 is per device |
+| Clients get a reminder | Reminders switched on: they start off | Nothing says so | Welcome card B6 |
+
+---
+
+## 4. Topics and the questions that lead to them
 
 "Goes to" is where **Take me there** lands. "Admin" means only an owner sees
 the topic. "Billing" means the plan and business type must include Sell and
 Billing.
 
-### 3.1 Getting started
+### 4.1 Getting started
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
-| Setup guide | Help › Setup guide | start, setup, set up, begin, new, first, tutorial, guide, onboarding, checklist | "where do I start" · "how do I set this up" · "what do I do first" |
-| Why can't customers book yet | Help › Setup guide, Track A | can't book, no times, nothing showing, empty, not working, booking page blank | "my booking page shows no times" · "why can't anyone book" |
+| Setup guide | Business Hub › Welcome | start, setup, set up, begin, new, first, tutorial, guide, onboarding, checklist | "where do I start" · "how do I set this up" · "what do I do first" |
+| Why can't customers book yet | Business Hub › Welcome, Track A | can't book, no times, nothing showing, empty, not working, booking page blank | "my booking page shows no times" · "why can't anyone book" |
 | Find your way around | Business Hub | where, find, menu, navigate, hub, overview | "where is everything" · "what is the business hub" |
 | Change business type and wording | Settings › Business › Business type and terminology (admin) | business type, industry, wording, terminology, rename, lesson, treatment, coach, stylist | "it says lessons but I do treatments" · "change coach to trainer" |
 | Language | Settings › Account › Language (admin) | language, translate, english, español, deutsch | "change the language" |
@@ -132,7 +257,7 @@ Billing.
 | My plan and limits | Settings › Account › Account (admin) | plan, subscription, upgrade, limit, trial, usage | "what plan am I on" · "why can't I add another coach" |
 | Try things safely | Settings › Sandbox (admin) | sandbox, test, demo, practice copy, try | "can I test without breaking anything" |
 
-### 3.2 Coaches, locations and hours
+### 4.2 Coaches, locations and hours
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -145,7 +270,7 @@ Billing.
 | Copy hours from another coach | Settings › Booking › Availability | copy hours, same hours | "give a new coach the same hours" |
 | Connect a bay booking system | Settings › Booking › Bay & room system (admin) | optix, bay system, room system, external booking, webhook | "link my bay booking software" |
 
-### 3.3 Lesson types (services)
+### 4.3 Lesson types (services)
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -157,7 +282,7 @@ Billing.
 | Video review as a service | Settings › Lesson types | video review, online lesson, swing review service | "sell an online swing review" |
 | Colour on the calendar | Settings › Lesson types | colour, color | "change the colour of a lesson" |
 
-### 3.4 Calendar and bookings
+### 4.4 Calendar and bookings
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -176,7 +301,7 @@ Billing.
 | Lesson note on a booking | Calendar | note, lesson note, dictate | "write notes after a lesson" |
 | Today on a phone | Today | today, phone, mobile, my day | "what's on today" |
 
-### 3.5 Booking page and online booking
+### 4.5 Booking page and online booking
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -186,7 +311,7 @@ Billing.
 | Separate booking screens | Settings › Booking › Booking page | booking screen, group lessons page, private lessons page | "a page with only group lessons" |
 | Preview what customers see | Settings › Booking › Booking page | preview, test booking, customer view | "what does my booking page look like" |
 
-### 3.6 Clients and player profiles
+### 4.6 Clients and player profiles
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -203,7 +328,7 @@ Billing.
 | The bag | Player Profiles | bag, clubs, distances, carry, caddy | "record a player's club distances" |
 | Give portal access | Player Profiles | portal, invite, player login, access, app, password | "invite a client to the portal" · "player can't log in" |
 
-### 3.7 Messages and alerts
+### 4.7 Messages and alerts
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -215,7 +340,7 @@ Billing.
 | Booking alerts on this device | Settings › Notifications (admin) | alert, push, notify me, browser notification, phone notification, ping | "tell me when someone books" |
 | Google review link | Settings › Email / SMS › Sender & delivery (admin) | review, google review, feedback | "ask clients for a review" |
 
-### 3.8 Google Calendar and other connections
+### 4.8 Google Calendar and other connections
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -225,7 +350,7 @@ Billing.
 | See what is connected | Settings › Integrations (admin) | integrations, connected, apps, stripe, akahu, optix | "what have I linked" |
 | API keys and webhooks | Settings › API & webhooks (admin) | API, key, webhook, zapier, developer, AI assistant | "connect other software" |
 
-### 3.9 Sell screen (Billing plans)
+### 4.9 Sell screen (Billing plans)
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -241,7 +366,7 @@ Billing.
 | Park a sale | Sell | park, hold, come back | "serve someone else mid-sale" |
 | Email a receipt | Sell | receipt, email receipt | "send a receipt" |
 
-### 3.10 Card payments (Billing plans)
+### 4.10 Card payments (Billing plans)
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -252,7 +377,7 @@ Billing.
 | Payment methods | Billing › Settings | payment method, eftpos, bank transfer, add method | "add bank transfer as a way to pay" |
 | Online shop | Billing › Settings | shop, store, sell online, buy online | "sell vouchers on my website" |
 
-### 3.11 Invoices (Billing plans)
+### 4.11 Invoices (Billing plans)
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -265,7 +390,7 @@ Billing.
 | Discounts and discount codes | Billing › Settings | discount, percent off, coupon code, promo | "set up a 10% discount" |
 | Overdue invoices | Billing › Dashboard | overdue, late, unpaid, chase | "who hasn't paid" |
 
-### 3.12 Products and stock (Billing plans)
+### 4.12 Products and stock (Billing plans)
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -274,7 +399,7 @@ Billing.
 | Stock levels | Billing › Products › Catalog | stock, count, low stock, adjust, inventory | "update my stock" |
 | Product pictures and options | Billing › Products › New Product | picture, photo, size, option, variant | "add sizes to a glove" |
 
-### 3.13 Passes, vouchers, bundles, memberships, rewards (Billing plans)
+### 4.13 Passes, vouchers, bundles, memberships, rewards (Billing plans)
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -291,7 +416,7 @@ Billing.
 | Memberships | Billing › Memberships | membership, monthly, subscription, recurring payment, direct debit | "set up a monthly membership" |
 | Rewards | Billing › Rewards | reward, loyalty, free lesson, every 10th | "10th lesson free" |
 
-### 3.14 Money in, money out and reports (Billing plans)
+### 4.14 Money in, money out and reports (Billing plans)
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -307,7 +432,7 @@ Billing.
 | Dashboard charts | Billing › Dashboard | dashboard, charts, graphs, overview | "change my dashboard" |
 | A second business name | Billing › Settings | second business, business names, separate books | "I run two businesses" |
 
-### 3.15 Website, chat, leads and hire
+### 4.15 Website, chat, leads and hire
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -321,7 +446,7 @@ Billing.
 | Hire: take a hire booking | Hire | hire booking, planner, extras | "book a van out for three days" |
 | Hire: share the hire page | Hire | hire page, hire link | "let people book hire online" |
 
-### 3.16 Video and Putting Lab
+### 4.16 Video and Putting Lab
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -332,7 +457,7 @@ Billing.
 | Pair a bay camera computer | Settings › Booking › Clarity Terminal | clarity terminal, bay camera, pair, code | "connect the bay computer" |
 | Putting Lab | Putting Lab | putting, putter, calibration, template | "set up the putting lab" |
 
-### 3.17 Look and feel
+### 4.17 Look and feel
 
 | Topic | Goes to | Keywords | People ask |
 |---|---|---|---|
@@ -342,7 +467,7 @@ Billing.
 
 ---
 
-## 4. Questions the app cannot answer yet
+## 5. Questions the app cannot answer yet
 
 People will type these on day one. Each needs an honest topic that says so and
 points at the nearest thing, rather than no result.
@@ -364,7 +489,7 @@ points at the nearest thing, rather than no result.
 
 ---
 
-## 5. Things worth fixing that this turned up
+## 6. Things worth fixing that this turned up
 
 Not part of the help index, but each one would otherwise be a help topic that
 apologises for the app.
@@ -389,7 +514,7 @@ apologises for the app.
 
 ---
 
-## 6. What the build needs that the app does not have yet
+## 7. What the build needs that the app does not have yet
 
 - Links to Leads, Hire, Today, Putting Lab, the Business Hub and Settings
   itself. The existing jump only knows Calendar, Clients, Player Profiles,
@@ -398,6 +523,8 @@ apologises for the app.
   Today a link can only open Billing › Settings as a whole.
 - A link for Settings sections with no group key: the Integrations list and
   Browser notifications.
+- The Welcome band on the Business Hub, and one shared list of "is this
+  set up yet" checks that the cards, the banners and the help topics all read.
 - A role check before linking. A link to a section the user cannot see opens
   an empty panel today.
 
