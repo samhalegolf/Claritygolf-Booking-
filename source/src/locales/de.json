@@ -5788,5 +5788,12 @@
   "3. Your details": "3. Deine Angaben",
   "Phone *": "Telefon *",
   "Anything we should know? (optional)": "Sollten wir etwas wissen? (optional)",
-  "Book and pay {amount}": "Buchen und {amount} bezahlen"
+  "Book and pay {amount}": "Buchen und {amount} bezahlen",
+  "Nothing was changed at {provider}. Try again, or add the records yourself.": "Bei {provider} wurde nichts geändert. Versuche es erneut oder füge die Einträge selbst hinzu.",
+  "Your browser blocked the window. Allow pop-ups for Clarity and try again.": "Dein Browser hat das Fenster blockiert. Erlaube Pop-ups für Clarity und versuche es erneut.",
+  "Waiting for {provider}…": "Warten auf {provider}…",
+  "Connect with {provider}": "Mit {provider} verbinden",
+  "Looking for the new records. This usually takes under a minute.": "Die neuen Einträge werden gesucht. Das dauert meist weniger als eine Minute.",
+  "Sign in and approve in the {provider} window. This page updates by itself.": "Melde dich im Fenster von {provider} an und bestätige. Diese Seite aktualisiert sich von selbst.",
+  "{provider} manages this domain. Sign in there, approve, and the records are added for you. Or add them yourself:": "{provider} verwaltet diese Domain. Melde dich dort an und bestätige, dann werden die Einträge für dich hinzugefügt. Oder füge sie selbst hinzu:"
 }

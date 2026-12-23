@@ -5788,5 +5788,12 @@
   "3. Your details": "3. Jouw gegevens",
   "Phone *": "Telefoon *",
   "Anything we should know? (optional)": "Is er iets dat we moeten weten? (optioneel)",
-  "Book and pay {amount}": "Boeken en {amount} betalen"
+  "Book and pay {amount}": "Boeken en {amount} betalen",
+  "Nothing was changed at {provider}. Try again, or add the records yourself.": "Er is niets gewijzigd bij {provider}. Probeer het opnieuw of voeg de records zelf toe.",
+  "Your browser blocked the window. Allow pop-ups for Clarity and try again.": "Je browser heeft het venster geblokkeerd. Sta pop-ups toe voor Clarity en probeer het opnieuw.",
+  "Waiting for {provider}…": "Wachten op {provider}…",
+  "Connect with {provider}": "Verbinden met {provider}",
+  "Looking for the new records. This usually takes under a minute.": "De nieuwe records worden gezocht. Dit duurt meestal minder dan een minuut.",
+  "Sign in and approve in the {provider} window. This page updates by itself.": "Log in en keur goed in het venster van {provider}. Deze pagina werkt zichzelf bij.",
+  "{provider} manages this domain. Sign in there, approve, and the records are added for you. Or add them yourself:": "{provider} beheert dit domein. Log daar in, keur goed en de records worden voor je toegevoegd. Of voeg ze zelf toe:"
 }

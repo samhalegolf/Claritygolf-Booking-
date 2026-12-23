@@ -5788,5 +5788,12 @@
   "3. Your details": "3. Dina uppgifter",
   "Phone *": "Telefon *",
   "Anything we should know? (optional)": "Något vi bör veta? (valfritt)",
-  "Book and pay {amount}": "Boka och betala {amount}"
+  "Book and pay {amount}": "Boka och betala {amount}",
+  "Nothing was changed at {provider}. Try again, or add the records yourself.": "Inget ändrades hos {provider}. Försök igen eller lägg till posterna själv.",
+  "Your browser blocked the window. Allow pop-ups for Clarity and try again.": "Din webbläsare blockerade fönstret. Tillåt popup-fönster för Clarity och försök igen.",
+  "Waiting for {provider}…": "Väntar på {provider}…",
+  "Connect with {provider}": "Anslut med {provider}",
+  "Looking for the new records. This usually takes under a minute.": "Letar efter de nya posterna. Det tar oftast under en minut.",
+  "Sign in and approve in the {provider} window. This page updates by itself.": "Logga in och godkänn i fönstret från {provider}. Den här sidan uppdateras av sig själv.",
+  "{provider} manages this domain. Sign in there, approve, and the records are added for you. Or add them yourself:": "{provider} hanterar den här domänen. Logga in där och godkänn, så läggs posterna till åt dig. Eller lägg till dem själv:"
 }

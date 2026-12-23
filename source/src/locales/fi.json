@@ -5788,5 +5788,12 @@
   "3. Your details": "3. Tietosi",
   "Phone *": "Puhelin *",
   "Anything we should know? (optional)": "Onko jotain, mitä meidän pitäisi tietää? (valinnainen)",
-  "Book and pay {amount}": "Varaa ja maksa {amount}"
+  "Book and pay {amount}": "Varaa ja maksa {amount}",
+  "Nothing was changed at {provider}. Try again, or add the records yourself.": "Mitään ei muutettu palvelussa {provider}. Yritä uudelleen tai lisää tietueet itse.",
+  "Your browser blocked the window. Allow pop-ups for Clarity and try again.": "Selaimesi esti ikkunan. Salli ponnahdusikkunat Claritylle ja yritä uudelleen.",
+  "Waiting for {provider}…": "Odotetaan palvelua {provider}…",
+  "Connect with {provider}": "Yhdistä palveluun {provider}",
+  "Looking for the new records. This usually takes under a minute.": "Etsitään uusia tietueita. Tämä kestää yleensä alle minuutin.",
+  "Sign in and approve in the {provider} window. This page updates by itself.": "Kirjaudu sisään ja hyväksy palvelun {provider} ikkunassa. Tämä sivu päivittyy itsestään.",
+  "{provider} manages this domain. Sign in there, approve, and the records are added for you. Or add them yourself:": "{provider} hallinnoi tätä verkkotunnusta. Kirjaudu sinne ja hyväksy, niin tietueet lisätään puolestasi. Tai lisää ne itse:"
 }

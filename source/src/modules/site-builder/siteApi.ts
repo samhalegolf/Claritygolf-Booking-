@@ -21,6 +21,9 @@ export type SiteDomainView = {
   records: Array<{ type: "TXT" | "CNAME" | "A"; name: string; value: string }>;
 };
 
+/** A domain provider's own window for adding the records, where it has one. */
+export type SiteDomainConnect = { providerName: string; url: string; width: number; height: number };
+
 export type SiteView = {
   settings: SiteSettings;
   isPublished: boolean;
@@ -135,6 +138,11 @@ export async function addSiteDomain(hostname: string): Promise<SiteDomainView> {
 
 export async function checkSiteDomain(id: string): Promise<SiteDomainView> {
   return (await readJson<{ domain: SiteDomainView }>(await editorCall("/domains/check", jsonInit("POST", { id })))).domain;
+}
+
+/** Null when the domain's provider has no one-click setup: the coach adds the records by hand. */
+export async function readSiteDomainConnect(id: string): Promise<SiteDomainConnect | null> {
+  return (await readJson<{ connect: SiteDomainConnect | null }>(await editorCall("/domains/connect", jsonInit("POST", { id })))).connect;
 }
 
 export async function removeSiteDomain(id: string): Promise<void> {

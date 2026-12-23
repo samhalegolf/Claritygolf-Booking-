@@ -1,11 +1,31 @@
 // Where the page lives: Clarity's own address for it, and the business's
 // own domain once its DNS records are in place.
 import { Check, Copy, ExternalLink, RefreshCw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { t } from "../../lib/i18n";
-import { addSiteDomain, checkSiteDomain, removeSiteDomain, type SiteDomainView, type SiteState } from "./siteApi";
+import {
+  addSiteDomain,
+  checkSiteDomain,
+  readSiteDomainConnect,
+  removeSiteDomain,
+  type SiteDomainConnect,
+  type SiteDomainView,
+  type SiteState,
+} from "./siteApi";
 import { publicSitePath } from "./siteTheme";
+
+// One-click setup: the provider's window is open (or has just come back) and
+// the records are being looked for. How often, and for how long.
+const CONNECT_POLL_MS = 5000;
+/** Once the window has closed or come back, the records are minutes away at most. */
+const CONNECT_SETTLE_MS = 90_000;
+/** Signing in at the provider can take a while; nobody takes this long. */
+const CONNECT_LIMIT_MS = 10 * 60_000;
+/** Must match public/domain-connected.html, the page the provider's window comes back to. */
+const CONNECT_CHANNEL = "clarity-domain-connect";
+
+type Connecting = { id: string; providerName: string; returned: boolean };
 
 function CopyButton({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
@@ -53,6 +73,98 @@ export function DomainPanel({
   const [error, setError] = useState("");
   const clarityUrl = `${window.location.origin}${publicSitePath(state.business.slug)}`;
 
+  // The provider's one-click setup, per domain that is still waiting, asked
+  // for when the panel shows the domain.
+  const [offers, setOffers] = useState<Record<string, SiteDomainConnect>>({});
+  const [connecting, setConnecting] = useState<Connecting | null>(null);
+  const popupRef = useRef<Window | null>(null);
+  const domainsRef = useRef(state.domains);
+  domainsRef.current = state.domains;
+  const onDomainsChangeRef = useRef(onDomainsChange);
+  onDomainsChangeRef.current = onDomainsChange;
+  const connectingRef = useRef(connecting);
+  connectingRef.current = connecting;
+
+  const waitingIds = state.domains
+    .filter((domain) => domain.status !== "active")
+    .map((domain) => domain.id)
+    .join(",");
+  useEffect(() => {
+    let cancelled = false;
+    for (const id of waitingIds ? waitingIds.split(",") : []) {
+      void readSiteDomainConnect(id)
+        .then((offer) => {
+          if (!cancelled && offer) setOffers((current) => ({ ...current, [id]: offer }));
+        })
+        // No offer is the ordinary case; the records are on the page either way.
+        .catch(() => undefined);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [waitingIds]);
+
+  // The provider's window coming back, whichever way it ended.
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(CONNECT_CHANNEL);
+    channel.onmessage = (event: MessageEvent<{ error?: string }>) => {
+      const current = connectingRef.current;
+      if (!current) return;
+      if (event.data?.error) {
+        setConnecting(null);
+        setError(t("Nothing was changed at {provider}. Try again, or add the records yourself.", { provider: current.providerName }));
+      } else {
+        setConnecting({ ...current, returned: true });
+      }
+    };
+    return () => channel.close();
+  }, []);
+
+  // While connecting, look for the records without being asked.
+  useEffect(() => {
+    if (!connecting) return;
+    let stopped = false;
+    let timer = 0;
+    const startedAt = Date.now();
+    let settlingSince = connecting.returned ? startedAt : 0;
+    const look = async () => {
+      if (!settlingSince && (!popupRef.current || popupRef.current.closed)) settlingSince = Date.now();
+      try {
+        const next = await checkSiteDomain(connecting.id);
+        if (stopped) return;
+        onDomainsChangeRef.current(domainsRef.current.map((candidate) => (candidate.id === next.id ? next : candidate)));
+        // Live, or the records are right and only hosting said no: either way
+        // there is nothing more to wait for.
+        if (next.status === "active" || next.status === "verified") return setConnecting(null);
+      } catch {
+        if (stopped) return;
+      }
+      const now = Date.now();
+      if ((settlingSince && now - settlingSince > CONNECT_SETTLE_MS) || now - startedAt > CONNECT_LIMIT_MS) return setConnecting(null);
+      timer = window.setTimeout(() => void look(), CONNECT_POLL_MS);
+    };
+    timer = window.setTimeout(() => void look(), connecting.returned ? 0 : CONNECT_POLL_MS);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [connecting]);
+
+  function connect(domain: SiteDomainView, offer: SiteDomainConnect) {
+    // Opened here, in the click itself, so the browser lets it through.
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - offer.width) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - offer.height) / 2));
+    const popup = window.open(offer.url, CONNECT_CHANNEL, `popup,width=${offer.width},height=${offer.height},left=${left},top=${top}`);
+    if (!popup) {
+      setError(t("Your browser blocked the window. Allow pop-ups for Clarity and try again."));
+      return;
+    }
+    popupRef.current = popup;
+    setError("");
+    setConnecting({ id: domain.id, providerName: offer.providerName, returned: false });
+  }
+
   async function run(id: string, work: () => Promise<void>) {
     setBusyId(id);
     setError("");
@@ -89,7 +201,10 @@ export function DomainPanel({
       ) : null}
       <p className="field-help">{t("Use a subdomain such as www.yourclub.com or golf.yourclub.com. You add two records where your domain is managed, then check here. Clarity takes care of the certificate.")}</p>
 
-      {state.domains.map((domain) => (
+      {state.domains.map((domain) => {
+        const offer = offers[domain.id];
+        const isConnecting = connecting?.id === domain.id;
+        return (
         <div className={`site-domain is-${domain.status}`} key={domain.id}>
           <div className="site-domain-head">
             <div>
@@ -105,7 +220,7 @@ export function DomainPanel({
                 <button
                   type="button"
                   className="outline-button"
-                  disabled={busyId === domain.id}
+                  disabled={busyId === domain.id || isConnecting}
                   onClick={() =>
                     void run(domain.id, async () => {
                       const next = await checkSiteDomain(domain.id);
@@ -134,6 +249,20 @@ export function DomainPanel({
               </button>
             </div>
           </div>
+          {domain.status !== "active" && offer ? (
+            <div className="site-domain-connect">
+              <button type="button" className="primary-button" disabled={isConnecting} onClick={() => connect(domain, offer)}>
+                {isConnecting ? t("Waiting for {provider}…", { provider: offer.providerName }) : t("Connect with {provider}", { provider: offer.providerName })}
+              </button>
+              <p className="field-help">
+                {isConnecting
+                  ? connecting.returned
+                    ? t("Looking for the new records. This usually takes under a minute.")
+                    : t("Sign in and approve in the {provider} window. This page updates by itself.", { provider: offer.providerName })
+                  : t("{provider} manages this domain. Sign in there, approve, and the records are added for you. Or add them yourself:", { provider: offer.providerName })}
+              </p>
+            </div>
+          ) : null}
           {domain.status !== "active" ? (
             <table className="site-dns-table">
               <thead>
@@ -161,9 +290,10 @@ export function DomainPanel({
               </tbody>
             </table>
           ) : null}
-          {domain.lastError && domain.status !== "active" ? <p className="site-domain-note">{domain.lastError}</p> : null}
+          {domain.lastError && domain.status !== "active" && !isConnecting ? <p className="site-domain-note">{domain.lastError}</p> : null}
         </div>
-      ))}
+        );
+      })}
 
       {!state.domains.length ? (
         <form

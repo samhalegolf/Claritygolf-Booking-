@@ -5788,5 +5788,12 @@
   "3. Your details": "3. Dine opplysninger",
   "Phone *": "Telefon *",
   "Anything we should know? (optional)": "Er det noe vi bør vite? (valgfritt)",
-  "Book and pay {amount}": "Book og betal {amount}"
+  "Book and pay {amount}": "Book og betal {amount}",
+  "Nothing was changed at {provider}. Try again, or add the records yourself.": "Ingenting ble endret hos {provider}. Prøv igjen, eller legg til oppføringene selv.",
+  "Your browser blocked the window. Allow pop-ups for Clarity and try again.": "Nettleseren blokkerte vinduet. Tillat popup-vinduer for Clarity og prøv igjen.",
+  "Waiting for {provider}…": "Venter på {provider}…",
+  "Connect with {provider}": "Koble til med {provider}",
+  "Looking for the new records. This usually takes under a minute.": "Ser etter de nye oppføringene. Dette tar vanligvis under ett minutt.",
+  "Sign in and approve in the {provider} window. This page updates by itself.": "Logg inn og godkjenn i vinduet fra {provider}. Denne siden oppdaterer seg selv.",
+  "{provider} manages this domain. Sign in there, approve, and the records are added for you. Or add them yourself:": "{provider} administrerer dette domenet. Logg inn der og godkjenn, så legges oppføringene til for deg. Eller legg dem til selv:"
 }

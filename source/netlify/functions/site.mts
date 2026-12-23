@@ -25,6 +25,7 @@ import {
   dnsInstructions,
   NETLIFY_APEX_IPS,
 } from "./_shared/site/domains.mts";
+import { DOMAIN_CONNECT_RETURN_PATH, discoverDomainConnect, domainConnectApplyUrl, domainConnectConfigured } from "./_shared/site/domain-connect.mts";
 import { sweepUnusedSiteImages, uploadSiteImage } from "./_shared/site/media.mts";
 import {
   accountIdForHostname,
@@ -64,6 +65,7 @@ import { SITE_TEMPLATES, houseSiteTemplate, type SiteTemplate } from "./_shared/
  *   POST   /api/site/media             store a picture           { type, dataBase64 }
  *   POST   /api/site/domains           claim a hostname          { hostname }
  *   POST   /api/site/domains/check     look the DNS records up, attach when right   { id }
+ *   POST   /api/site/domains/connect   the provider's one-click setup window, if it has one   { id }
  *   DELETE /api/site/domains?id=       release a hostname
  *
  * Clarity's own sites (house sites, _shared/site/house.mts) are edited from
@@ -480,6 +482,25 @@ async function editorAction(accountId: string, action: string, req: Request, url
     const domain = await checkDomain(accountId, cleanString(body.id, "", 80));
     if (!domain) return json({ error: "not_found", message: "That domain is no longer listed. Refresh and try again." }, 404);
     return json({ domain: domainView(domain) });
+  }
+
+  // Asked when the panel opens, not stored: a coach who moves their DNS to
+  // another provider gets the right answer the next time they look.
+  if (action === "domains/connect" && req.method === "POST") {
+    const body = await readBody(req);
+    const domain = await readSiteDomain(accountId, cleanString(body.id, "", 80));
+    if (!domain) return json({ error: "not_found", message: "That domain is no longer listed. Refresh and try again." }, 404);
+    if (domain.status === "active" || !domainConnectConfigured()) return json({ connect: null });
+    const provider = await discoverDomainConnect(domain.hostname);
+    if (!provider) return json({ connect: null });
+    return json({
+      connect: {
+        providerName: provider.name,
+        url: domainConnectApplyUrl(provider, domain.hostname, domain.verificationToken, `${url.origin}${DOMAIN_CONNECT_RETURN_PATH}`),
+        width: provider.width,
+        height: provider.height,
+      },
+    });
   }
 
   if (action === "domains" && req.method === "DELETE") {

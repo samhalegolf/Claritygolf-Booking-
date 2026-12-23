@@ -5788,5 +5788,12 @@
   "3. Your details": "3. お客様情報",
   "Phone *": "電話番号 *",
   "Anything we should know? (optional)": "事前にお知らせいただくことはありますか？（任意）",
-  "Book and pay {amount}": "予約して{amount}を支払う"
+  "Book and pay {amount}": "予約して{amount}を支払う",
+  "Nothing was changed at {provider}. Try again, or add the records yourself.": "{provider}では何も変更されませんでした。もう一度試すか、レコードを自分で追加してください。",
+  "Your browser blocked the window. Allow pop-ups for Clarity and try again.": "ブラウザがウィンドウをブロックしました。Clarityのポップアップを許可して、もう一度お試しください。",
+  "Waiting for {provider}…": "{provider}を待っています…",
+  "Connect with {provider}": "{provider}で接続",
+  "Looking for the new records. This usually takes under a minute.": "新しいレコードを確認しています。通常は1分以内に完了します。",
+  "Sign in and approve in the {provider} window. This page updates by itself.": "{provider}のウィンドウでログインして承認してください。このページは自動的に更新されます。",
+  "{provider} manages this domain. Sign in there, approve, and the records are added for you. Or add them yourself:": "このドメインは{provider}が管理しています。そこでログインして承認すると、レコードが自動で追加されます。または自分で追加してください："
 }

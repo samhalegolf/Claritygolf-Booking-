@@ -45,6 +45,8 @@ import {
   isApexDomain,
   type DnsLookup,
 } from "./domains.mts";
+import { discoverDomainConnect, domainConnectApplyUrl, splitHostname } from "./domain-connect.mts";
+import { createVerify, generateKeyPairSync } from "node:crypto";
 import { siteMediaPathFromUrl, siteMediaUrl, sweepUnusedSiteImages, uploadSiteImage } from "./media.mts";
 import { cleanReturnPath } from "../../public-shop.mts";
 import { accountIdForHostname, claimSiteDomain, listSitePages, markSiteFormMessageEmailed, publishSite, readPublishedSite, readSite, saveSite, saveSiteFormMessage, siteImageUrlsInUse } from "./store.mts";
@@ -560,6 +562,91 @@ test("attaching a domain adds it to the site's aliases once, and reads a taken d
     process.env.NETLIFY_API_TOKEN = previous.token ?? "";
     process.env.SITE_ID = previous.site ?? "";
   }
+});
+
+// --- One-click DNS setup ----------------------------------------------------
+
+test("a hostname splits into the registered domain and the part in front of it", () => {
+  assert.deepEqual(splitHostname("www.yourclub.com"), { domain: "yourclub.com", host: "www" });
+  assert.deepEqual(splitHostname("golf.yourclub.co.nz"), { domain: "yourclub.co.nz", host: "golf" });
+  assert.deepEqual(splitHostname("a.b.yourclub.com"), { domain: "yourclub.com", host: "a.b" });
+  assert.deepEqual(splitHostname("yourclub.com"), { domain: "yourclub.com", host: "" });
+});
+
+function providerFetch(templateStatus: number, settings: Record<string, unknown> = {}) {
+  const asked: string[] = [];
+  const doFetch = async (url: string) => {
+    asked.push(url);
+    if (url.endsWith("/settings")) {
+      return Response.json({ providerDisplayName: "GoDaddy", urlSyncUX: "https://dcc.provider.example", urlAPI: "https://api.provider.example", width: 750, height: 600, ...settings });
+    }
+    return new Response("{}", { status: templateStatus });
+  };
+  return { asked, doFetch };
+}
+
+test("one-click setup is offered only by a provider that knows Clarity's template", async () => {
+  const lookup = fakeLookup({ "TXT _domainconnect.yourclub.com": ["dc.provider.example"] });
+
+  const known = providerFetch(200);
+  assert.deepEqual(await discoverDomainConnect("www.yourclub.com", lookup, known.doFetch), {
+    name: "GoDaddy",
+    syncUrl: "https://dcc.provider.example",
+    width: 750,
+    height: 600,
+  });
+  assert.deepEqual(known.asked, [
+    "https://dc.provider.example/v2/yourclub.com/settings",
+    "https://api.provider.example/v2/domainTemplates/providers/claritygolf.app/services/website",
+  ]);
+
+  // A bare domain is a different template: an A record, not a CNAME.
+  const apex = providerFetch(200);
+  await discoverDomainConnect("yourclub.com", lookup, apex.doFetch);
+  assert.match(apex.asked[1], /\/services\/website-apex$/);
+
+  assert.equal(await discoverDomainConnect("www.yourclub.com", lookup, providerFetch(404).doFetch), null, "template not taken on");
+  assert.equal(await discoverDomainConnect("www.yourclub.com", fakeLookup({}), known.doFetch), null, "no Domain Connect record");
+  assert.equal(
+    await discoverDomainConnect("www.yourclub.com", lookup, providerFetch(200, { urlSyncUX: "http://dcc.provider.example" }).doFetch),
+    null,
+    "an approval window that is not https is not opened",
+  );
+  assert.equal(
+    await discoverDomainConnect("www.yourclub.com", fakeLookup({ "TXT _domainconnect.yourclub.com": ["127.0.0.1"] }), known.doFetch),
+    null,
+    "the record must name a host, not an address",
+  );
+  assert.equal(
+    await discoverDomainConnect("www.yourclub.com", lookup, async () => {
+      throw new Error("unreachable");
+    }),
+    null,
+    "a provider that cannot be reached is no offer, not an error",
+  );
+});
+
+test("the approval address carries the token and the way back, signed with Clarity's key", () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const provider = { name: "GoDaddy", syncUrl: "https://dcc.provider.example", width: 750, height: 600 };
+  const address = domainConnectApplyUrl(provider, "www.yourclub.com", "tok123", "https://claritygolf.app/domain-connected.html", pem);
+
+  const [path, query] = address.split("?");
+  assert.equal(path, "https://dcc.provider.example/v2/domainTemplates/providers/claritygolf.app/services/website/apply");
+  const params = new URLSearchParams(query);
+  assert.equal(params.get("domain"), "yourclub.com");
+  assert.equal(params.get("host"), "www");
+  assert.equal(params.get("token"), "tok123");
+  assert.equal(params.get("redirect_uri"), "https://claritygolf.app/domain-connected.html");
+  assert.equal(params.get("key"), "_dck1");
+
+  // What the provider checks: the signature covers everything before it.
+  const signed = query.slice(0, query.indexOf("&sig="));
+  assert.equal(createVerify("RSA-SHA256").update(signed).verify(publicKey, params.get("sig") || "", "base64"), true);
+
+  const apex = domainConnectApplyUrl(provider, "yourclub.com", "tok123", "https://claritygolf.app/domain-connected.html", pem);
+  assert.match(apex, /\/services\/website-apex\/apply\?domain=yourclub\.com&token=tok123&/);
 });
 
 // --- Pictures ---------------------------------------------------------------
