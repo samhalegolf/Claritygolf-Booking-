@@ -40,10 +40,14 @@ const defaultInvoiceSettings = {
   paymentTermsDays: 7,
   businessAddress: "",
   headerText: "",
-  footerText: "Thank you for training with Sam Hale Golf.",
-  defaultCustomerNote: "Thanks for your work on the lesson programme. Invoice attached below.",
-  paymentInstructions:
-    "Please pay by bank transfer and use the invoice number as reference.",
+  // Footer, customer note and payment instructions are the business's own
+  // words, so they are never defaulted: they print only once the business has
+  // written them in Billing Settings. These used to hold the original
+  // business's wording, which any business with partly-saved invoice settings
+  // then printed on its invoices. Mirrors src/modules/billing/invoiceSettings.ts.
+  footerText: "",
+  defaultCustomerNote: "",
+  paymentInstructions: "",
   customFields: [],
   // The coach's own labels for invoice lines, and how loudly the workspace
   // flags unpaid invoices. Both are set in Billing Settings - see
@@ -51,22 +55,6 @@ const defaultInvoiceSettings = {
   lineTags: [],
   unpaidLoudness: 2,
 };
-
-/**
- * Invoice defaults for a business that has not been set up yet.
- *
- * Same shape as defaultInvoiceSettings, minus everything that names the
- * original business -- the footer said "Thank you for training with Sam Hale
- * Golf" on every invoice a second business would have sent.
- */
-function neutralInvoiceSettings() {
-  return {
-    ...defaultInvoiceSettings,
-    footerText: "",
-    defaultCustomerNote: "",
-  };
-}
-
 
 // Original-workspace bootstrapping only — never used as auth fallback or account resolution.
 // New workspaces get their own values from DB settings per-account.
@@ -102,7 +90,7 @@ export function neutralCoachAccount(accountId) {
     caddyWorkspaceUrl: env("CLARITY_CADDY_WORKSPACE_URL", "https://caddy.claritygolf.app"),
     terminology: terminologyFor(),
     market: { ...DEFAULT_ACCOUNT_MARKET_CONFIG },
-    invoiceSettings: neutralInvoiceSettings(),
+    invoiceSettings: defaultInvoiceSettings,
   };
 }
 
@@ -230,21 +218,9 @@ function cleanInvoiceSettings(settings = {}, country = FALLBACK_PHONE_COUNTRY) {
       : defaultInvoiceSettings.paymentTermsDays,
     businessAddress: cleanString(settings?.businessAddress, "", 400),
     headerText: cleanString(settings?.headerText, "", 280),
-    footerText: cleanString(
-      settings?.footerText,
-      defaultInvoiceSettings.footerText,
-      400,
-    ),
-    defaultCustomerNote: cleanString(
-      settings?.defaultCustomerNote,
-      defaultInvoiceSettings.defaultCustomerNote,
-      400,
-    ),
-    paymentInstructions: cleanString(
-      settings?.paymentInstructions,
-      defaultInvoiceSettings.paymentInstructions,
-      400,
-    ),
+    footerText: cleanString(settings?.footerText, "", 400),
+    defaultCustomerNote: cleanString(settings?.defaultCustomerNote, "", 400),
+    paymentInstructions: cleanString(settings?.paymentInstructions, "", 400),
     customFields,
     lineTags,
     unpaidLoudness: [1, 2, 3].includes(Number(settings?.unpaidLoudness))
@@ -328,7 +304,7 @@ export function defaultTimeZone() {
  * The defaults differ by business on purpose. The original workspace keeps the
  * env-backed values it has always had, so nothing about it changes. Any other
  * business falls back to neutral product defaults rather than inheriting the
- * original coach's name, venue and invoice footer.
+ * original coach's name and venue. Invoice wording has no default for anyone.
  */
 export function coachAccountFromSettings(settings, accountId = "") {
   const scopedAccountId = slugify(settingValue(settings, "accountId") || accountId, "");
