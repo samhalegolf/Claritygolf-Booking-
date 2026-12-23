@@ -46,8 +46,25 @@ import {
 import type { ReservedPassPayment } from "./_shared/passes.mts";
 import type { PassSource, PassTemplate } from "./_shared/passes.mts";
 import { deliverEmail, type EmailAttachment } from "./_shared/email-delivery.mts";
+import { sendCoachPush } from "./_shared/push-notify.mts";
 import { listLeads, updateLead } from "./_shared/leads.mts";
-import { createQuote, deleteQuote, listQuotes, markQuoteSent, readQuote, updateQuote, type Quote, type QuoteContent } from "./_shared/quotes.mts";
+import {
+  claimQuoteAcceptance,
+  createQuote,
+  deleteQuote,
+  listQuotes,
+  markQuoteSent,
+  quoteDepositAmount,
+  quoteExpired,
+  readQuote,
+  readQuoteByToken,
+  releaseQuoteAcceptance,
+  setQuoteDepositLink,
+  setQuoteInvoice,
+  updateQuote,
+  type Quote,
+  type QuoteContent,
+} from "./_shared/quotes.mts";
 import {
   ALL_REPORT_SECTIONS,
   REPORT_FORMATS,
@@ -4717,17 +4734,39 @@ export async function settleInvoiceCheckoutFromWebhook(accountId: string, sessio
   if (!id || metadata.account_id !== accountId) return null;
   if (session.payment_status !== "paid") return { ignored: "not_paid", invoice: id };
   const [row] = (await supabase("billing_invoices", {
-    query: `select=id,status,total,amount_paid&id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
+    query: `select=id,status,total,amount_paid,stripe_payment_intent_id&id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
   })) as Array<Record<string, unknown>>;
   if (!row) return { ignored: "unknown_invoice", invoice: id };
+  const paymentIntent = String(session.payment_intent || "");
+  // Stripe delivers at least once, and a part payment leaves the invoice
+  // open: the same payment arriving again must not be counted twice.
+  if (paymentIntent && row.stripe_payment_intent_id === paymentIntent) return { invoice: id, alreadySettled: String(row.status) };
   // Stripe delivers at least once: an invoice already settled stays as it is.
   if (row.status === "paid" || row.status === "void") return { invoice: id, alreadySettled: row.status };
   const paid = round2((Number(row.amount_paid) || 0) + (Number(session.amount_total) || 0) / 100);
+  // A payment for less than the invoice -- a quote's deposit -- is recorded
+  // and the invoice stays open for the rest. Its stored pay link was for an
+  // amount that is no longer what is owed, so the next send mints a new one.
+  if (paid < (Number(row.total) || 0) - 0.005) {
+    await supabase("billing_invoices", {
+      method: "PATCH",
+      query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+      body: {
+        amount_paid: paid,
+        payment_link_url: null,
+        payment_link_id: null,
+        ...(/^pi_[A-Za-z0-9]+$/.test(paymentIntent) ? { stripe_payment_intent_id: paymentIntent } : {}),
+        updated_at: nowIso(),
+      },
+      prefer: "return=minimal",
+    });
+    return { invoice: id, paid, partial: true };
+  }
   await updateInvoiceStatus(
     accountId,
     id,
     { status: "paid", amountPaid: Math.min(paid, Number(row.total) || paid) },
-    String(session.payment_intent || ""),
+    paymentIntent,
   );
   await tellBookerAShareIsPaid(accountId, id);
   return { invoice: id, paid };
@@ -9552,10 +9591,26 @@ async function quotePdfResponse(accountId: string, id: string) {
   });
 }
 
-/** Email the quote as a PDF, then mark it sent and move its lead to Quoted. */
-async function sendQuote(accountId: string, id: string, body: Record<string, unknown>) {
+/** Sent, and its lead moved on to Quoted. The lead only moves forward. */
+async function quoteWentOut(accountId: string, quote: Quote) {
+  const sent = await markQuoteSent(accountId, quote.id);
+  if (quote.leadId) {
+    const lead = (await listLeads(accountId)).find((entry) => entry.id === quote.leadId);
+    if (lead && (lead.stage === "lead" || lead.stage === "contacted")) await updateLead(accountId, lead.id, { stage: "quoted" });
+  }
+  return sent ?? quote;
+}
+
+/**
+ * Email the quote as a PDF with its link, then mark it sent. With
+ * `linkOnly` nothing is emailed: the business is about to text the link
+ * itself, and the quote has to be open to the customer before they tap it.
+ */
+async function sendQuote(accountId: string, id: string, body: Record<string, unknown>, origin: string) {
   const quote = await readQuote(accountId, id);
   if (!quote) throw Object.assign(new Error("Quote not found."), { status: 404 });
+  const quoteUrl = `${origin}/quote/${quote.token}`;
+  if (body?.linkOnly === true) return { quote: await quoteWentOut(accountId, quote), emailed: false, quoteUrl };
   const to = cleanString(body?.email, "", 180) || quote.customerEmail;
   if (!to) throw Object.assign(new Error("This quote has no customer email to send to."), { status: 400, code: "MISSING_RECIPIENT" });
 
@@ -9567,11 +9622,14 @@ async function sendQuote(accountId: string, id: string, body: Record<string, unk
     "",
     mt("Please find attached quote {number} for {amount}.", { number: quote.quoteNumber, amount: formatMoney(quote.total, quote.currency) }),
     quote.validUntil ? mt("Valid until: {date}", { date: quote.validUntil }) : "",
-    mt("Reply to this email to go ahead, or with any questions."),
+    "",
+    mt("View and accept your quote online: {url}", { url: quoteUrl }),
+    mt("Or reply to this email with any questions."),
     "",
     mt("Thanks,"),
     branding.businessName,
   ];
+  const linkLine = lines[5];
   await emailInvoicePdf({
     accountId,
     to,
@@ -9579,7 +9637,16 @@ async function sendQuote(accountId: string, id: string, body: Record<string, unk
     text: lines.filter(Boolean).join("\n"),
     html:
       `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1c1f">` +
-      lines.map((line) => (line === "" ? "<br/>" : `<p style="margin:0 0 8px">${escapeHtml(line)}</p>`)).join("") +
+      lines
+        .map((line) =>
+          line === ""
+            ? "<br/>"
+            : line === linkLine
+              ? `<p style="margin:8px 0 16px"><a href="${escapeHtml(quoteUrl)}" style="display:inline-block;background:#1a1c1f;color:#ffffff;` +
+                `text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:6px">${escapeHtml(mt("View quote"))}</a></p>`
+              : `<p style="margin:0 0 8px">${escapeHtml(line)}</p>`,
+        )
+        .join("") +
       `</div>`,
     replyTo: branding.contactEmail || undefined,
     pdf,
@@ -9587,14 +9654,159 @@ async function sendQuote(accountId: string, id: string, body: Record<string, unk
     idempotencyKey: `quote-send-${id}-${Date.now()}`,
   });
 
-  const sent = await markQuoteSent(accountId, id);
-  // The lead only moves forward: sending a revised quote to someone who has
-  // already accepted does not put them back to Quoted.
-  if (quote.leadId) {
-    const lead = (await listLeads(accountId)).find((entry) => entry.id === quote.leadId);
-    if (lead && (lead.stage === "lead" || lead.stage === "contacted")) await updateLead(accountId, lead.id, { stage: "quoted" });
+  return { quote: await quoteWentOut(accountId, quote), emailed: true, recipient: to, quoteUrl };
+}
+
+// The customer's side of a quote, at /quote/<token>. The token is the
+// credential: nobody signs in, and nothing here takes an account from the
+// request.
+
+/** What the customer's page shows. Nothing of the business's own notes or ids. */
+async function publicQuoteBody(accountId: string, quote: Quote) {
+  const branding = await resolveInvoiceBranding(accountId);
+  const invoice = quote.invoiceId ? await getInvoiceWithItems(accountId, quote.invoiceId) : null;
+  const depositAmount = quoteDepositAmount(quote);
+  const paid = Number(invoice?.amountPaid) || 0;
+  let cardPayments = true;
+  try {
+    await stripeFor(accountId);
+  } catch {
+    cardPayments = false;
   }
-  return { quote: sent ?? quote, emailed: true, recipient: to };
+  return {
+    businessName: branding.businessName,
+    logoDataUrl: branding.logoDataUrl,
+    contactEmail: branding.contactEmail,
+    taxName: branding.taxName,
+    quoteNumber: quote.quoteNumber,
+    status: quote.status,
+    expired: quote.status === "sent" && quoteExpired(quote, nowIso().slice(0, 10)),
+    customerName: quote.customerName,
+    customerAddress: quote.customerAddress,
+    items: quote.items.map((line) => ({ description: line.description, quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: line.lineTotal })),
+    taxInclusive: quote.taxInclusive,
+    currency: quote.currency,
+    subtotal: quote.subtotal,
+    taxTotal: quote.taxTotal,
+    total: quote.total,
+    customerNote: quote.customerNote,
+    validUntil: quote.validUntil,
+    depositPercent: quote.depositPercent,
+    depositAmount,
+    depositPaid: depositAmount > 0 && (invoice?.status === "paid" || paid >= depositAmount),
+    cardPayments,
+    // How to pay the deposit when there is no card payment to send them to.
+    paymentInstructions: quote.status === "accepted" && !cardPayments
+      ? [branding.paymentInstructions, branding.bankAccount].filter(Boolean).join("\n")
+      : "",
+  };
+}
+
+export async function publicQuoteView(token: string) {
+  const found = await readQuoteByToken(token);
+  return found ? { quote: await publicQuoteBody(found.accountId, found.quote) } : null;
+}
+
+export async function publicQuotePdf(token: string): Promise<{ pdf: Uint8Array; filename: string } | null> {
+  const found = await readQuoteByToken(token);
+  if (!found) return null;
+  const pdf = await renderInvoicePdf(quoteAsPdfInvoice(found.quote), await resolveInvoiceBranding(found.accountId), "quote");
+  return { pdf, filename: `${found.quote.quoteNumber}.pdf` };
+}
+
+/**
+ * The customer accepts. The quote becomes a real invoice for the whole job,
+ * its lead moves to Accepted and the business is told. Where a deposit is
+ * asked for and cards are set up, the answer carries the link to pay it.
+ * Safe to call again: an accepted quote just gets its deposit link back.
+ */
+export async function acceptPublicQuote(token: string, origin: string) {
+  const found = await readQuoteByToken(token);
+  if (!found) return null;
+  const { accountId } = found;
+  let quote = found.quote;
+  if (quote.status === "declined") throw Object.assign(new Error("This quote is no longer open."), { status: 409 });
+
+  if (quote.status === "sent") {
+    if (quoteExpired(quote, nowIso().slice(0, 10))) {
+      throw Object.assign(new Error("This quote has run out. Ask for an updated one."), { status: 409 });
+    }
+    const claimed = await claimQuoteAcceptance(accountId, quote.id);
+    if (claimed) {
+      try {
+        const created = await createInvoice(accountId, {
+          autoNumber: true,
+          status: "sent",
+          customerName: quote.customerName,
+          customerEmail: quote.customerEmail,
+          customerPhone: quote.customerPhone,
+          currency: quote.currency,
+          taxInclusive: quote.taxInclusive,
+          reference: quote.quoteNumber,
+          customerNote: quote.customerNote,
+          items: quote.items.map((line) => ({ description: line.description, quantity: line.quantity, unitPrice: line.unitPrice, taxRate: line.taxRate })),
+        });
+        await setQuoteInvoice(accountId, quote.id, String((created as { id?: unknown })?.id ?? ""));
+      } catch (error) {
+        await releaseQuoteAcceptance(accountId, quote.id);
+        throw error;
+      }
+      // Telling people is not allowed to undo an acceptance that has happened.
+      try {
+        if (quote.leadId) {
+          const lead = (await listLeads(accountId)).find((entry) => entry.id === quote.leadId);
+          if (lead && ["lead", "contacted", "quoted"].includes(lead.stage)) await updateLead(accountId, lead.id, { stage: "accepted" });
+        }
+        const branding = await resolveInvoiceBranding(accountId);
+        await sendCoachPush(
+          accountId,
+          (language) => {
+            const mt = messageText(language);
+            return {
+              title: mt("Quote accepted"),
+              body: mt("{name} accepted quote {number} for {amount}.", {
+                name: quote.customerName,
+                number: quote.quoteNumber,
+                amount: formatMoney(quote.total, quote.currency),
+              }),
+              url: "/?view=leads",
+              tag: `quote-accepted-${quote.id}`,
+            };
+          },
+          branding.messageLanguage,
+        );
+      } catch (error) {
+        console.error("billing_api:quote_accepted_notice_failed", accountId, quote.id, error);
+      }
+    }
+    quote = (await readQuote(accountId, quote.id)) ?? quote;
+  }
+
+  // The deposit's card link: made once, offered again on every return.
+  let payUrl = "";
+  const body = await publicQuoteBody(accountId, quote);
+  if (quote.invoiceId && body.depositAmount > 0 && !body.depositPaid && body.cardPayments) {
+    payUrl = quote.depositLinkUrl;
+    if (!payUrl) {
+      // The quote is accepted whether or not Stripe answers. Without a link
+      // the page offers "Pay deposit" again, which comes back through here.
+      try {
+        const mt = messageText((await resolveInvoiceBranding(accountId)).messageLanguage);
+        const link = await createStripePaymentLink({
+          amount: body.depositAmount,
+          currency: quote.currency,
+          productName: mt("Deposit for quote {number} - {businessName}", { number: quote.quoteNumber, businessName: body.businessName }),
+          metadata: { invoice_id: quote.invoiceId, account_id: accountId, quote_number: quote.quoteNumber },
+          redirectUrl: `${origin}/quote/${quote.token}?paid=1`,
+        }, accountId);
+        payUrl = link.url;
+        await setQuoteDepositLink(accountId, quote.id, payUrl);
+      } catch (error) {
+        console.error("billing_api:quote_deposit_link_failed", accountId, quote.id, error);
+      }
+    }
+  }
+  return { quote: body, payUrl };
 }
 
 // --- Router ------------------------------------------------------------------
@@ -9719,7 +9931,7 @@ export default async function handler(req: Request) {
     }
     if (action === "quotes" && req.method === "POST") return json(await saveQuote(accountId, "", await parseBody(req)), 201);
     if (action.startsWith("quotes/") && action.endsWith("/send") && req.method === "POST") {
-      return json(await sendQuote(accountId, action.slice("quotes/".length, -"/send".length), await parseBody(req)));
+      return json(await sendQuote(accountId, action.slice("quotes/".length, -"/send".length), await parseBody(req), new URL(req.url).origin));
     }
     if (action.startsWith("quotes/") && action.endsWith("/pdf") && req.method === "GET") {
       return await quotePdfResponse(accountId, action.slice("quotes/".length, -"/pdf".length));

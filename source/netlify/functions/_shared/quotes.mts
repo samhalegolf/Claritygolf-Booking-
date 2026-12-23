@@ -40,6 +40,9 @@ export type Quote = {
   customerNote: string;
   validUntil: string;
   invoiceId: string;
+  /** The customer's link is /quote/<token>. */
+  token: string;
+  depositLinkUrl: string;
   sentAt: string;
   acceptedAt: string;
   createdAt: string;
@@ -93,6 +96,8 @@ function rowToQuote(row: Record<string, unknown>): Quote {
     customerNote: String(row.customer_note ?? ""),
     validUntil: row.valid_until ? day(row.valid_until) : "",
     invoiceId: String(row.invoice_id ?? ""),
+    token: String(row.token ?? ""),
+    depositLinkUrl: String(row.deposit_link_url ?? ""),
     sentAt: row.sent_at ? iso(row.sent_at) : "",
     acceptedAt: row.accepted_at ? iso(row.accepted_at) : "",
     createdAt: iso(row.created_at),
@@ -176,6 +181,56 @@ export async function markQuoteSent(accountId: string, id: string): Promise<Quot
     RETURNING *
   `;
   return rows[0] ? rowToQuote(rows[0]) : null;
+}
+
+/** The quote a customer's link opens, and the business it belongs to. A draft has not been offered to anyone. */
+export async function readQuoteByToken(token: string): Promise<{ accountId: string; quote: Quote } | null> {
+  if (!token) return null;
+  const rows = await db().sql`SELECT * FROM quotes WHERE token = ${token} AND status <> 'draft'`;
+  return rows[0] ? { accountId: String(rows[0].account_id), quote: rowToQuote(rows[0]) } : null;
+}
+
+/**
+ * Sent to accepted, once. Returns null when it was not waiting to be accepted
+ * -- which is also what a second click, or a second tab, gets.
+ */
+export async function claimQuoteAcceptance(accountId: string, id: string): Promise<Quote | null> {
+  requireAccount(accountId, "claimQuoteAcceptance");
+  const rows = await db().sql`
+    UPDATE quotes SET status = 'accepted', accepted_at = NOW(), updated_at = NOW()
+    WHERE account_id = ${accountId} AND id = ${id} AND status = 'sent'
+    RETURNING *
+  `;
+  return rows[0] ? rowToQuote(rows[0]) : null;
+}
+
+/** The invoice could not be raised: the quote goes back to waiting, so accepting can be tried again. */
+export async function releaseQuoteAcceptance(accountId: string, id: string): Promise<void> {
+  requireAccount(accountId, "releaseQuoteAcceptance");
+  await db().sql`
+    UPDATE quotes SET status = 'sent', accepted_at = NULL, updated_at = NOW()
+    WHERE account_id = ${accountId} AND id = ${id} AND status = 'accepted' AND invoice_id IS NULL
+  `;
+}
+
+export async function setQuoteInvoice(accountId: string, id: string, invoiceId: string): Promise<void> {
+  requireAccount(accountId, "setQuoteInvoice");
+  await db().sql`UPDATE quotes SET invoice_id = ${invoiceId}, updated_at = NOW() WHERE account_id = ${accountId} AND id = ${id}`;
+}
+
+export async function setQuoteDepositLink(accountId: string, id: string, url: string): Promise<void> {
+  requireAccount(accountId, "setQuoteDepositLink");
+  await db().sql`UPDATE quotes SET deposit_link_url = ${url}, updated_at = NOW() WHERE account_id = ${accountId} AND id = ${id}`;
+}
+
+/** What the deposit comes to in money. */
+export function quoteDepositAmount(quote: Pick<Quote, "total" | "depositPercent">): number {
+  return Math.round(quote.total * quote.depositPercent) / 100;
+}
+
+/** Past its valid-until day. A quote with no such day does not run out. */
+export function quoteExpired(quote: Pick<Quote, "validUntil">, today: string): boolean {
+  return Boolean(quote.validUntil) && quote.validUntil < today;
 }
 
 /** Remove a quote. An accepted one stays: it is what the invoice was raised from. */

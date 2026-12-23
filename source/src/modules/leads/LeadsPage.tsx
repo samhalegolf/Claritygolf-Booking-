@@ -322,6 +322,7 @@ export default function LeadsPage({ businessName, ownEmail, quotesEnabled }: Pro
                           setQuotes((current) => current.filter((quote) => quote.id !== removed.id));
                           setQuotingId("");
                         }}
+                        onLinkShared={() => void load()}
                         onSaved={keepQuote}
                         onSent={(sent) => {
                           keepQuote(sent);

@@ -50,6 +50,7 @@ const ConfirmEmailScreen = lazy(() => import("./modules/auth/ConfirmEmailScreen"
 // "Allow this app to use Clarity?", when an AI assistant sends a coach here to connect.
 const ConnectAppScreen = lazy(() => import("./modules/connect-app/ConnectAppScreen"));
 const PaymentReturnPage = lazy(() => import("./modules/public-site/PaymentReturnPage"));
+const PublicQuotePage = lazy(() => import("./modules/leads/PublicQuotePage"));
 // A business's own public page (Settings › Website). Drawn at
 // /<business>/site on Clarity's hosts, and at every path of a domain a
 // business has pointed here. It never loads the app stylesheet.
@@ -133,6 +134,9 @@ const homeSkipsToWorkspace = publicPath === "/" && !authLinkAtRoot && (lastVisit
 // Clarity Studio frames this to edit Clarity's own websites with the same
 // builder coaches use. It signs in with a Studio pass, never a session.
 const studioSites = !customDomainHost && publicPath === "/studio-sites";
+// A customer's quote, opened from the link they were sent. The token is the
+// credential, so like the share pages it never asks who is looking.
+const quoteToken = !customDomainHost && publicPath.startsWith("/quote/") ? publicPath.slice("/quote/".length) : "";
 const paymentReturn: "paid" | "cancelled" | null =
   publicPath === "/pos-paid" ? "paid" : publicPath === "/pos-cancelled" ? "cancelled" : null;
 const publicPage: PublicPage | null =
@@ -151,7 +155,7 @@ const publicPage: PublicPage | null =
 // than after it. The lazy import above reuses the same promise. A player or a
 // stranger never trips this: the hint is removed on logout.
 const willCheckSession =
-  !publicSite && !publicPage && !studioSites && !paymentReturn && !publicBookingOnly && !videoShare && !reviewShare && !clarityTerminal && !emailChangeToken;
+  !publicSite && !publicPage && !studioSites && !paymentReturn && !quoteToken && !publicBookingOnly && !videoShare && !reviewShare && !clarityTerminal && !emailChangeToken;
 if (willCheckSession && lastVisitorWasCoach() && connectAppRequest === null) {
   void loadApp();
   // The client list too. It is the first thing Clients and Player Profiles
@@ -194,7 +198,7 @@ function Root() {
   useEffect(() => {
     // The share page never asks who is looking -- that is the whole point of
     // it -- so it must not make a session call either.
-    if (publicSite || publicPage || studioSites || paymentReturn || publicBookingOnly || videoShare || reviewShare || clarityTerminal || emailChangeToken) return;
+    if (publicSite || publicPage || studioSites || paymentReturn || quoteToken || publicBookingOnly || videoShare || reviewShare || clarityTerminal || emailChangeToken) return;
     let cancelled = false;
     void fetchSession().then((next) => {
       if (!cancelled) setSession(next);
@@ -236,6 +240,14 @@ function Root() {
     return (
       <Suspense fallback={<Loading size="screen" label="Clarity Studio" />}>
         <StudioSitesPage />
+      </Suspense>
+    );
+  }
+
+  if (quoteToken) {
+    return (
+      <Suspense fallback={<Loading size="screen" label="" />}>
+        <PublicQuotePage token={quoteToken} />
       </Suspense>
     );
   }

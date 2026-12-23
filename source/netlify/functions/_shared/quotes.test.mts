@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { renderInvoicePdf } from "../billing-api.mts";
-import { nextQuoteNumber } from "./quotes.mts";
+import { nextQuoteNumber, quoteDepositAmount, quoteExpired } from "./quotes.mts";
 
 test("quote numbers count up from the highest one used", () => {
   assert.equal(nextQuoteNumber([]), "Q-0001");
@@ -51,4 +51,16 @@ test("the invoice PDF draws as a quote without failing", async () => {
   };
   const pdf = await renderInvoicePdf(quote as never, branding as never, "quote");
   assert.equal(Buffer.from(pdf.slice(0, 5)).toString(), "%PDF-");
+});
+
+test("the deposit is the quote's percentage of its total, to the cent", () => {
+  assert.equal(quoteDepositAmount({ total: 230, depositPercent: 20 }), 46);
+  assert.equal(quoteDepositAmount({ total: 199.99, depositPercent: 33 }), 66);
+  assert.equal(quoteDepositAmount({ total: 230, depositPercent: 0 }), 0);
+});
+
+test("a quote runs out the day after its valid-until day, and never without one", () => {
+  assert.equal(quoteExpired({ validUntil: "2026-12-23" }, "2026-12-23"), false);
+  assert.equal(quoteExpired({ validUntil: "2026-12-23" }, "2026-12-24"), true);
+  assert.equal(quoteExpired({ validUntil: "" }, "2030-01-01"), false);
 });

@@ -1,0 +1,77 @@
+/* The customer's quote page. Sits inside the public site's article. */
+.public-quote-logo {
+  max-width: 160px;
+  max-height: 64px;
+  margin-bottom: 12px;
+}
+
+.public-quote-lines {
+  width: 100%;
+  margin: 20px 0;
+  border-collapse: collapse;
+}
+
+.public-quote-lines td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-border);
+  vertical-align: top;
+}
+
+.public-quote-lines td:last-child {
+  padding-left: 16px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.public-quote-lines tfoot td {
+  border-bottom: 0;
+}
+
+.public-quote-total td {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.public-quote-quantity {
+  color: var(--c-muted);
+}
+
+.public-quote-note {
+  white-space: pre-wrap;
+}
+
+.public-quote-status {
+  padding: 12px 14px;
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.public-quote-error {
+  color: var(--c-danger);
+}
+
+.public-quote-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.public-quote-accept {
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--c-text);
+  color: var(--c-surface);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.public-quote-accept:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

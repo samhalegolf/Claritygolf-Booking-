@@ -70,7 +70,7 @@ export const config: Config = {
     "/api/site",
     "/api/site/*",
     "/api/leads",
-    "/api/leads/*",
+    "/api/leads/*", "/api/public-quote/*",
     "/api/studio-sites",
     "/api/studio-sites/*",
     "/api/public-cancel",

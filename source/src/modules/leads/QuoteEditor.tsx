@@ -2,7 +2,7 @@
 // the deposit asked for to accept it. Saved on the server, which does the
 // pricing with the invoice's own maths, then emailed as a PDF.
 
-import { FileText, Plus, Send, Trash2 } from "lucide-react";
+import { FileText, Link2, Plus, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { activeLocale } from "../../lib/activeCountry";
 import { t } from "../../lib/i18n";
@@ -16,6 +16,8 @@ type Props = {
   /** After the email has gone: the lead has moved on, so the list is read again. */
   onSent: (quote: Quote) => void;
   onDeleted: (quote: Quote) => void;
+  /** The link was copied to send by hand: the lead has moved on, the editor stays open. */
+  onLinkShared: () => void;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -33,7 +35,7 @@ function money(amount: number, currency: string) {
   }
 }
 
-export default function QuoteEditor({ lead, quote, onSaved, onSent, onDeleted }: Props) {
+export default function QuoteEditor({ lead, quote, onSaved, onSent, onDeleted, onLinkShared }: Props) {
   const [lines, setLines] = useState<QuoteLineDraft[]>(() =>
     quote?.items.length
       ? quote.items.map((item) => ({ description: item.description, quantity: String(item.quantity), unitPrice: String(item.unitPrice) }))
@@ -43,6 +45,7 @@ export default function QuoteEditor({ lead, quote, onSaved, onSent, onDeleted }:
   const [validUntil, setValidUntil] = useState(quote?.validUntil ?? "");
   const [depositPercent, setDepositPercent] = useState(String(quote?.depositPercent ?? 0));
   const [busy, setBusy] = useState<"" | "saving" | "sending">("");
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   // Anything typed since the last save: the totals and the PDF are the saved quote's.
   const [dirty, setDirty] = useState(!quote);
@@ -97,6 +100,26 @@ export default function QuoteEditor({ lead, quote, onSaved, onSent, onDeleted }:
       setError(cause instanceof Error ? cause.message : "");
     } finally {
       setBusy("");
+    }
+  }
+
+  // For a lead you would rather text: the quote is opened to the customer and
+  // its link goes on the clipboard, ready to paste into a message.
+  async function copyLink() {
+    const current = dirty ? await save() : quote;
+    if (!current) return;
+    setError("");
+    try {
+      const result = await request<{ quote: Quote; quoteUrl: string }>(`/api/billing/quotes/${encodeURIComponent(current.id)}/send`, {
+        method: "POST",
+        body: JSON.stringify({ linkOnly: true }),
+      });
+      await navigator.clipboard.writeText(result.quoteUrl);
+      onSaved(result.quote);
+      setCopied(true);
+      onLinkShared();
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message ? cause.message : t("Could not copy the link."));
     }
   }
 
@@ -249,6 +272,12 @@ export default function QuoteEditor({ lead, quote, onSaved, onSent, onDeleted }:
             <span>{busy === "sending" ? t("Sending…") : quote?.status === "sent" && !dirty ? t("Email it again") : t("Email quote")}</span>
           </button>
         )}
+        {accepted ? null : (
+          <button className="outline-button" disabled={Boolean(busy) || !filled.length} onClick={() => void copyLink()} type="button">
+            <Link2 size={16} />
+            <span>{copied ? t("Link copied") : t("Copy link to send")}</span>
+          </button>
+        )}
         {quote && !accepted ? (
           <button className="danger-button" onClick={() => void remove()} type="button">
             <Trash2 size={16} />
@@ -256,7 +285,8 @@ export default function QuoteEditor({ lead, quote, onSaved, onSent, onDeleted }:
           </button>
         ) : null}
       </div>
-      {lead.email ? null : <p className="field-help">{t("This lead has no email address. Add one to email the quote, or send them the PDF yourself.")}</p>}
+      {accepted ? <p className="field-help">{t("The customer accepted this quote. Its invoice is in Billing.")}</p> : null}
+      {lead.email || accepted ? null : <p className="field-help">{t("This lead has no email address. Copy the link and text it to them instead.")}</p>}
     </div>
   );
 }
