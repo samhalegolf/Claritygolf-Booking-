@@ -59,3 +59,10 @@ test("on a business's own domain the root is home and a path of up to three part
   assert.equal(customDomainPageSlug("/instructional-videos/v/flow"), "instructional-videos/v/flow");
   assert.equal(customDomainPageSlug("/a/b/c/d"), "");
 });
+
+test("a screen also answers at an address that does not say lessons", () => {
+  assert.deepEqual(publicBookingRoute("/sparky/group"), { business: "sparky", screenId: "group-lessons" });
+  assert.deepEqual(publicBookingRoute("/sparky/private"), { business: "sparky", screenId: "private-lessons" });
+  // Bare, it is a business's name, as any other first segment is.
+  assert.deepEqual(publicBookingRoute("/group"), { business: "group", screenId: "main" });
+});

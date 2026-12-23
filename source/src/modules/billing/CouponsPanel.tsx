@@ -16,6 +16,8 @@ import { ClarityPassesCredits } from "../shared/ClarityIcons";
 import type { BillingCoupon, CouponImportCandidate, VoucherAmountRule } from "./types";
 import { VoucherDetails, VoucherPreviewModal, useVoucherDetails } from "./VoucherPreview";
 import { t, tn, readerLocale } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 /** What a scan came back with. `scannedCount` is how many charges were read,
  *  so "nothing found" can be told apart from "nothing looked at". */
@@ -391,7 +393,7 @@ export function CouponsPanel({
           </div>
           <ClarityPassesCredits size={24} />
         </div>
-        <p className="field-help">{t("Vouchers people have paid for and not yet spent. That total is money you owe in lessons and gear, not takings - it lands in the till on the day the voucher is redeemed, not the day it was bought.")}</p>
+        <p className="field-help">{t("Vouchers people have paid for and not yet spent. That total is money you owe in {servicePlural} and gear, not takings - it lands in the till on the day the voucher is redeemed, not the day it was bought.", { servicePlural: activeTerminology().servicePlural.toLowerCase() })}</p>
         <div className="settings-field-row product-search-row">
           <div className="settings-field product-search-field">
             <label htmlFor="coupon-search">{t("Search")}</label>
@@ -538,7 +540,7 @@ export function CouponsPanel({
                   <span>{t("Is this product")}</span>
                   <input
                     value={ruleDraft.label}
-                    placeholder={t("Lesson Gift Voucher")}
+                    placeholder={t("{serviceSingular} Gift Voucher", { serviceSingular: activeTerminology().serviceSingular })}
                     onChange={(event) =>
                       setRuleDraft((current) => ({ ...current, label: event.target.value }))
                     }

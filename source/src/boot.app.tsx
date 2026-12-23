@@ -36,8 +36,8 @@ function CoachNotice({ onSignOut }: { onSignOut: () => void }) {
   return (
     <main className="login-shell">
       <div className="login-card">
-        <h1>{t("Coach account")}</h1>
-        <p>{t("This app is the player portal. Your coach workspace lives on the web — sign in there instead.")}</p>
+        <h1>{t("Business account")}</h1>
+        <p>{t("This app is the customer portal. Your business workspace lives on the web — sign in there instead.")}</p>
         <button className="primary-button" type="button" onClick={onSignOut}>{t("Sign Out")}</button>
       </div>
     </main>

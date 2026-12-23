@@ -67,6 +67,8 @@ import { checkAgainMessage, pollStoppedMessage, postPosJson, renderQrSvg, usePos
 import { TerminalPayment } from "./TerminalPayment";
 import { tapToPayName, tenderLabel, useTapToPay, type PosTender, type TapState } from "./terminal";
 import { t, tn } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 export type SellScreenProps = {
   currency: string;
@@ -395,7 +397,7 @@ export function SellScreen({
       {
         key: `booking:${lesson.bookingId}`,
         productId: inCatalog ? lesson.catalogItemId : "",
-        name: lesson.serviceName || "Lesson",
+        name: lesson.serviceName || activeTerminology().serviceSingular,
         detail: tillLessonWhen(lesson.startsAt),
         sku: "",
         kind: "service",
@@ -921,7 +923,7 @@ export function SellScreen({
               <input
                 value={customName}
                 onChange={(event) => setCustomName(event.target.value)}
-                placeholder={t("e.g. Range balls")}
+                placeholder={t("e.g. One-off item")}
               />
             </label>
             <label className="settings-field">
@@ -973,9 +975,9 @@ export function SellScreen({
         )}
 
         {lessonGroups.length > 0 && (
-          <div className="sell-lessons" aria-label={t("Unpaid lessons")}>
+          <div className="sell-lessons" aria-label={t("Unpaid {servicePlural}", { servicePlural: activeTerminology().servicePlural.toLowerCase() })}>
             <h3>
-              <ClarityCalendar size={14} />{" "}{t("Lessons with no payment recorded")}</h3>
+              <ClarityCalendar size={14} />{" "}{t("{servicePlural} with no payment recorded", { servicePlural: activeTerminology().servicePlural })}</h3>
             {lessonGroups.map((group) => {
               const open = !group.collapsed || openLessonGroups.includes(group.key);
               const groupTotal = group.lessons.reduce((sum, lesson) => sum + lesson.price, 0);
@@ -991,7 +993,7 @@ export function SellScreen({
                       >
                         <ChevronDown size={15} className={open ? "open" : ""} />
                         <strong>{group.clientName}</strong>
-                        <em>{t("{length} lessons - {groupTotal}", { length: group.lessons.length, groupTotal: formatMoney(groupTotal, currency) })}</em>
+                        <em>{t("{length} {servicePlural} - {groupTotal}", { servicePlural: activeTerminology().servicePlural.toLowerCase(), length: group.lessons.length, groupTotal: formatMoney(groupTotal, currency) })}</em>
                       </button>
                       <button
                         className="outline-button"

@@ -6,6 +6,7 @@ import { ExternalLink } from "lucide-react";
 import { PLAYER_BOOKING_EMBED_DEFAULT_HEIGHT, PLAYER_BOOKING_EMBED_DEFAULT_LABEL, PLAYER_BOOKING_EMBED_MAX_HEIGHT, PLAYER_BOOKING_EMBED_MIN_HEIGHT } from "../../../netlify/functions/_shared/player-booking-embed.mts";
 import type { NotificationSettings } from "../notifications/notificationSettings";
 import type { EditableBlockStatus } from "./SettingsLayout";
+import { activeTerminology, lowerTerminology } from "../../lib/activeMarket";
 
 export type PlayerBookingEmbedPanelProps = {
   playerBookingEmbedEditor: { savedValue: NotificationSettings; draftValue: NotificationSettings; status: EditableBlockStatus; dirty: boolean; errorMessage: string | null; edit: () => void; cancel: () => void; setDraftValue: (next: NotificationSettings | ((current: NotificationSettings) => NotificationSettings)) => void; save: () => Promise<boolean>; };
@@ -27,11 +28,13 @@ export function PlayerBookingEmbedPanel(props: PlayerBookingEmbedPanelProps) {
     cancelEditableBlock,
     saveEditableBlock,
   } = props;
+  const terms = activeTerminology();
+  const lc = lowerTerminology(terms);
   return (
-    <SettingsGroup id="player-booking-embed" icon={ClarityNewBooking} section="booking" title={t("Player portal booking widget")}>
+    <SettingsGroup id="player-booking-embed" icon={ClarityNewBooking} section="booking" title={t("{customerSingular} portal booking widget", { customerSingular: terms.customerSingular })}>
       <EditableSettingsBlock
         id="player-booking-embed-block"
-        title={t("Player portal booking widget")}
+        title={t("{customerSingular} portal booking widget", { customerSingular: terms.customerSingular })}
         status={playerBookingEmbedEditor.status}
         dirty={playerBookingEmbedEditor.dirty}
         errorMessage={playerBookingEmbedEditor.errorMessage}
@@ -68,7 +71,7 @@ export function PlayerBookingEmbedPanel(props: PlayerBookingEmbedPanelProps) {
               }
             />
           </label>
-          <p className="field-help">{t("Must start with https. Leave it empty and players see no extra tab. Some providers block being framed — open the tab in the portal to check before telling players about it.")}</p>
+          <p className="field-help">{t("Must start with https. Leave it empty and {customerPlural} see no extra tab. Some providers block being framed — open the tab in the portal to check before telling {customerPlural} about it.", lc)}</p>
           <div className="service-form-row">
             <label className="settings-field">
               <span>{t("Tab name")}</span>
@@ -104,11 +107,11 @@ export function PlayerBookingEmbedPanel(props: PlayerBookingEmbedPanelProps) {
               />
             </label>
           </div>
-          <p className="field-help">{t("The tab is called \"Bay\", \"Tee times\" or whatever your players call it. The height is only a starting point — providers that ask for more room get it.")}</p>
+          <p className="field-help">{t("The tab is called whatever your {customerPlural} call it — \"{resourceSingular}\", for example. The height is only a starting point — providers that ask for more room get it.", { customerPlural: lc.customerPlural, resourceSingular: terms.resourceSingular })}</p>
           <label className="settings-field">
             <span>{t("Line above the widget")}</span>
             <input
-              placeholder={t("Bays only — lessons are under Lessons.")}
+              placeholder={t("For {resourcePlural} only — {servicePlural} are booked in the main booking tab.", lc)}
               value={playerBookingEmbedDraft.playerBookingEmbedIntro}
               readOnly={playerBookingEmbedIsLocked}
               onChange={(event) =>
@@ -120,7 +123,7 @@ export function PlayerBookingEmbedPanel(props: PlayerBookingEmbedPanelProps) {
               }
             />
           </label>
-          <p className="field-help">{t("Optional. Worth setting if the difference between this and booking a lesson is not obvious.")}</p>
+          <p className="field-help">{t("Optional. Worth setting if the difference between this and a normal booking is not obvious.")}</p>
         </details>
       </EditableSettingsBlock>
     </SettingsGroup>

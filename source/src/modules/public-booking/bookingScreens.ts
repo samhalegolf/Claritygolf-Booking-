@@ -1,3 +1,4 @@
+import { activeTerminology } from "../../lib/activeMarket";
 import { t } from "../../lib/i18n";
 import { BOOKING_EMBED_PARAM, BOOKING_EMBED_VALUE, PUBLIC_BOOKING_HOST } from "../shared/bookingHandoff";
 import { publicBookingPath } from "./bookingScreen";
@@ -16,8 +17,9 @@ type BookingScreenDefinition = {
 };
 export const BOOKING_SCREENS = [
   { id: "main", label: t("Main booking screen") },
-  { id: "group-lessons", label: t("Group Lessons") },
-  { id: "private-lessons", label: t("Private Lessons") },
+  // Getters: the business's word is only known once its shell has drawn.
+  { id: "group-lessons", get label(): string { return t("Group {servicePlural}", { servicePlural: activeTerminology().servicePlural }); } },
+  { id: "private-lessons", get label(): string { return t("Private {servicePlural}", { servicePlural: activeTerminology().servicePlural }); } },
 ] as const;
 // A screen's public path is /<business>/<screen>, so it is worked out per
 // account -- see publicBookingPath. It used to be a constant, which is how the

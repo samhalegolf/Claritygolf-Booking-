@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 
 import type { SiteBlockType } from "../../../netlify/functions/_shared/site/document.mts";
+import { activeTerminology } from "../../lib/activeMarket";
 import { t } from "../../lib/i18n";
 
 export type BlockCatalogEntry = { type: SiteBlockType; label: string; hint: string; Icon: typeof Type };
@@ -39,14 +40,14 @@ export const BLOCK_CATALOG: readonly BlockCatalogEntry[] = [
   { type: "features", label: t("Features"), hint: t("Three or more points with icons."), Icon: ListChecks },
   { type: "cards", label: t("Cards"), hint: t("A picture, a heading, a line and a button, side by side."), Icon: LayoutGrid },
   { type: "logos", label: t("Logos"), hint: t("Small pictures in a row with a caption each."), Icon: Award },
-  { type: "pricing", label: t("Pricing"), hint: t("Lessons and packages, side by side."), Icon: Tag },
-  { type: "testimonials", label: t("Testimonials"), hint: t("What players say."), Icon: MessageSquareQuote },
+  { type: "pricing", label: t("Pricing"), get hint() { return t("{servicePlural} and packages, side by side.", { servicePlural: activeTerminology().servicePlural }); }, Icon: Tag },
+  { type: "testimonials", label: t("Testimonials"), get hint() { return t("What {customerPlural} say.", { customerPlural: activeTerminology().customerPlural.toLowerCase() }); }, Icon: MessageSquareQuote },
   { type: "faq", label: t("Questions"), hint: t("Questions that open to show their answers."), Icon: CircleHelp },
   { type: "cta", label: t("Call to action"), hint: t("A band with one button."), Icon: Megaphone },
   { type: "video", label: t("Video"), hint: t("A YouTube video."), Icon: Play },
   { type: "embed", label: t("Embed"), hint: t("Another website's form, map or player, framed."), Icon: Code },
   { type: "booking", label: t("Booking"), hint: t("Your Clarity booking page, on the page."), Icon: CalendarCheck },
-  { type: "venues", label: t("Venues"), hint: t("Each place you coach: map, hours and booking, side by side."), Icon: Map },
+  { type: "venues", label: t("Venues"), hint: t("Each place you work: map, hours and booking, side by side."), Icon: Map },
   { type: "form", label: t("Contact form"), hint: t("A message to you, emailed and kept."), Icon: Mail },
   { type: "shop", label: t("Shop"), hint: t("Your packages, gift vouchers and goods, bought on the page."), Icon: ShoppingBag },
   { type: "articles", label: t("Articles"), hint: t("Your article pages, newest first."), Icon: Newspaper },

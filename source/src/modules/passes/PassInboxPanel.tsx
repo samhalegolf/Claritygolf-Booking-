@@ -34,7 +34,10 @@ import { ClarityAddClient, ClarityPassesCredits } from "../shared/ClarityIcons";
 
 import { Loading } from "../shared/Loading";
 import { t, tn, readerLocale } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 import type { BundleItem } from "../services/serviceModel";
+
+/** The business's own words, read at render time. */
 
 /** What a sale looks like it is. "unknown" is a real answer, not a failure. */
 export type PassInboxKind = "pass" | "unknown";
@@ -280,7 +283,7 @@ export function PassInboxPanel({
               be judged, not because anything thinks it is a pass -- which is
               how a wrong guess gets corrected without a code change. */}
           {purchase.kind === "unknown" && (
-            <em className="pass-inbox-row-caution">{t("Not recognised as a lesson pass — is it one?")}</em>
+            <em className="pass-inbox-row-caution">{t("Not recognised as a {serviceSingular} pass — is it one?", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}</em>
           )}
         </div>
 

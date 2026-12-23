@@ -8,6 +8,7 @@ import type { NotificationSettings } from "../notifications/notificationSettings
 import type { CoachAccount } from "../workspace/workspaceModel";
 import type { EditableBlockStatus } from "./SettingsLayout";
 import type { Dispatch, SetStateAction } from "react";
+import { lowerTerminology } from "../../lib/activeMarket";
 
 export type BookingSettingsPanelProps = {
   selectedBookingScreen: { label: string; publicUrl: string; iframeCode: string; id: string; path: string; };
@@ -63,6 +64,7 @@ export function BookingSettingsPanel(props: BookingSettingsPanelProps) {
     coachAccount,
     saveEditableBlock,
   } = props;
+  const lc = lowerTerminology();
   return (
     <SettingsGroup id="booking-page" icon={ClarityBookingPages} section="booking" title={t("Booking page")} className="booking-page-settings">
       <details className="settings-subsection">
@@ -149,7 +151,7 @@ export function BookingSettingsPanel(props: BookingSettingsPanelProps) {
           <ClaritySessions size={18} />
           <div>
             <span>{t("Look busy")}</span>
-            <strong>{lookBusy ? t("On — fewer gaps between lessons") : t("Off — every open time is shown")}</strong>
+            <strong>{lookBusy ? t("On — fewer gaps between {servicePlural}", lc) : t("Off — every open time is shown")}</strong>
           </div>
         </summary>
         <label className="settings-toggle">
@@ -161,7 +163,7 @@ export function BookingSettingsPanel(props: BookingSettingsPanelProps) {
           />
           <span>{t("Only offer times next to an existing booking or the start or end of your day")}</span>
         </label>
-        <p className="field-help">{t("Your booking page shows fewer times, so your diary looks in demand and lessons book back to back instead of leaving gaps.")}</p>
+        <p className="field-help">{t("Your booking page shows fewer times, so your diary looks in demand and {servicePlural} book back to back instead of leaving gaps.", lc)}</p>
       </details>
       </EditableSettingsBlock>
       <EditableSettingsBlock

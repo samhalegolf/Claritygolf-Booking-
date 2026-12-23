@@ -48,6 +48,8 @@ import {
 import type { WorkspaceData } from "./useWorkspaceData";
 import type { Diagnostics } from "../diagnostics/useDiagnostics";
 import type { CalendarState } from "../calendar/useCalendarState";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 /** A GET /api/calendar-state answer, live or from the device cache. */
 type CalendarStateData = {
@@ -1284,7 +1286,7 @@ export function useWorkspaceSync({
           finishDiagnosticTimer(timer, "warning", {
             httpStatus: response.status,
             errorCode: "CACHE_REFRESH_FAILED",
-            humanMessage: t("Coaches background refresh failed."),
+            humanMessage: t("{staffPlural} background refresh failed.", { staffPlural: activeTerminology().staffPlural }),
           });
           console.warn("admin_workspace_detail_load_failed", { detail: "coaches", status: response.status });
           return;
@@ -1309,7 +1311,7 @@ export function useWorkspaceSync({
       } catch (error) {
         finishDiagnosticTimer(timer, "warning", {
           errorCode: "CACHE_REFRESH_FAILED",
-          humanMessage: t("Coaches background refresh failed."),
+          humanMessage: t("{staffPlural} background refresh failed.", { staffPlural: activeTerminology().staffPlural }),
         });
         console.warn("admin_workspace_detail_load_failed", { detail: "coaches", error });
       }

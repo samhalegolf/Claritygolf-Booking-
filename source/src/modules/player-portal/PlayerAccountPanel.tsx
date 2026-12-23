@@ -315,7 +315,7 @@ function DeleteAccount({ onSignedOut }: { onSignedOut: () => void }) {
     if (busy) return;
     const confirmed = window.confirm(
       t(
-        "Request deletion of your Clarity Player account and associated personal data? Some booking or payment records may be retained where legally required. We will email you when the review is complete.",
+        "Request deletion of your account and associated personal data? Some booking or payment records may be retained where legally required. We will email you when the review is complete.",
       ),
     );
     if (!confirmed) return;
@@ -354,7 +354,7 @@ function DeleteAccount({ onSignedOut }: { onSignedOut: () => void }) {
       {open && (
         <div className="player-account-deletion" role="region" aria-label={t("Delete account")}>
           <strong>{t("Delete your account")}</strong>
-          <p>{t("This requests deletion of your player login and associated personal data. We review booking and payment records before removal because some records may need to be retained by law. Your Clarity Caddy login may use the same identity and will be included in that review.")}</p>
+          <p>{t("This requests deletion of your portal login and associated personal data. We review booking and payment records before removal because some records may need to be retained by law. Your Clarity Caddy login may use the same identity and will be included in that review.")}</p>
           {message ? (
             <p className="player-account-deletion-success" role="status">{message}</p>
           ) : (

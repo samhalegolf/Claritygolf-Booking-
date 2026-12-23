@@ -7,8 +7,11 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 
 import { t } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 import type { BillingInterval, MembershipEntitlement, MembershipPlan, RolloverPolicy } from "./membershipsApi";
 import { rolloverLabel } from "./membershipsApi";
+
+/** The business's own words, read at render time. */
 
 export type CoverableService = { id: string; name: string };
 
@@ -229,7 +232,7 @@ export function PlanEditor({ plan, currency, services, cardsReady, saving, onSav
                 <input
                   value={entitlement.name}
                   maxLength={120}
-                  placeholder={t("e.g. Lessons")}
+                  placeholder={t("e.g. {servicePlural}", { servicePlural: activeTerminology().servicePlural })}
                   onChange={(event) => setEntitlement(index, { name: event.target.value })}
                 />
               </label>
@@ -287,7 +290,7 @@ export function PlanEditor({ plan, currency, services, cardsReady, saving, onSav
                   </label>
                 ))
               ) : (
-                <em>{t("Add a lesson type first.")}</em>
+                <em>{t("Add a {serviceSingular} type first.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}</em>
               )}
             </div>
             {draft.entitlements.length > 1 ? (
@@ -337,7 +340,7 @@ export function PlanEditor({ plan, currency, services, cardsReady, saving, onSav
             disabled={!cardsReady}
             onChange={(event) => set("sellOnline", event.target.checked)}
           />
-          <span>{t("Players can join from their portal")}</span>
+          <span>{t("{customerPlural} can join from their portal", { customerPlural: activeTerminology().customerPlural })}</span>
         </label>
         {!cardsReady ? (
           <p className="field-help">{t("Joining online and automatic card billing need Clarity Pay. You can still enrol members and record their payments by hand.")}</p>

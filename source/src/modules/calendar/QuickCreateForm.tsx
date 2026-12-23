@@ -31,6 +31,7 @@ export function QuickCreateForm({
   onCreated?: (item: CalendarItem) => void;
 }) {
   const {
+    terms,
     quickCreate,
     quickCreateService,
     quickCreateServices,
@@ -102,7 +103,7 @@ export function QuickCreateForm({
             <ClaritySessions size={14} />{t("Block this location")}</button>
           {quickCreate.coachId ? (
             <button className="quick-create-block" onClick={() => createBlockFromQuick("coach-location")}>
-              <ClaritySessions size={14} />{t("Block this coach")}</button>
+              <ClaritySessions size={14} />{t("Block this {staffSingular}", { staffSingular: terms.staffSingular.toLowerCase() })}</button>
           ) : null}
         </>
       ) : (
@@ -121,12 +122,12 @@ export function QuickCreateForm({
       </button>
       {quickCreateChoices && !quickCreateChoices.fixedCoachId ? (
         <label>
-          <span>{t("Coach")}</span>
+          <span>{terms.staffSingular}</span>
           <select
             value={quickCreate.coachId ?? ""}
             onChange={(event) => chooseQuickCreateScope("coachId", event.target.value)}
           >
-            <option value="" disabled>{t("Choose a coach")}</option>
+            <option value="" disabled>{t("Choose a {staffSingular}", { staffSingular: terms.staffSingular.toLowerCase() })}</option>
             {quickCreateChoices.coachIds.map((coachId) => {
               const coach = bookingCoachSnapshotFor(coachId, coachProfiles);
               const free = !quickCreateAvailabilityError(quickCreateCandidate!, quickCreateService, {
@@ -247,7 +248,7 @@ export function QuickCreateForm({
         </div>
       </label>
       <label>
-        <span>{t("Lesson note")}</span>
+        <span>{t("{serviceSingular} note", { serviceSingular: terms.serviceSingular })}</span>
         <textarea
           className="w-prose"
           value={quickCreate.note}

@@ -11,9 +11,16 @@
 // Bare legacy links (/, /group-lessons, /private-lessons) still mean "no
 // business named", which the server resolves exactly as before.
 import { MAX_SLUG_DEPTH } from "../../../netlify/functions/_shared/site/document.mts";
+import { activeTerminology } from "../../lib/activeMarket";
 import { isBookingEmbedMode } from "../shared/bookingHandoff";
 
 const SCREEN_SEGMENTS = new Set<string>(["group-lessons", "private-lessons"]);
+
+// The same two screens under addresses that do not say "lessons", for a
+// business that does not give them: /<business>/group and /<business>/private.
+// Only after a business's name -- a bare /group would be a business called
+// "group". The screen's id, which is what is stored, stays as it was.
+const NEUTRAL_SCREEN_SEGMENTS: Record<string, string> = { group: "group-lessons", private: "private-lessons" };
 
 function pathSegments(pathname = "") {
   return pathname
@@ -29,7 +36,7 @@ export function publicBookingRoute(pathname = window.location.pathname): { busin
   const [first = "", second = ""] = pathSegments(pathname);
   if (!first) return { business: "", screenId: "main" };
   if (SCREEN_SEGMENTS.has(first)) return { business: "", screenId: first };
-  return { business: first, screenId: SCREEN_SEGMENTS.has(second) ? second : "main" };
+  return { business: first, screenId: SCREEN_SEGMENTS.has(second) ? second : NEUTRAL_SCREEN_SEGMENTS[second] ?? "main" };
 }
 
 /**
@@ -81,10 +88,18 @@ export function publicHireHref(business: string, search = typeof window === "und
   return `/${business}/hire${search}`;
 }
 
-/** The path a business's booking screen lives at. */
+/**
+ * The path a business's booking screen lives at. A business that gives
+ * lessons keeps the addresses it has always had; any other gets the ones
+ * that do not mention them. Both answer for every business, so a link
+ * already shared keeps working.
+ */
 export function publicBookingPath(business: string, screenId: string) {
   const base = business ? `/${business}` : "";
-  return screenId === "main" ? base || "/" : `${base}/${screenId}`;
+  if (screenId === "main") return base || "/";
+  const neutral = Object.keys(NEUTRAL_SCREEN_SEGMENTS).find((segment) => NEUTRAL_SCREEN_SEGMENTS[segment] === screenId);
+  const givesLessons = activeTerminology().servicePlural.toLowerCase() === "lessons";
+  return `${base}/${business && neutral && !givesLessons ? neutral : screenId}`;
 }
 
 export function currentPublicBookingScreenId(pathname = window.location.pathname) {

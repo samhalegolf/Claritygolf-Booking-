@@ -21,7 +21,8 @@ import { posMethodLabel } from "../billing/terminal";
 import { groupSameSwingAngles } from "../video-analysis/utils/sameSwingAngles";
 import { getSavedVideoCloudStatusLabel, isClarityCloudOperational } from "../../storageHealth";
 import { formatClipDuration, formatTimestampForDisplay, formatVideoDurationLabel, profileRecordTitle, profileWhenParts, savedVideoCloudErrorLabel } from "./profileFormat";
-import type { BusinessTerminology } from "../../../netlify/functions/_shared/business-terminology.mts";
+import { type BusinessTerminology } from "../../../netlify/functions/_shared/business-terminology.mts";
+import { activeTerminology } from "../../lib/activeMarket";
 import type { MarketCapabilities } from "../../../netlify/functions/_shared/market-profile.mts";
 import type { ReviewBlock, ReviewDocument, ReviewDrillBlock } from "../../../netlify/functions/_shared/review-document.mts";
 import type { SheetVideo } from "../swing-review/SwingReviewSheet";
@@ -381,8 +382,8 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
         <div className="player-unassigned-videos">
           <p>
             {unassignedVideos.length === 1
-              ? t("1 video was saved without a player.")
-              : t("{length} videos were saved without a player.", { length: unassignedVideos.length })}
+              ? t("1 video was saved without a {customerSingular}.", { customerSingular: terms.customerSingular.toLowerCase() })
+              : t("{length} videos were saved without a {customerSingular}.", { length: unassignedVideos.length, customerSingular: terms.customerSingular.toLowerCase() })}
           </p>
           {unassignedVideos.map((video) => (
             <div className="player-unassigned-video" key={video.savedVideoId}>
@@ -396,7 +397,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                 disabled={Boolean(assigningVideoId)}
                 onClick={() => void assignUnassignedVideo(video.savedVideoId)}
               >
-                {assigningVideoId === video.savedVideoId ? t("Moving…") : t("Assign to player")}
+                {assigningVideoId === video.savedVideoId ? t("Moving…") : t("Assign to {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() })}
               </button>
             </div>
           ))}
@@ -443,7 +444,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                         )}
                         {hasAnyProfileId(lessonNotePlayerIds, player) && (
                           <span className="tag">
-                            <ClarityBookingPages size={12} />{" "}{t("Lesson notes")}</span>
+                            <ClarityBookingPages size={12} />{" "}{t("{serviceSingular} notes", { serviceSingular: terms.serviceSingular })}</span>
                         )}
                         {unseenSubmissionCounts.get(player.id) ? (
                           <span className="tag is-unseen-submission">
@@ -472,15 +473,15 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                     <div className={`player-profile-tool-panel${playerToolExpanded ? "" : " collapsed"}`}>
                       <div className="player-tool-header">
                         <div>
-                          <span>{t("Player")}</span>
+                          <span>{terms.customerSingular}</span>
                           <h3>{notesWorkspaceClient.name}</h3>
                           <p>{notesWorkspaceClient.email || notesWorkspaceClient.phone || t("No contact yet")}</p>
                           <p
                             className="player-tool-id"
-                            title={t("Copy this player's id")}
+                            title={t("Copy this {customerSingular}'s id", { customerSingular: terms.customerSingular.toLowerCase() })}
                             onClick={() => {
                               void navigator.clipboard?.writeText(notesWorkspaceClient.id).catch(() => {});
-                              setToast({ message: t("Player id copied.") });
+                              setToast({ message: t("{customerSingular} id copied.", { customerSingular: terms.customerSingular }) });
                             }}
                           >{t("ID: {id}", { id: notesWorkspaceClient.id })}</p>
                         </div>
@@ -490,7 +491,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                         <div
                           className={`player-tool-tabs${playerToolTabsExpanded ? " is-expanded" : ""}`}
                           role="tablist"
-                          aria-label={t("Player profile tools")}
+                          aria-label={t("{customerSingular} profile tools", { customerSingular: terms.customerSingular })}
                         >
                           {PRIMARY_PLAYER_TOOL_TABS.filter((tab) => playerToolAllowed(tab.id, capabilities)).map((tab) => (
                             <button
@@ -564,7 +565,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                 type="button"
                                 className="outline-button"
                                 onClick={() => switchView("calendar")}
-                              >{t("Book a lesson")}</button>
+                              >{t("Book a {serviceSingular}", { serviceSingular: terms.serviceSingular.toLowerCase() })}</button>
                             </div>
                             {playerToolAppointments.length ? (
                               playerToolAppointments.map((appointment) => {
@@ -910,7 +911,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                       <span>
                                         {formatMoney(row.sale.amount, row.sale.currency)} ·{" "}
                                         {posMethodLabel(row.sale)} · {row.sale.receiptNumber}
-                                        {row.sale.isLessonPass ? t(" · Lesson pass") : ""}
+                                        {row.sale.isLessonPass ? t(" · {serviceSingular} pass", { serviceSingular: terms.serviceSingular }) : ""}
                                       </span>
                                     </div>
                                   </div>
@@ -953,7 +954,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             <div className="player-tool-card-header">
                               <div>
                                 <strong><ClarityPassesCredits size={16} />{t("Passes")}</strong>
-                                <span>{t("Lesson credits held by this person")}</span>
+                                <span>{t("{serviceSingular} credits held by this person", { serviceSingular: terms.serviceSingular })}</span>
                               </div>
                             </div>
                             {/* Passes are designed but not built -- see
@@ -961,7 +962,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                 record to read, so this says so rather than
                                 showing an empty list that reads as "this
                                 person has none". */}
-                            <p className="player-tool-card-empty">{t("Passes are not built yet. Lesson packages sold through checkout show up under Transactions, tagged as a lesson pass.")}</p>
+                            <p className="player-tool-card-empty">{t("Passes are not built yet. {serviceSingular} packages sold through checkout show up under Transactions, tagged as a pass.", { serviceSingular: terms.serviceSingular })}</p>
                           </div>
                         </div>
                       ) : playerToolExpanded && playerProfileTool === "portals" ? (
@@ -974,12 +975,12 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             return (
                               <div className="player-portal-access">
                                 <div className="player-portal-access-body">
-                                  <strong>{t("Player portal")}</strong>
+                                  <strong>{t("{customerSingular} portal", { customerSingular: terms.customerSingular })}</strong>
                                   <span>
                                     {!notesWorkspaceClient.email
-                                      ? t("Add an email address to give this player portal access.")
+                                      ? t("Add an email address to give this {customerSingular} portal access.", { customerSingular: terms.customerSingular.toLowerCase() })
                                       : !portalPlayer
-                                        ? t("No access yet. They can be given a login to see their lessons, notes and videos.")
+                                        ? t("No access yet. They can be given a login to see their {servicePlural}, notes and videos.", { servicePlural: terms.servicePlural.toLowerCase() })
                                         : portalPlayer.status === "active"
                                           ? portalPlayer.lastLoginAt
                                             ? t("Active · last signed in {when}", { when: formatTimestampForDisplay(portalPlayer.lastLoginAt) })
@@ -1083,7 +1084,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             <div className="player-portal-access">
                               <div className="player-portal-access-body">
                                 <strong>{t("Danger zone")}</strong>
-                                <span>{t("Permanently delete this player: their record, bookings, practice blocks, videos, lesson notes and portal login. No email is sent, and this cannot be undone.")}</span>
+                                <span>{t("Permanently delete this {customerSingular}: their record, bookings, practice blocks, videos, {serviceSingular} notes and portal login. No email is sent, and this cannot be undone.", { customerSingular: terms.customerSingular.toLowerCase(), serviceSingular: terms.serviceSingular.toLowerCase() })}</span>
                               </div>
                               <div className="player-portal-access-actions">
                                 <button
@@ -1105,8 +1106,8 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                         <div className="player-tool-body">
                           <Suspense fallback={<Loading what={t("voice notes")} />}>
                             <ClarityVoiceTextPanel
-                              fieldLabel={t("Lesson note")}
-                              placeholder={t("Type or dictate the coach lesson note.")}
+                              fieldLabel={t("{serviceSingular} note", { serviceSingular: terms.serviceSingular })}
+                              placeholder={t("Type or dictate the {staffSingular} {serviceSingular} note.", { staffSingular: terms.staffSingular.toLowerCase(), serviceSingular: terms.serviceSingular.toLowerCase() })}
                               onCommit={(text) => saveLessonNoteForClient(notesWorkspaceClient, text, "voice")}
                             />
                           </Suspense>
@@ -1117,9 +1118,9 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                   <div>
                                     <strong>{profileRecordTitle(notesWorkspaceClient.name, note.updatedAt || note.createdAt)}</strong>
                                     <span>
-                                      {note.title || t("Lesson note")} · {note.source === "voice" ? t("Voice note") : t("Typed note")}
+                                      {note.title || t("{serviceSingular} note", { serviceSingular: terms.serviceSingular })} · {note.source === "voice" ? t("Voice note") : t("Typed note")}
                                       {note.lessonId && playerToolVideos.some((video) => video.lessonId === note.lessonId)
-                                        ? t(" · Linked lesson video")
+                                        ? t(" · Linked {serviceSingular} video", { serviceSingular: terms.serviceSingular.toLowerCase() })
                                         : ""}
                                     </span>
                                   </div>
@@ -1134,7 +1135,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                 </article>
                               ))
                             ) : (
-                              <p className="notes-empty">{t("No lesson notes yet.")}</p>
+                              <p className="notes-empty">{t("No {serviceSingular} notes yet.", { serviceSingular: terms.serviceSingular.toLowerCase() })}</p>
                             )}
                           </div>
                         </div>
@@ -1191,7 +1192,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                   <strong><ClarityLessonsProgrammes size={16} />{t("Practice")}</strong>
                                   <span>{tn(activePlayerPracticeBlocks.length, "{count} active block", "{count} active blocks")}
                                     {playerPracticeExpiringCount
-                                      ? t(" · {playerPracticeExpiringCount} expiring next lesson", { playerPracticeExpiringCount })
+                                      ? t(" · {playerPracticeExpiringCount} expiring next {serviceSingular}", { playerPracticeExpiringCount, serviceSingular: terms.serviceSingular.toLowerCase() })
                                       : ""}
                                   </span>
                                 </div>
@@ -1204,7 +1205,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                               {playerPracticeLoadState === "loading" ? (
                                 <Loading what={t("practice")} className="player-tool-card-empty" />
                               ) : playerPracticeLoadState === "error" ? (
-                                <p className="player-tool-card-empty">{t("Could not load practice for this player.")}</p>
+                                <p className="player-tool-card-empty">{t("Could not load practice for this {customerSingular}.", { customerSingular: terms.customerSingular.toLowerCase() })}</p>
                               ) : activePlayerPracticeBlocks.length ? (
                                 activePlayerPracticeBlocks.map((block) => (
                                   <div className="player-tool-row is-practice" key={block.id}>
@@ -1225,7 +1226,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                             : "",
                                           block.dose,
                                           block.expiryType === "next_lesson"
-                                            ? "expires next lesson"
+                                            ? t("expires next {serviceSingular}", { serviceSingular: terms.serviceSingular.toLowerCase() })
                                             : block.expiryType === "set_date" && block.expiryDate
                                               ? `expires ${formatTimestampForDisplay(block.expiryDate)}`
                                               : "no expiry",
@@ -1554,7 +1555,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                           {videoTitle}
                                         </strong>
                                         {linkedLessonVideoIds.has(video.savedVideoId) ? (
-                                          <span>{t("Linked lesson note")}</span>
+                                          <span>{t("Linked {serviceSingular} note", { serviceSingular: terms.serviceSingular.toLowerCase() })}</span>
                                         ) : null}
                                       </div>
                                       <div className="player-video-card-actions">
@@ -1878,10 +1879,10 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
           {!playerProfilesDataReady ? (
             <div className="player-profiles-progress" role="status" aria-live="polite">
               <span className="player-profiles-progress-dot" aria-hidden="true" />
-              <span>{t("Updating player activity")}<small>
+              <span>{t("Updating {customerSingular} activity", { customerSingular: terms.customerSingular.toLowerCase() })}<small>
                   {[
                     !playerProfilesSourcesReady.people ? "clients" : "",
-                    !playerProfilesSourcesReady.notes ? "lesson notes" : "",
+                    !playerProfilesSourcesReady.notes ? t("{serviceSingular} notes", { serviceSingular: terms.serviceSingular.toLowerCase() }) : "",
                     !playerProfilesSourcesReady.portal ? "portal access" : "",
                     !playerProfilesSourcesReady.videos ? "videos" : "",
                   ]
@@ -1928,17 +1929,18 @@ export function PlayerAddDialog(props: PlayerAddDialogProps) {
     promoteExistingPlayer,
     createNewPlayer,
   } = props;
+  const terms = activeTerminology();
   return (
     <div
       className="player-add-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={playerAddForVideoSave ? t("Save video to a player") : t("Add player profile")}
+      aria-label={playerAddForVideoSave ? t("Save video to a {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() }) : t("Add {customerSingular} profile", { customerSingular: terms.customerSingular.toLowerCase() })}
       onClick={() => closePlayerAddDialog()}
     >
       <div className="player-add-dialog" onClick={(event) => event.stopPropagation()}>
         <div className="player-add-header">
-          <h3>{playerAddForVideoSave ? t("Who is this video for?") : t("Add player profile")}</h3>
+          <h3>{playerAddForVideoSave ? t("Who is this video for?") : t("Add {customerSingular} profile", { customerSingular: terms.customerSingular.toLowerCase() })}</h3>
           <button
             type="button"
             className="icon-button"
@@ -1950,11 +1952,11 @@ export function PlayerAddDialog(props: PlayerAddDialogProps) {
         </div>
 
         <div className="player-add-section">
-          <label>{playerAddForVideoSave ? t("Pick a player") : t("Add an existing client")}</label>
+          <label>{playerAddForVideoSave ? t("Pick a {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() }) : t("Add an existing client")}</label>
           <input
             value={playerAddSearch}
             onChange={(event) => setPlayerAddSearch(event.target.value)}
-            placeholder={playerAddForVideoSave ? t("Search players and clients") : t("Search clients")}
+            placeholder={playerAddForVideoSave ? t("Search {customerPlural} and clients", { customerPlural: terms.customerPlural.toLowerCase() }) : t("Search clients")}
           />
           <div className="player-add-results">
             {(playerAddSearch.trim().length > 0
@@ -1979,7 +1981,7 @@ export function PlayerAddDialog(props: PlayerAddDialogProps) {
         </div>
 
         <div className="player-add-divider">
-          {playerAddForVideoSave ? "or create a new player" : "or add someone new"}
+          {playerAddForVideoSave ? t("or create a new {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() }) : t("or add someone new")}
         </div>
 
         <div className="player-add-section">
@@ -2013,8 +2015,8 @@ export function PlayerAddDialog(props: PlayerAddDialogProps) {
             {playerAddSaving
               ? t("Adding…")
               : playerAddForVideoSave
-                ? t("Create player and save")
-                : t("Add new player")}
+                ? t("Create {customerSingular} and save", { customerSingular: terms.customerSingular.toLowerCase() })
+                : t("Add new {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() })}
           </button>
         </div>
       </div>

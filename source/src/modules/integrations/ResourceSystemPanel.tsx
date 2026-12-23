@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, RefreshCw, Send } from "lucide-react";
 import { t } from "../../lib/i18n";
+import { lowerTerminology } from "../../lib/activeMarket";
 
 /**
  * Settings › Booking › Bay & room system.
@@ -58,6 +59,7 @@ function CopyButton({ text, label = t("Copy") }: { text: string; label?: string 
 }
 
 export function ResourceSystemPanel({ canEdit }: { canEdit: boolean }) {
+  const lc = lowerTerminology();
   const [state, setState] = useState<ResourceSystemState | null>(null);
   const [loadError, setLoadError] = useState("");
   const [url, setUrl] = useState("");
@@ -84,7 +86,7 @@ export function ResourceSystemPanel({ canEdit }: { canEdit: boolean }) {
     fetch("/api/resource-webhook-settings", { credentials: "same-origin", cache: "no-store" })
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data?.message || t("Could not load the bay system settings."));
+        if (!response.ok) throw new Error(data?.message || t("Could not load the {resourceSingular} system settings.", lowerTerminology()));
         if (!cancelled) apply(data as ResourceSystemState);
       })
       .catch((error) => {
@@ -167,12 +169,12 @@ export function ResourceSystemPanel({ canEdit }: { canEdit: boolean }) {
         <small>
           {usingOptix
             ? t("Bays are held in Optix, set up per lesson type under Integrations.")
-            : t("Clarity asks your system to hold, move and release a bay for each lesson that needs one.")}
+            : t("Clarity asks your system to hold, move and release a {resourceSingular} for each {serviceSingular} that needs one.", lc)}
         </small>
       </div>
 
       {state.optixAvailable ? (
-        <div className="resource-system-choice" role="radiogroup" aria-label={t("Which system keeps your bays")}>
+        <div className="resource-system-choice" role="radiogroup" aria-label={t("Which system keeps your {resourcePlural}", lc)}>
           {(
             [
               ["optix", "Optix", t("Ready-made connection. Already set up for this business.")],
@@ -198,14 +200,14 @@ export function ResourceSystemPanel({ canEdit }: { canEdit: boolean }) {
       {!usingOptix ? (
         <ol className="resource-system-steps">
           <li>
-            <strong>{t("Choose which bookings need a bay")}</strong>
-            <p>{t("In Locations, set")}{" "}<em>{t("Who keeps track of them")}</em>{" "}{t("to")}{" "}<em>{t("Another booking system")}</em>{t(". Then, on each lesson type that uses a bay there, tick")}{" "}<em>{t("Holds one of the location's resources")}</em>.
+            <strong>{t("Choose which bookings need a {resourceSingular}", lc)}</strong>
+            <p>{t("In Locations, set")}{" "}<em>{t("Who keeps track of them")}</em>{" "}{t("to")}{" "}<em>{t("Another booking system")}</em>{t(". Then, on each {serviceSingular} type that uses a {resourceSingular} there, tick", lc)}{" "}<em>{t("Holds one of the location's resources")}</em>.
             </p>
           </li>
 
           <li>
             <strong>{t("Your system's address")}</strong>
-            <p>{t("Clarity sends a signed POST here every time a lesson needs a bay, moves or is cancelled.")}</p>
+            <p>{t("Clarity sends a signed POST here every time a {serviceSingular} needs a {resourceSingular}, moves or is cancelled.", lc)}</p>
             <div className="resource-system-row">
               <input
                 aria-label={t("Your system's webhook address")}
@@ -271,16 +273,16 @@ export function ResourceSystemPanel({ canEdit }: { canEdit: boolean }) {
 
           <li>
             <strong>{t("What to reply")}</strong>
-            <p>{t("Reply within {timeoutSeconds} seconds. For a hold or a move, say which bay you held:", { timeoutSeconds: state.timeoutSeconds })}</p>
+            <p>{t("Reply within {timeoutSeconds} seconds. For a hold or a move, say which {resourceSingular} you held:", { timeoutSeconds: state.timeoutSeconds, resourceSingular: lc.resourceSingular })}</p>
             <pre className="resource-system-code">{pretty(state.replies.hold)}</pre>
-            <p>{t("or that none is free (the lesson then shows no bay, and the coach sees why):")}</p>
+            <p>{t("or that none is free (the {serviceSingular} then shows no {resourceSingular}, and the {staffSingular} sees why):", lc)}</p>
             <pre className="resource-system-code">{pretty(state.replies.unavailable)}</pre>
             <p>{t("For a release, any 2xx reply is enough.")}</p>
           </li>
 
           <li>
             <strong>{t("Changes on your side (optional)")}</strong>
-            <p>{t("If a bay is freed or swapped in your system, tell Clarity. Sign the request the same way and send")}<code> resource.released</code>{" "}{t("or")}{" "}<code>resource.updated</code>{" "}{t("with the Clarity")}{" "}<code>booking.id</code>.
+            <p>{t("If a {resourceSingular} is freed or swapped in your system, tell Clarity. Sign the request the same way and send", lc)}<code> resource.released</code>{" "}{t("or")}{" "}<code>resource.updated</code>{" "}{t("with the Clarity")}{" "}<code>booking.id</code>.
             </p>
             <div className="resource-system-row">
               <code className="resource-system-url">{state.inboundUrl}</code>

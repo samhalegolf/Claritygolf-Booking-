@@ -95,7 +95,7 @@ import type {
 import { deleteGuestNote, listGuestNotes, saveGuestNote, type GuestNote } from "./guestNotesStore";
 import { terminologyFor, type BusinessTerminology } from "../../../netlify/functions/_shared/business-terminology.mts";
 import { resolvedMarketFromWire, type ResolvedMarket } from "../../../netlify/functions/_shared/market-profile.mts";
-import { publishActiveMarket } from "../../lib/activeMarket";
+import { primeActiveMarket, publishActiveMarket } from "../../lib/activeMarket";
 import { t, tn, readerLocale } from "../../lib/i18n";
 
 // The player's own app. It is chosen by the entry point from the session role,
@@ -358,6 +358,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
   // on -- until the profile lands, which is what the portal has always shown.
   const [market, setMarket] = useState<ResolvedMarket>(() => resolvedMarketFromWire(null));
   const cap = market.capabilities;
+  primeActiveMarket(market);
   useEffect(() => {
     publishActiveMarket(market);
   }, [market]);
@@ -783,7 +784,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
           ? t("Your bank is still confirming. Your membership starts as soon as it does.")
           : outcome === "cancelled"
             ? t("No card was saved and nothing was charged.")
-            : t("We could not confirm that card. Nothing extra was charged — your coach can help."),
+            : t("We could not confirm that card. Nothing extra was charged — get in touch if you need help."),
     );
   }, [isGuest]);
 
@@ -846,11 +847,11 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
           data.message ||
             (data.status === "pending"
               ? t("Your payment is still going through. Give it a moment and refresh.")
-              : t("We could not confirm that purchase. Your coach can sort it out.")),
+              : t("We could not confirm that purchase. Get in touch and we will sort it out.")),
         );
       } catch {
         if (!cancelled) {
-          setPurchaseNote(t("We could not confirm that purchase. Your coach can sort it out."));
+          setPurchaseNote(t("We could not confirm that purchase. Get in touch and we will sort it out."));
         }
       }
     })();
@@ -1646,7 +1647,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
   const renderBooking = (booking: Booking) => (
     <li className="player-portal-booking" key={booking.id}>
       <div className="player-portal-booking-main">
-        <strong>{booking.serviceName || t("Lesson")}</strong>
+        <strong>{booking.serviceName || terms.serviceSingular}</strong>
         <span>{formatBookingWhen(booking)}</span>
       </div>
       {booking.location?.name && <span className="player-portal-booking-loc">{booking.location.name}</span>}
@@ -1742,7 +1743,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                             {profileLoading && !bookings.length
                               ? t("Loading…")
                               : nextLesson
-                                ? nextLesson.serviceName || t("Lesson")
+                                ? nextLesson.serviceName || terms.serviceSingular
                                 : t("Nothing booked")}
                           </strong>
                         </span>
@@ -1750,7 +1751,9 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                           <span>
                             {nextLesson
                               ? formatBookingWhen(nextLesson)
-                              : t("Book a {serviceSingular} or a swing review", { serviceSingular: terms.serviceSingular.toLowerCase() })}
+                              : cap.swingReview
+                                ? t("Book a {serviceSingular} or a swing review", { serviceSingular: terms.serviceSingular.toLowerCase() })
+                                : t("Book a {serviceSingular}", { serviceSingular: terms.serviceSingular.toLowerCase() })}
                           </span>
                           {nextLesson?.location?.name && <em>{nextLesson.location.name}</em>}
                         </span>
@@ -1948,7 +1951,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                             <span className="player-portal-home-card-title"><ClarityPassesCredits size={18} />{t("Your passes")}</span>
                             <span className="player-portal-home-card-sub">
                               {spendableCredits
-                                ? tn(spendableCredits, "{count} lesson left", "{count} lessons left")
+                                ? tn(spendableCredits, "{count} {serviceSingular} left", "{count} {servicePlural} left", { serviceSingular: terms.serviceSingular.toLowerCase(), servicePlural: terms.servicePlural.toLowerCase() })
                                 : t("None left to use")}
                             </span>
                           </button>
@@ -2048,7 +2051,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                       <Loading what={t("your {services}", { services: terms.servicePlural.toLowerCase() })} className="player-portal-empty" />
                     ) : nextLesson ? (
                       <div className="player-portal-next">
-                        <strong>{nextLesson.serviceName || t("Lesson")}</strong>
+                        <strong>{nextLesson.serviceName || terms.serviceSingular}</strong>
                         <span>{formatBookingWhen(nextLesson)}</span>
                         {nextLesson.location?.name && <em>{nextLesson.location.name}</em>}
                       </div>
@@ -2185,7 +2188,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                                     onClick={() => setOpenBookingId(open ? "" : booking.id)}
                                   >
                                     <span className="player-portal-history-head">
-                                      <strong>{booking.serviceName || t("Lesson")}</strong>
+                                      <strong>{booking.serviceName || terms.serviceSingular}</strong>
                                       <span>{formatBookingWhen(booking)}</span>
                                     </span>
                                     <span aria-hidden="true">{open ? "\u2013" : "+"}</span>
@@ -2212,7 +2215,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                                         .filter((note) => note.calendarItemId === booking.id)
                                         .map((note) => (
                                           <div className="player-portal-history-note" key={note.id}>
-                                            <strong>{note.title || t("Lesson note")}</strong>
+                                            <strong>{note.title || t("{serviceSingular} note", { serviceSingular: terms.serviceSingular })}</strong>
                                             {note.body && <p>{note.body}</p>}
                                           </div>
                                         ))}
@@ -2563,7 +2566,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
 
                                 {review.notes.map((note) => (
                                   <div className="player-portal-review-note" key={note.id}>
-                                    <strong>{note.title || t("Lesson note")}</strong>
+                                    <strong>{note.title || t("{serviceSingular} note", { serviceSingular: terms.serviceSingular })}</strong>
                                     {note.body && <p>{note.body}</p>}
                                   </div>
                                 ))}
@@ -2709,7 +2712,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                       button that cannot take money is worse than no button. */}
                   {!__CLARITY_NATIVE__ && cap.products && shop.length > 0 && (
                     <section className="player-portal-section">
-                      <h2>{passes.length ? t("Buy more") : t("Buy {servicePlural} or a review", { servicePlural: terms.servicePlural.toLowerCase() })}</h2>
+                      <h2>{passes.length ? t("Buy more") : cap.swingReview ? t("Buy {servicePlural} or a review", { servicePlural: terms.servicePlural.toLowerCase() }) : t("Buy {servicePlural}", { servicePlural: terms.servicePlural.toLowerCase() })}</h2>
                       <p className="player-portal-lead">{t("Paid for here, straight onto your account. Book it whenever you like.")}</p>
                       <ul className="player-portal-list">
                         {shop.map((item) => (
@@ -2756,7 +2759,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                   <p className="player-portal-lead">
                     {activePractice.length
                       ? tn(activePractice.length, "{count} thing to work on. Tap a block to read it.", "{count} things to work on. Tap a block to read it.")
-                      : t("Everything your coach has set you. Tap a block to read it.")}
+                      : t("Everything your {staffSingular} has set you. Tap a block to read it.", { staffSingular: terms.staffSingular.toLowerCase() })}
                   </p>
                   {profileLoading && !practice.length ? (
                     <Loading what={t("your practice")} className="player-portal-empty" />
@@ -2767,7 +2770,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                         types={practiceTypes}
                         openId={expandedPracticeId}
                         onOpen={(id) => setExpandedPracticeId(expandedPracticeId === id ? null : id)}
-                        emptyNote={t("Nothing to practise yet. Your coach will put it here after your next lesson.")}
+                        emptyNote={t("Nothing to practise yet. Your {staffSingular} will put it here after your next {serviceSingular}.", { staffSingular: terms.staffSingular.toLowerCase(), serviceSingular: terms.serviceSingular.toLowerCase() })}
                       />
 
                       {openPracticeBlock && (
@@ -2873,7 +2876,7 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                       {sortedNotes.map((note) => (
                         <li className="player-portal-note" key={note.id}>
                           <div className="player-portal-note-head">
-                            <strong>{note.title || t("Lesson note")}</strong>
+                            <strong>{note.title || t("{serviceSingular} note", { serviceSingular: terms.serviceSingular })}</strong>
                             {formatDate(note.updatedAt || note.createdAt) && (
                               <span>{formatDate(note.updatedAt || note.createdAt)}</span>
                             )}

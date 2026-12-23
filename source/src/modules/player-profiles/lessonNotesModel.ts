@@ -1,4 +1,5 @@
 import { t } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 // A lesson note as the workspace understands it, and the normaliser that turns
 // the server's answer into that shape. Moved out of App.tsx so the notes store
 // and Player Profiles can exist without importing the whole workspace.
@@ -37,7 +38,7 @@ function cleanLessonNote(note: Partial<LessonNote> & { id?: unknown } = {}, fall
     playerName: text(note.playerName),
     lessonId: text(note.lessonId),
     calendarItemId: text(note.calendarItemId),
-    title: text(note.title) || t("Lesson note"),
+    title: text(note.title) || t("{serviceSingular} note", { serviceSingular: activeTerminology().serviceSingular }),
     body: text(note.body),
     source: note.source === "voice" ? "voice" : "typed",
     createdAt,

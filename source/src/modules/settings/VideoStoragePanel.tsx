@@ -13,6 +13,7 @@ import type { ClarityCloudImportTransfer, ManagedLocalVideoLibraryStatus } from 
 import type { CoachAccount } from "../workspace/workspaceModel";
 import type { GoogleDriveActionState } from "./googleCalendarTypes";
 import type { Dispatch, SetStateAction } from "react";
+import { lowerTerminology } from "../../lib/activeMarket";
 
 export type VideoStoragePanelProps = {
   googleDriveTransfer: GoogleDriveTransferStatus;
@@ -220,7 +221,7 @@ export function VideoStoragePanel(props: VideoStoragePanelProps) {
                         disabled={Boolean(portalPlayerBusyId)}
                         onClick={() => void addGuestAsPlayer(transfer)}
                       >
-                        {portalPlayerBusyId === transfer.guestSenderId ? t("Adding") : t("Add as player")}
+                        {portalPlayerBusyId === transfer.guestSenderId ? t("Adding") : t("Add as {customerSingular}", lowerTerminology())}
                       </button>
                     )}
                     <button

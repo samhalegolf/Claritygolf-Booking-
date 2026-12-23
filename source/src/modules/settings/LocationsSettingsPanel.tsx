@@ -13,6 +13,7 @@ import type { MarketCapabilities } from "../../../netlify/functions/_shared/mark
 import type { LocationResource } from "../../../netlify/functions/_shared/resources.mts";
 import type { CoachAccount } from "../workspace/workspaceModel";
 import type { Dispatch, SetStateAction } from "react";
+import { activeTerminology, lowerTerminology } from "../../lib/activeMarket";
 
 export type LocationsSettingsPanelProps = {
   locationEditor: Location;
@@ -64,6 +65,8 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
     archiveLocation,
     saveEditedLocation,
   } = props;
+  const terms = activeTerminology();
+  const lc = lowerTerminology(terms);
   return (
     <SettingsGroup id="locations" icon={ClarityLocations} section="business" title={t("Locations")}>
       <div className="data-card wide">
@@ -76,7 +79,7 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
             <span>{t("Add location")}</span>
           </button>
         </div>
-        <p className="field-help">{t("Locations are real places customers can travel to. Lesson-specific inclusions like \"Bay hire included\" belong on the lesson type, not here.")}</p>
+        <p className="field-help">{t("Locations are real places customers can travel to. Inclusions for one {serviceSingular} type, like \"Equipment included\", belong on the {serviceSingular} type, not here.", lc)}</p>
 
         {showLocationEditor && (
           <article className="service-editor-card">
@@ -151,8 +154,8 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
               <div className="location-facility-kind" role="radiogroup" aria-label={t("Kind of location")}>
                 {(
                   [
-                    ["physical", t("Physical place"), t("Customers come here. Can have bays or rooms.")],
-                    ["online", t("Online"), t("Video calls and remote lessons. No address, no limit.")],
+                    ["physical", t("Physical place"), t("Customers come here. Can have {resourcePlural}.", lc)],
+                    ["online", t("Online"), t("Video calls and remote {servicePlural}. No address, no limit.", lc)],
                     ["customer", t("At the customer's address"), t("You go to them. Each booking asks for the address, and travel time is kept clear around it.")],
                   ] as const
                 ).map(([kind, label, hint]) => (
@@ -177,7 +180,7 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
                   <div className="location-resources-header">
                     <div>
                       <strong>{t("Resources")}</strong>
-                      <small>{t("Hitting bays, rooms or nets. Give each a type so a lesson type can take every one of that type. A booking takes the first free one in this order, so put the ones you want filled first at the top. Leave empty if this place has no limit.")}</small>
+                      <small>{t("The {resourcePlural} at this place. Give each a type so a {serviceSingular} type can take every one of that type. A booking takes the first free one in this order, so put the ones you want filled first at the top. Leave empty if this place has no limit.", lc)}</small>
                     </div>
                     <label className="settings-field location-resource-source">
                       <span>{t("Who keeps track of them")}</span>
@@ -191,7 +194,7 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
                     </label>
                   </div>
                   {locationEditor.resourceSource === "external" ? (
-                    <p className="field-help">{t("Clarity won't limit bookings here. The other system decides which bay or room is free. Connect it under Settings › Booking › Bay & room system.")}</p>
+                    <p className="field-help">{t("Clarity won't limit bookings here. The other system decides which {resourceSingular} is free. Connect it under Settings › Booking › {panel}.", { resourceSingular: lc.resourceSingular, panel: t("{resourceSingular} & room system", { resourceSingular: terms.resourceSingular }) })}</p>
                   ) : null}
                   {(locationEditor.resources ?? []).map((resource, index) => (
                     <div className="location-resource-row" key={index}>
@@ -209,7 +212,7 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
                       <input
                         aria-label={t("{name} type", { name: resource.name || t("Resource") })}
                         list="location-resource-types"
-                        placeholder={t("Type, e.g. Hitting bay")}
+                        placeholder={t("Type, e.g. Standard {resourceSingular}", lc)}
                         value={resource.type ?? ""}
                         onChange={(event) =>
                           updateLocationResources((resources) =>
@@ -299,7 +302,7 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
                       <Plus size={15} />{t("Add resource")}</button>
                     {!(locationEditor.resources ?? []).length ? (
                       <button className="outline-button compact-button" onClick={() => addLocationResources(4)} type="button">
-                        <Plus size={15} />{t("Add 4 bays")}</button>
+                        <Plus size={15} />{t("Add 4 {resourcePlural}", lc)}</button>
                     ) : null}
                   </div>
                 </div>
@@ -375,7 +378,7 @@ export function LocationsSettingsPanel(props: LocationsSettingsPanelProps) {
                     {location.resourceSource === "external" ? t(" · kept by another system") : ""}
                   </em>
                 ) : null}
-                <em>{tn(locationUsageCount(location.id), "Used by {count} lesson type", "Used by {count} lesson types")}</em>
+                <em>{tn(locationUsageCount(location.id), "Used by {count} {serviceSingular} type", "Used by {count} {serviceSingular} types", lc)}</em>
               </button>
               <div className="service-row-meta">
                 <strong>{location.shortName}</strong>

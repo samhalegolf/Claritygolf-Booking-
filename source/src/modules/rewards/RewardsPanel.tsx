@@ -11,9 +11,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 
 import { t, tn } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 import { Loading } from "../shared/Loading";
 import { rewardLabel, rewardsApi, runLabel, triggerLabel, type RewardProgram, type RewardTrigger } from "./rewardsApi";
 import "../memberships/memberships.css";
+
+/** The business's own words, read at render time. */
 
 export type CoverableService = { id: string; name: string };
 
@@ -327,7 +330,7 @@ function RewardEditor({
             required
             maxLength={120}
             onChange={(event) => set("name", event.target.value)}
-            placeholder={t("e.g. Every 10th lesson free")}
+            placeholder={t("e.g. Every 10th {serviceSingular} free", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}
           />
         </label>
         <label className="settings-field membership-span">
@@ -342,12 +345,12 @@ function RewardEditor({
           <label className="settings-field">
             <span>{t("Reward clients for")}</span>
             <select value={draft.trigger} onChange={(event) => set("trigger", event.target.value as RewardTrigger)}>
-              <option value="lessons_completed">{t("Completed lessons")}</option>
+              <option value="lessons_completed">{t("Completed {servicePlural}", { servicePlural: activeTerminology().servicePlural.toLowerCase() })}</option>
               <option value="amount_spent">{t("Money spent at the till")}</option>
             </select>
           </label>
           <label className="settings-field">
-            <span>{spend ? t("Every ({currency})", { currency }) : t("Every how many lessons")}</span>
+            <span>{spend ? t("Every ({currency})", { currency }) : t("Every how many {servicePlural}", { servicePlural: activeTerminology().servicePlural.toLowerCase() })}</span>
             <input inputMode={spend ? "decimal" : "numeric"} value={draft.threshold} onChange={(event) => set("threshold", event.target.value)} />
           </label>
           <label className="settings-field">
@@ -358,11 +361,11 @@ function RewardEditor({
         <p className="field-help">
           {spend
             ? t("Paid till sales to a named client count. Sales paid with a pass or a coupon do not.")
-            : t("A lesson counts once it is marked completed, for the client it was booked under.")}
+            : t("A {serviceSingular} counts once it is marked completed, for the client it was booked under.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}
         </p>
         {spend ? null : (
           <ServicePicker
-            label={t("Lessons that count")}
+            label={t("{servicePlural} that count", { servicePlural: activeTerminology().servicePlural })}
             all={draft.countsAllServices}
             ids={draft.countsServiceIds}
             services={services}

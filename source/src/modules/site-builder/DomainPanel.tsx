@@ -87,7 +87,7 @@ export function DomainPanel({
       {!state.customDomainsConfigured ? (
         <p className="settings-note">{t("Custom domains are not switched on for this Clarity installation yet. You can still add one and check its records; it goes live once hosting is connected.")}</p>
       ) : null}
-      <p className="field-help">{t("Use a subdomain such as www.yourclub.com or golf.yourclub.com. You add two records where your domain is managed, then check here. Clarity takes care of the certificate.")}</p>
+      <p className="field-help">{t("Use a subdomain such as www.yourbusiness.com or book.yourbusiness.com. You add two records where your domain is managed, then check here. Clarity takes care of the certificate.")}</p>
 
       {state.domains.map((domain) => (
         <div className={`site-domain is-${domain.status}`} key={domain.id}>
@@ -181,7 +181,7 @@ export function DomainPanel({
         >
           <label className="settings-field site-field">
             <span>{t("Domain")}</span>
-            <input value={hostname} placeholder="www.yourclub.com" maxLength={253} onChange={(event) => setHostname(event.target.value)} />
+            <input value={hostname} placeholder="www.yourbusiness.com" maxLength={253} onChange={(event) => setHostname(event.target.value)} />
           </label>
           <button className="primary-button" type="submit" disabled={busyId === "add" || !hostname.trim()}>
             {busyId === "add" ? t("Adding…") : t("Add domain")}

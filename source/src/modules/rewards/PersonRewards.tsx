@@ -6,9 +6,12 @@
 import { useEffect, useState } from "react";
 
 import { t, tn } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 import { formatMoney } from "../../lib/money";
 import { rewardsApi, type PersonRewardProgress } from "./rewardsApi";
 import "../memberships/memberships.css";
+
+/** The business's own words, read at render time. */
 
 export function PersonRewards({ personId }: { personId: string }) {
   const [progress, setProgress] = useState<PersonRewardProgress[]>([]);
@@ -49,7 +52,8 @@ export function PersonRewards({ personId }: { personId: string }) {
                         done: value(entry.intoCurrent),
                         needed: value(entry.threshold),
                       })
-                    : t("{done} of {needed} lessons towards the next reward", {
+                    : t("{done} of {needed} {servicePlural} towards the next reward", {
+                        servicePlural: activeTerminology().servicePlural.toLowerCase(),
                         done: entry.intoCurrent,
                         needed: entry.threshold,
                       })}

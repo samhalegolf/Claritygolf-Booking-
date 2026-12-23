@@ -31,45 +31,49 @@ import type {
 import type { GiftCardDesign } from "../../../netlify/functions/_shared/gift-card.mts";
 import { t, tn } from "../../lib/i18n";
 import { GiftCardDesigner } from "./GiftCardDesigner";
+import { activeTerminology, lowerTerminology } from "../../lib/activeMarket";
 
 // The rows Clarity fills in per lesson. Not editable and deliberately shown:
 // they are most of what a client actually reads, and a coach writing the body
 // needs to see what the message already says without them.
-const PREVIEW_ROWS: Record<NotificationVariantId, Array<[string, string]>> = {
+function previewRows(): Record<NotificationVariantId, Array<[string, string]>> {
+  const terms = activeTerminology();
+  const lc = lowerTerminology(terms);
+  return {
   booked: [
-    [t("Lesson"), t("45 min private lesson")],
-    [t("With"), t("[coach name]")],
+    [terms.serviceSingular, t("45 min private {serviceSingular}", lc)],
+    [t("With"), t("[{staffSingular} name]", lc)],
     [t("When"), "Tue 8 Sep, 9:00am"],
   ],
   reschedule: [
-    [t("Lesson"), t("45 min private lesson")],
-    [t("With"), t("[coach name]")],
+    [terms.serviceSingular, t("45 min private {serviceSingular}", lc)],
+    [t("With"), t("[{staffSingular} name]", lc)],
     [t("Previous"), "Tue 8 Sep, 9:00am"],
     [t("When"), "Thu 10 Sep, 2:30pm"],
   ],
   reminder: [
-    [t("Lesson"), t("45 min private lesson")],
-    [t("With"), t("[coach name]")],
+    [terms.serviceSingular, t("45 min private {serviceSingular}", lc)],
+    [t("With"), t("[{staffSingular} name]", lc)],
     [t("When"), "Tomorrow, 9:00am"],
   ],
   cancelled: [
-    [t("Lesson"), t("45 min private lesson")],
-    [t("With"), t("[coach name]")],
+    [terms.serviceSingular, t("45 min private {serviceSingular}", lc)],
+    [t("With"), t("[{staffSingular} name]", lc)],
     [t("Previous"), "Tue 8 Sep, 9:00am"],
   ],
   group: [
-    [t("Lesson"), t("Short game clinic")],
-    [t("With"), t("[coach name]")],
+    [terms.serviceSingular, t("Group {serviceSingular}", lc)],
+    [t("With"), t("[{staffSingular} name]", lc)],
     [t("When"), "Sat 12 Sep, 8:00am"],
   ],
   package: [
-    [t("Lesson"), t("Six lesson block")],
-    [t("With"), t("[coach name]")],
+    [terms.serviceSingular, t("Six {serviceSingular} block", lc)],
+    [t("With"), t("[{staffSingular} name]", lc)],
     [t("When"), t("Book as you go")],
   ],
   groupInvite: [
-    [t("Lesson"), t("Custom group lesson")],
-    [t("With"), t("[coach name]")],
+    [terms.serviceSingular, t("Custom group {serviceSingular}", lc)],
+    [t("With"), t("[{staffSingular} name]", lc)],
     [t("When"), "Sat 12 Sep, 8:00am"],
     [t("Group"), t("[booker], [invitee], [invitee]")],
     [t("Price"), t("$240 for the group · $80 each")],
@@ -79,7 +83,8 @@ const PREVIEW_ROWS: Record<NotificationVariantId, Array<[string, string]>> = {
     [t("Worth"), "$100"],
     [t("For"), t("[recipient name]")],
   ],
-};
+  };
+}
 
 // The tab names and "when it is sent" lines, on the coach's screen. The shared
 // NOTIFICATION_VARIANTS list stays English (the send path and its tests read
@@ -87,19 +92,19 @@ const PREVIEW_ROWS: Record<NotificationVariantId, Array<[string, string]>> = {
 function variantScreenText(id: NotificationVariantId): { label: string; when: string } {
   switch (id) {
     case "booked":
-      return { label: t("New booking"), when: t("Sent the moment a lesson is booked") };
+      return { label: t("New booking"), when: t("Sent the moment a booking is made") };
     case "reschedule":
-      return { label: t("Rescheduled"), when: t("Sent when a lesson moves") };
+      return { label: t("Rescheduled"), when: t("Sent when a booking moves") };
     case "reminder":
-      return { label: t("Reminder"), when: t("Sent before the lesson, at your reminder lead time") };
+      return { label: t("Reminder"), when: t("Sent before the {serviceSingular}, at your reminder lead time", lowerTerminology()) };
     case "cancelled":
       return { label: t("Cancelled"), when: t("Sent immediately on cancellation") };
     case "group":
-      return { label: t("Group session"), when: t("Sent instead of New booking when the lesson type is a group") };
+      return { label: t("Group session"), when: t("Sent instead of New booking when the {serviceSingular} type is a group", lowerTerminology()) };
     case "package":
-      return { label: t("Package"), when: t("Sent instead of New booking when the lesson type is a package") };
+      return { label: t("Package"), when: t("Sent instead of New booking when the {serviceSingular} type is a package", lowerTerminology()) };
     case "groupInvite":
-      return { label: t("Group invite"), when: t("Sent to each person the booker invites to a custom group lesson") };
+      return { label: t("Group invite"), when: t("Sent to each person the booker invites to a custom group {serviceSingular}", lowerTerminology()) };
     case "giftVoucher":
       return {
         label: t("Gift voucher"),
@@ -400,7 +405,7 @@ export function MessageTemplatesPanel({
                     <div className="mt-rows-head">
                       {giftVoucher ? t("The voucher · filled in by Clarity") : t("The booking · filled in by Clarity")}
                     </div>
-                    {PREVIEW_ROWS[variant].map(([key, value]) => (
+                    {previewRows()[variant].map(([key, value]) => (
                       <div className="mt-row" key={key}>
                         <span>{key}</span>
                         <span>{value}</span>
@@ -449,8 +454,8 @@ export function MessageTemplatesPanel({
           {giftVoucher
             ? t("This is your standard gift card and email. A voucher can have its own instead, set where it is edited under Billing › Vouchers › Create or Edit Vouchers. The codes and the gift card are filled in per order. The buyer's receipt goes in a separate email.")
             : isText
-            ? t("Links and merge fields are filled in per lesson. What you write is saved against {label} only.", { label: activeScreen.label })
-            : t("The booking table, the button's link and the footer are filled in per lesson and cannot be edited here. What you write is saved against {label} only.", { label: activeScreen.label })}
+            ? t("Links and merge fields are filled in per booking. What you write is saved against {label} only.", { label: activeScreen.label })
+            : t("The booking table, the button's link and the footer are filled in per booking and cannot be edited here. What you write is saved against {label} only.", { label: activeScreen.label })}
         </p>
       </div>
     </div>

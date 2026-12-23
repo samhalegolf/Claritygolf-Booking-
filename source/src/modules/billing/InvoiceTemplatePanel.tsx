@@ -18,6 +18,8 @@ import { Check, ImageIcon, Pencil, RotateCcw, Smartphone, X } from "lucide-react
 import { computeInvoiceTotals } from "./invoiceMath";
 import type { InvoiceLine, InvoiceSettings } from "./types";
 import { t, tn } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 /** The fields this sheet owns. Everything else about invoicing stays a form field. */
 export type InvoiceTemplateField =
@@ -45,7 +47,7 @@ const EXAMPLE_LINES: InvoiceLine[] = [
   {
     id: "example-1",
     source: "booking_snapshot",
-    description: t("45 min private lesson"),
+    get description() { return t("45 min private {serviceSingular}", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() }); },
     quantity: 3,
     unitPrice: 120,
     taxRate: 0,
@@ -58,7 +60,7 @@ const EXAMPLE_LINES: InvoiceLine[] = [
   {
     id: "example-2",
     source: "catalog",
-    description: t("Golf balls, dozen"),
+    description: t("Retail item, box of 12"),
     quantity: 1,
     unitPrice: 89,
     taxRate: 0,
@@ -71,7 +73,7 @@ const EXAMPLE_LINES: InvoiceLine[] = [
   {
     id: "example-3",
     source: "package_sale",
-    description: t("Six lesson block"),
+    get description() { return t("Six {serviceSingular} block", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() }); },
     quantity: 1,
     unitPrice: 660,
     taxRate: 0,
@@ -84,7 +86,7 @@ const EXAMPLE_LINES: InvoiceLine[] = [
 ];
 
 const EXAMPLE_NOTES: Record<string, string> = {
-  "example-1": "3 lessons · Aug 4, 11, 18",
+  get "example-1"() { return t("3 {servicePlural} · Aug 4, 11, 18", { servicePlural: activeTerminology().servicePlural.toLowerCase() }); },
   "example-2": t("From the catalog"),
   "example-3": t("Package sale"),
 };
@@ -272,7 +274,7 @@ export function InvoiceTemplatePanel({
             </div>
             <div>
               <span className="it-label">{t("Reference")}</span>
-              <strong>{t("Lessons, Aug 2026")}</strong>
+              <strong>{t("{servicePlural}, Aug 2026", { servicePlural: activeTerminology().servicePlural })}</strong>
               <em>{t("From the invoice")}</em>
             </div>
           </div>

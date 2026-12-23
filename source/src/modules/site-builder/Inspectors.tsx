@@ -33,6 +33,7 @@ import {
   type SiteTheme,
   type SitePictureShape,
 } from "../../../netlify/functions/_shared/site/document.mts";
+import { activeTerminology } from "../../lib/activeMarket";
 import { t } from "../../lib/i18n";
 import { BOOKING_SCREENS } from "../public-booking/bookingScreens";
 import { ButtonInput, ColorInput, DateInput, ImageInput, LinkInput, LinkedTextArea, ListEditor, NumberInput, SelectInput, TextArea, TextInput, ToggleInput, type PageOption } from "./fields";
@@ -641,7 +642,7 @@ export function BlockContentFields({ block, onChange, pages, bookingHref, onErro
             onChange={(items) => set({ items })}
             max={6}
             addLabel={t("Add a price")}
-            create={() => ({ id: siteId("item"), name: t("New lesson type"), price: "", detail: "", features: "", button: { label: t("Book"), href: bookingHref, style: "primary" as const }, highlighted: false })}
+            create={() => ({ id: siteId("item"), name: t("New {serviceSingular} type", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() }), price: "", detail: "", features: "", button: { label: t("Book"), href: bookingHref, style: "primary" as const }, highlighted: false })}
             itemLabel={(item) => item.name}
             render={(item, update) => (
               <>

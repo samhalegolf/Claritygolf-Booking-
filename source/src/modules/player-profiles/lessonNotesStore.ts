@@ -23,7 +23,7 @@ const store = createRemoteListStore<LessonNote>({
   path: "/api/notes",
   rows: (data) => data.notes as unknown[],
   clean: (rows) => cleanLessonNotes(rows),
-  failure: t("Could not load lesson notes."),
+  failure: t("Could not load notes."),
 });
 
 let cached: LessonNotesState | null = null;

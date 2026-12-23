@@ -54,7 +54,7 @@ const COPY = {
   admin: {
     eyebrow: t("Platform"),
     title: t("Admin"),
-    lead: t("The services Clarity itself runs on. Not things a coach picks."),
+    lead: t("The services Clarity itself runs on. Not things a business picks."),
     empty: t("Nothing configured."),
     add: t("+ Show unconfigured"),
   },

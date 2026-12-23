@@ -1,4 +1,5 @@
 import { t } from "./lib/i18n";
+import { activeTerminology, lowerTerminology } from "./lib/activeMarket";
 /**
  * What the Resources section on a booking card should say.
  *
@@ -96,18 +97,20 @@ const STALE_FAILURE_MS = 60 * 60 * 1000;
 function failures(system: ResourceSystem): Record<string, { title: string; line: string }> {
   const name = system.name;
   const Name = cap(name);
+  const terms = activeTerminology();
+  const lc = lowerTerminology(terms);
   const setUp =
     system.provider === "optix"
       ? t("Give this lesson type a resource profile in Integrations, then book the bay.")
-      : t("Connect it in Settings › Booking › Bay & room system, then book the bay.");
+      : t("Connect it in Settings › Booking › {panel}, then book the {resourceSingular}.", { panel: t("{resourceSingular} & room system", { resourceSingular: terms.resourceSingular }), resourceSingular: lc.resourceSingular });
   return {
     resource_conflict: {
-      title: t("No bay free"),
-      line: t("Every bay set for this lesson type is already booked at this time."),
+      title: t("No {resourceSingular} free", lc),
+      line: t("Every {resourceSingular} set for this {serviceSingular} type is already booked at this time.", lc),
     },
     resource_unavailable: {
-      title: t("No bay free"),
-      line: t("{Name} has no bay free at this time.", { Name }),
+      title: t("No {resourceSingular} free", lc),
+      line: t("{Name} has no {resourceSingular} free at this time.", { Name, resourceSingular: lc.resourceSingular }),
     },
     token_expired: {
       title: t("{Name} login expired", { Name }),
@@ -123,7 +126,7 @@ function failures(system: ResourceSystem): Record<string, { title: string; line:
     },
     timeout: {
       title: t("{Name} did not answer", { Name }),
-      line: t("The result is unknown — {name} may still have taken the bay. Check {name} before booking again.", { name }),
+      line: t("The result is unknown — {name} may still have taken the {resourceSingular}. Check {name} before booking again.", { name, resourceSingular: lc.resourceSingular }),
     },
     network_error: {
       title: t("Could not reach {name}", { name }),
@@ -169,7 +172,7 @@ export function buildDetails(
     [t("{name} said", { name: cap(system.name) }), String(record.errorMessage || "")],
     [t("Booking ID"), String(record.optixBookingId || "")],
     [t("Session ID"), String(record.optixBookingSessionId || "")],
-    [t("Bay tried"), String(record.resourceId || "")],
+    [t("{resourceSingular} tried", { resourceSingular: activeTerminology().resourceSingular }), String(record.resourceId || "")],
   ];
   return rows
     .filter(([, value]) => value.trim())
@@ -187,7 +190,7 @@ function failure(
   const known = failures(system)[code.startsWith("http_") ? "remote_error" : code];
   return {
     tone: "error",
-    title: known?.title || (system.provider === "optix" ? t("Optix booking failed") : t("Bay booking failed")),
+    title: known?.title || (system.provider === "optix" ? t("Optix booking failed") : t("{resourceSingular} booking failed", { resourceSingular: activeTerminology().resourceSingular })),
     line: known?.line || t("The attempt did not complete. The details carry what {name} returned.", { name: system.name }),
     details: buildDetails(record, system),
     canRetry: true,
@@ -208,10 +211,12 @@ export function describeStatusRecord(
   nowMs: number = Date.now(),
   system: ResourceSystem = resourceSystemFor(record?.provider || "optix"),
 ): ResourceOutcome {
+  const terms = activeTerminology();
+  const lc = lowerTerminology(terms);
   const base: ResourceOutcome = {
     tone: "idle",
-    title: t("No bay booked"),
-    line: t("No bay has been held for this lesson yet."),
+    title: t("No {resourceSingular} booked", lc),
+    line: t("No {resourceSingular} has been held for this {serviceSingular} yet.", lc),
     details: "",
     canRetry: true,
     needsSystemCheckFirst: false,
@@ -230,10 +235,10 @@ export function describeStatusRecord(
     return {
       ...base,
       tone: "ok",
-      title: label || t("Bay held"),
+      title: label || t("{resourceSingular} held", { resourceSingular: terms.resourceSingular }),
       line: label
-        ? t("{label} is held in {name} for this lesson.", { label, name: system.name })
-        : t("A bay is held in {name} for this lesson.", { name: system.name }),
+        ? t("{label} is held in {name} for this {serviceSingular}.", { label, name: system.name, serviceSingular: lc.serviceSingular })
+        : t("A {resourceSingular} is held in {name} for this {serviceSingular}.", { ...lc, name: system.name }),
       canRetry: false,
     };
   }
@@ -244,8 +249,8 @@ export function describeStatusRecord(
     // The button stays: pressing it books the bay now and settles the row.
     return {
       ...base,
-      title: t("Bay booking queued"),
-      line: t("Clarity is booking a bay for this lesson in the background. Book bay does it right now instead."),
+      title: t("{resourceSingular} booking queued", { resourceSingular: terms.resourceSingular }),
+      line: t("Clarity is booking a {resourceSingular} for this {serviceSingular} in the background. Book {resourceSingular} does it right now instead.", lc),
     };
   }
 
@@ -257,18 +262,18 @@ export function describeStatusRecord(
     if (code === "optix_disabled") {
       return {
         ...base,
-        title: t("Bays are off for this lesson type"),
+        title: t("{resourcePlural} are off for this {serviceSingular} type", { resourcePlural: terms.resourcePlural, serviceSingular: lc.serviceSingular }),
         line:
           system.provider === "optix"
             ? t("Turn them on in Integrations → resource profiles if this lesson should hold a bay.")
-            : t("Tick “Holds one of the location's resources” on the lesson type if it should hold a bay."),
+            : t("Tick “Holds one of the location's resources” on the {serviceSingular} type if it should hold a {resourceSingular}.", lc),
         canRetry: false,
       };
     }
     return {
       ...base,
-      title: t("No bay held"),
-      line: t("The bay for this lesson was released. Book bay holds a new one."),
+      title: t("No {resourceSingular} held", lc),
+      line: t("The {resourceSingular} for this {serviceSingular} was released. Book {resourceSingular} holds a new one.", lc),
     };
   }
 
@@ -290,11 +295,13 @@ export function describeStatusRecord(
  * said no, which is a real answer and gets a real message rather than silence.
  */
 export function describeBookAttempt(attempt: BookAttempt, system: ResourceSystem = OPTIX_SYSTEM): ResourceOutcome {
+  const terms = activeTerminology();
+  const lc = lowerTerminology(terms);
   if (attempt.kind === "unreachable") {
     return {
       tone: "error",
       title: t("Could not reach Clarity"),
-      line: t("The request never got an answer. Check your connection, then press Book bay again."),
+      line: t("The request never got an answer. Check your connection, then press Book {resourceSingular} again.", lc),
       details: attempt.error instanceof Error ? attempt.error.message : "",
       canRetry: true,
       needsSystemCheckFirst: false,
@@ -310,7 +317,7 @@ export function describeBookAttempt(attempt: BookAttempt, system: ResourceSystem
     return {
       tone: "error",
       title: t("Signed out"),
-      line: t("Your admin session expired. Sign in again, then book the bay."),
+      line: t("Your admin session expired. Sign in again, then book the {resourceSingular}.", lc),
       details: "",
       canRetry: false,
       needsSystemCheckFirst: false,
@@ -322,7 +329,7 @@ export function describeBookAttempt(attempt: BookAttempt, system: ResourceSystem
     return {
       tone: "error",
       title: t("Not allowed"),
-      line: t("This login cannot book bays for this business."),
+      line: t("This login cannot book {resourcePlural} for this business.", lc),
       details: serverMessage,
       canRetry: false,
       needsSystemCheckFirst: false,
@@ -363,7 +370,7 @@ export function describeBookAttempt(attempt: BookAttempt, system: ResourceSystem
       return {
         tone: "ok",
         title: t("Already booked"),
-        line: label ? t("This lesson already holds {label}.", { label }) : t("This lesson already holds a bay."),
+        line: label ? t("This {serviceSingular} already holds {label}.", { label, serviceSingular: lc.serviceSingular }) : t("This {serviceSingular} already holds a {resourceSingular}.", lc),
         details: "",
         canRetry: false,
         needsSystemCheckFirst: false,
@@ -372,8 +379,8 @@ export function describeBookAttempt(attempt: BookAttempt, system: ResourceSystem
     }
     return {
       tone: "ok",
-      title: label || t("Bay held"),
-      line: label ? t("{label} is now held in {name}.", { label, name: system.name }) : t("The bay is now held in {name}.", { name: system.name }),
+      title: label || t("{resourceSingular} held", { resourceSingular: terms.resourceSingular }),
+      line: label ? t("{label} is now held in {name}.", { label, name: system.name }) : t("The {resourceSingular} is now held in {name}.", { name: system.name, resourceSingular: lc.resourceSingular }),
       details: "",
       canRetry: false,
       needsSystemCheckFirst: false,
@@ -391,8 +398,8 @@ export function describeBookAttempt(attempt: BookAttempt, system: ResourceSystem
   if (status === 404 || String(payload?.error || "") === "appointment_not_found") {
     return {
       tone: "error",
-      title: t("Lesson not found"),
-      line: t("Clarity could not find this lesson to book a bay against. Reload the calendar."),
+      title: t("{serviceSingular} not found", { serviceSingular: terms.serviceSingular }),
+      line: t("Clarity could not find this {serviceSingular} to book a {resourceSingular} against. Reload the calendar.", lc),
       details: serverMessage,
       canRetry: false,
       needsSystemCheckFirst: false,
