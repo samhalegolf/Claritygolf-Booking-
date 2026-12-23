@@ -5801,5 +5801,8 @@
   "Per day": "Per dag",
   "How many you have": "Hvor mange du har",
   "Offered online": "Tilbys på nett",
-  "{count} in stock": "{count} på lager"
+  "{count} in stock": "{count} på lager",
+  "Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services.": "Laste inn eksempelet med elektriker og varebilutleie? Det erstatter bransje, navn, åpningstider, steder og tjenester i denne sandkassen.",
+  "Load example: electrician with van hire": "Last inn eksempel: elektriker med varebilutleie",
+  "Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.": "Setter opp denne sandkassen som en enmannselektriker som også leier ut varebiler: oppdrag på kundens adresse, åpningstider på hverdager, tre varebiler med tillegg, en elbillader i butikken med installasjon inkludert og to eksempelhenvendelser."
 }

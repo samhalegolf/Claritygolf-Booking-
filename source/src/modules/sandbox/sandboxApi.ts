@@ -128,3 +128,14 @@ export async function deleteCustomMarketPreset(id: string): Promise<MarketProfil
     await apiFetch(`/api/market-profile/presets?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
   )) as MarketProfileState;
 }
+
+/**
+ * Fill the sandbox in as an example business, then start again from the top:
+ * its name, words, menu and booking page have all just changed.
+ */
+export async function loadSandboxExample(example: "trades-hire"): Promise<void> {
+  await readJson(
+    await apiFetch("/api/sandbox/example", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ example }) }),
+  );
+  window.location.assign("/");
+}

@@ -5801,5 +5801,8 @@
   "Per day": "Päivää kohti",
   "How many you have": "Kuinka monta sinulla on",
   "Offered online": "Tarjolla verkossa",
-  "{count} in stock": "{count} varastossa"
+  "{count} in stock": "{count} varastossa",
+  "Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services.": "Ladataanko esimerkki sähköasentajasta ja pakettiautovuokrauksesta? Se korvaa tämän hiekkalaatikon toimialan, nimen, aukioloajat, paikat ja palvelut.",
+  "Load example: electrician with van hire": "Lataa esimerkki: sähköasentaja ja pakettiautovuokraus",
+  "Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.": "Tekee tästä hiekkalaatikosta yhden hengen sähköliikkeen, joka myös vuokraa pakettiautoja: käynnit asiakkaan osoitteessa, aukiolo arkisin, kolme pakettiautoa lisävarusteineen, kaupassa sähköauton laturi asennuksineen ja kaksi esimerkkiyhteydenottoa."
 }

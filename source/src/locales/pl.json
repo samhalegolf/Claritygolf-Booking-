@@ -5801,5 +5801,8 @@
   "Per day": "Za dzień",
   "How many you have": "Ile ich masz",
   "Offered online": "Dostępne online",
-  "{count} in stock": "{count} na stanie"
+  "{count} in stock": "{count} na stanie",
+  "Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services.": "Wczytać przykład: elektryk z wynajmem vanów? Zastąpi typ działalności, nazwę, godziny, miejsca i usługi w tej piaskownicy.",
+  "Load example: electrician with van hire": "Wczytaj przykład: elektryk z wynajmem vanów",
+  "Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.": "Ustawia tę piaskownicę jako jednoosobową firmę elektryczną, która wynajmuje też vany: zlecenia pod adresem klienta, godziny w dni robocze, trzy vany z dodatkami, ładowarka do auta elektrycznego w sklepie z montażem w cenie i dwa przykładowe zapytania."
 }

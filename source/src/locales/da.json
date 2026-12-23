@@ -5801,5 +5801,8 @@
   "Per day": "Pr. dag",
   "How many you have": "Hvor mange du har",
   "Offered online": "Tilbydes online",
-  "{count} in stock": "{count} på lager"
+  "{count} in stock": "{count} på lager",
+  "Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services.": "Indlæs eksemplet med elektriker og varevognsudlejning? Det erstatter denne sandkasses virksomhedstype, navn, åbningstider, steder og ydelser.",
+  "Load example: electrician with van hire": "Indlæs eksempel: elektriker med varevognsudlejning",
+  "Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.": "Sætter denne sandkasse op som en enmandselektriker, der også lejer varevogne ud: udkald på kundens adresse, åbningstider på hverdage, tre varevogne med tilvalg, en elbilslader i butikken med installation inkluderet og to eksempler på henvendelser."
 }

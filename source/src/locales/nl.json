@@ -5801,5 +5801,8 @@
   "Per day": "Per dag",
   "How many you have": "Hoeveel je er hebt",
   "Offered online": "Online aangeboden",
-  "{count} in stock": "{count} op voorraad"
+  "{count} in stock": "{count} op voorraad",
+  "Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services.": "Het voorbeeld elektricien met busverhuur laden? Het vervangt het bedrijfstype, de naam, de openingstijden, de locaties en de diensten van deze sandbox.",
+  "Load example: electrician with van hire": "Voorbeeld laden: elektricien met busverhuur",
+  "Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.": "Richt deze sandbox in als een eenmanszaak-elektricien die ook bestelbussen verhuurt: klussen op het adres van de klant, openingstijden op werkdagen, drie bussen met extra's, een laadpaal in de winkel inclusief installatie en twee voorbeeldaanvragen."
 }

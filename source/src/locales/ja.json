@@ -5801,5 +5801,8 @@
   "Per day": "1日ごと",
   "How many you have": "保有数",
   "Offered online": "オンラインで提供",
-  "{count} in stock": "在庫{count}個"
+  "{count} in stock": "在庫{count}個",
+  "Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services.": "電気工事とバンのレンタルのサンプルを読み込みますか？このサンドボックスの業種、名前、営業時間、場所、サービスが置き換えられます。",
+  "Load example: electrician with van hire": "サンプルを読み込む：電気工事とバンのレンタル",
+  "Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.": "このサンドボックスを、バンのレンタルも行う一人親方の電気工事店として設定します。お客様の住所での出張作業、平日の営業時間、オプション付きのバン3台、設置込みのEV充電器（ショップ）、サンプルの問い合わせ2件が入ります。"
 }

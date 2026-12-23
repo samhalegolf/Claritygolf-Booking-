@@ -780,7 +780,7 @@ async function productFilesForSave(accountId: string, productId: string, files: 
   };
 }
 
-async function createProduct(accountId: string, body: Record<string, unknown>) {
+export async function createProduct(accountId: string, body: Record<string, unknown>) {
   const clean = cleanProductPayload(body, accountId);
   if (!clean.name) throw Object.assign(new Error("Product name is required."), { status: 400 });
   const id = randomUUID();
