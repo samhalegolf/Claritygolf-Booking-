@@ -16,6 +16,7 @@ import type { LocationResource, ResourceMode } from "../../../netlify/functions/
 import type { GroupServiceSchedule, Service, ServiceEditor, ServiceEditorFormat, ServiceListTab, ServiceNumberField } from "../services/serviceModel";
 import type { CoachAccount, CoachProfile } from "../workspace/workspaceModel";
 import type { Dispatch, SetStateAction } from "react";
+import { lowerTerminology } from "../../lib/activeMarket";
 
 export type ServicesSettingsPanelProps = {
   serviceEditor: ServiceEditor;
@@ -123,6 +124,7 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
     coachAccount,
     restoreService,
   } = props;
+  const lc = lowerTerminology(terms);
   const customGroup = serviceEditor.lessonFormat === "group" && hasCustomGroupFlag(serviceEditor);
   const priceField: ServiceNumberField = customGroup ? "basePrice" : "price";
   return (
@@ -159,14 +161,14 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
             <div className="service-form">
               <div className="service-form-row">
                 <label className="settings-field">
-                  <span>{t("Lesson format")}</span>
+                  <span>{t("{serviceSingular} format", { serviceSingular: terms.serviceSingular })}</span>
                   <select
                     value={serviceEditorFormat(serviceEditor)}
                     onChange={(event) => updateServiceEditorFormat(event.target.value as ServiceEditorFormat)}
                   >
-                    <option value="private">{t("Private lesson")}</option>
-                    <option value="group">{t("Group lesson")}</option>
-                    <option value="custom-group">{t("Custom group lesson")}</option>
+                    <option value="private">{t("Private {serviceSingular}", lc)}</option>
+                    <option value="group">{t("Group {serviceSingular}", lc)}</option>
+                    <option value="custom-group">{t("Custom group {serviceSingular}", lc)}</option>
                     <option value="video-review">{t("Video review (no set time)")}</option>
                     {/* Only an older package opened from somewhere else shows
                         this; new pass types are made in Billing > Passes. */}
@@ -200,7 +202,7 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
                     ))}
                   </div>
                   {serviceEditor.visibility === "private" && (
-                    <p className="field-help">{t("Admin-only lesson types will not appear publicly until visibility is set to Public.")}</p>
+                    <p className="field-help">{t("Admin-only {serviceSingular} types will not appear publicly until visibility is set to Public.", lc)}</p>
                   )}
                 </label>
               </div>
@@ -219,7 +221,7 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
                 <input
                   type="color"
                   value={serviceEditor.color || defaultServiceColor(0)}
-                  aria-label={t("Calendar colour for this lesson type")}
+                  aria-label={t("Calendar colour for this {serviceSingular} type", lc)}
                   onChange={(event) => updateServiceEditor("color", event.target.value)}
                 />
                 <span>
@@ -447,7 +449,7 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
                   <div className="service-scope-field">
                     <span>{t("Locations")}</span>
                     <small>{t("Where it runs. Customers see every time it is free at any of them.")}</small>
-                    <div className="service-resource-choices" aria-label={t("Locations this lesson type runs at")}>
+                    <div className="service-resource-choices" aria-label={t("Locations this {serviceSingular} type runs at", lc)}>
                       {activeLocationList.map((location) => {
                         const chosen = serviceEditor.locationIds.includes(location.id);
                         return (
@@ -504,7 +506,7 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
                               .join(", ")}{" "}{t("is tracked by another booking system, so Clarity won't limit bookings there.")}</small>
                         ) : null}
                         {serviceEditorResourceGroups.length > 0 ? (
-                          <div className="service-resource-types" aria-label={t("Resources this lesson type can use")}>
+                          <div className="service-resource-types" aria-label={t("Resources this {serviceSingular} type can use", lc)}>
                             <small>
                               {(serviceEditor.resourceTypes ?? []).length || (serviceEditor.resourceIds ?? []).length
                                 ? t("Can use only the ones chosen. Choose a type for all of them, or open it to choose single ones.")
@@ -590,7 +592,7 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
                   </div>
                 ) : null}
                 <label className="settings-field">
-                  <span>{t("Lesson note")}</span>
+                  <span>{t("{serviceSingular} note", { serviceSingular: terms.serviceSingular })}</span>
                   {/* Optional and free text. The placeholder is a generic hint on
                       purpose -- it used to read "Bay hire included", one
                       business's own wording, which read as a prescribed value. */}
@@ -646,16 +648,16 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
                       }
                     >
                       <option value="upfront">{t("Paid upfront")}</option>
-                      <option value="lesson-by-lesson">{t("Lesson-by-lesson")}</option>
+                      <option value="lesson-by-lesson">{t("Pay per {serviceSingular}", lc)}</option>
                     </select>
                   </label>
                   <label className="settings-field">
-                    <span>{t("Covers lesson type")}</span>
+                    <span>{t("Covers {serviceSingular} type", lc)}</span>
                     <select
                       value={serviceEditor.packageCoversServiceId ?? ""}
                       onChange={(event) => updateServiceEditor("packageCoversServiceId", event.target.value)}
                     >
-                      <option value="">{t("Choose a lesson type")}</option>
+                      <option value="">{t("Choose a {serviceSingular} type", lc)}</option>
                       {activeServices
                         .filter((service) => service.lessonFormat !== "package")
                         .map((service) => (
@@ -664,7 +666,7 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
                           </option>
                         ))}
                     </select>
-                    <p className="field-help">{t("Credits from this package can only pay for the lesson type you pick here. A package that covers nothing cannot be sold or spent.")}</p>
+                    <p className="field-help">{t("Credits from this package can only pay for the {serviceSingular} type you pick here. A package that covers nothing cannot be sold or spent.", lc)}</p>
                   </label>
                 </div>
               )}
@@ -765,7 +767,7 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
                   {(service.lessonNote || service.location) && <em>{t("{serviceSingular} note:", { serviceSingular: terms.serviceSingular })}{" "}{service.lessonNote || service.location}</em>}
                   {service.lessonFormat === "package" && (
                     <em>
-                      {service.packageAllowance ?? 5}{" "}{t("slots ·")}{" "}{service.packageCoverageMode === "lesson-by-lesson" ? "lesson-by-lesson" : "paid upfront"}
+                      {service.packageAllowance ?? 5}{" "}{t("slots ·")}{" "}{service.packageCoverageMode === "lesson-by-lesson" ? t("pay per {serviceSingular}", lc) : "paid upfront"}
                     </em>
                   )}
                 </button>
@@ -845,7 +847,7 @@ export function ServicesSettingsPanel(props: ServicesSettingsPanelProps) {
             ))}
             {!listedLessonTypes.length && (
               <p className="service-list-empty">
-                {serviceListTab === "active" ? t("No active lesson types yet.") : t("No archived lesson types yet.")}
+                {serviceListTab === "active" ? t("No active {serviceSingular} types yet.", lc) : t("No archived {serviceSingular} types yet.", lc)}
               </p>
             )}
           </div>

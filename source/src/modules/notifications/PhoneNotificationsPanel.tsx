@@ -53,7 +53,7 @@ export function PhoneNotificationsPanel() {
         <ClarityNotifications size={24} />
       </div>
 
-      <p className="field-help">{t("Alerts on this phone when a client books, moves or cancels a lesson, and when a booking arrives from a system you've connected. Turn them on separately on each phone you want alerted.")}</p>
+      <p className="field-help">{t("Alerts on this phone when a client books, moves or cancels, and when a booking arrives from a system you've connected. Turn them on separately on each phone you want alerted.")}</p>
 
       {status === null ? (
         <p className="field-help">{t("Checking this phone…")}</p>

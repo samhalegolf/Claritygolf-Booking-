@@ -18,6 +18,7 @@ import {
   type SiteBlockType,
   type SiteCanvasItem,
 } from "../../../netlify/functions/_shared/site/document.mts";
+import { activeTerminology } from "../../lib/activeMarket";
 import { t } from "../../lib/i18n";
 
 export type SectionChoice = {
@@ -52,7 +53,7 @@ const shape = ([x, y, w, h]: Box, fill: SiteCanvasItem["fill"], corners: SiteCan
 
 const HEADING = () => t("A heading that says what you do");
 const LEDE = () => t("A sentence or two about who this is for and why they should book.");
-const BOOK = () => t("Book a lesson");
+const BOOK = () => t("Book a {serviceSingular}", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() });
 
 const columns = (count: number, cell: () => ReactNode) => (
   <Row>

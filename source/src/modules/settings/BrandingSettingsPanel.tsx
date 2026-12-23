@@ -8,6 +8,7 @@ import { calendarColorFields, defaultCalendarColors } from "../workspace/workspa
 import type { BrandSettings, CoachAccount } from "../workspace/workspaceModel";
 import type { EditableBlockStatus } from "./SettingsLayout";
 import type { ChangeEvent } from "react";
+import { lowerTerminology } from "../../lib/activeMarket";
 
 export type BrandingSettingsPanelProps = {
   brandSettings: BrandSettings;
@@ -94,7 +95,7 @@ export function BrandingSettingsPanel(props: BrandingSettingsPanelProps) {
           <ImagePlus size={18} />
           <div>
             <span>{t("Logo and colours")}</span>
-            <strong>{brandSettings.logoName || t("Upload coach logo")}</strong>
+            <strong>{brandSettings.logoName || t("Upload your logo")}</strong>
           </div>
         </summary>
         <label className="settings-field">
@@ -145,7 +146,7 @@ export function BrandingSettingsPanel(props: BrandingSettingsPanelProps) {
             <strong>{t("Booking outlines")}</strong>
           </div>
         </summary>
-        <p className="settings-note">{t("A booking card is filled with its lesson type's colour, which you set on the lesson type itself. These two are the outlines it can wear on top: a border once the lesson is done, and a ring around the card while a bay is held for it. They sit on different edges, so a completed lesson with a live bay shows both.")}</p>
+        <p className="settings-note">{t("A booking card is filled with its {serviceSingular} type's colour, which you set on the {serviceSingular} type itself. These two are the outlines it can wear on top: a border once the {serviceSingular} is done, and a ring around the card while a {resourceSingular} is held for it. They sit on different edges, so a completed {serviceSingular} with a live {resourceSingular} shows both.", lowerTerminology())}</p>
         <div className="calendar-colour-fields">
           {calendarColorFields.map(({ key, label, hint }) => (
             <label className="calendar-colour-field" key={key}>

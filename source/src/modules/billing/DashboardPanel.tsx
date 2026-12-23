@@ -13,6 +13,8 @@ import { AlertTriangle, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { ClaritySettings } from "../shared/ClarityIcons";
 import { Loading } from "../shared/Loading";
 import { t } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 type Unit = "money" | "count";
 type Shape = "series" | "breakdown";
@@ -24,16 +26,16 @@ type MetricMeta = { id: string; group: Group; label: string; help: string; unit:
 
 /** Mirrors DASHBOARD_METRICS in netlify/functions/_shared/dashboard-metrics.mts. */
 const METRICS: MetricMeta[] = [
-  { id: "lesson-value-completed", group: "financial", unit: "money", shape: "series", label: t("Lesson value: completed"), help: t("What lessons already taught are worth at their lesson type's price.") },
-  { id: "lesson-value-future", group: "financial", unit: "money", shape: "series", label: t("Lesson value: booked ahead"), help: t("What upcoming booked lessons are worth.") },
+  { id: "lesson-value-completed", group: "financial", unit: "money", shape: "series", get label() { return t("{serviceSingular} value: completed", { serviceSingular: activeTerminology().serviceSingular }); }, get help() { return t("What completed {servicePlural} are worth at their {serviceSingular} type's price.", { servicePlural: activeTerminology().servicePlural.toLowerCase(), serviceSingular: activeTerminology().serviceSingular.toLowerCase() }); } },
+  { id: "lesson-value-future", group: "financial", unit: "money", shape: "series", get label() { return t("{serviceSingular} value: booked ahead", { serviceSingular: activeTerminology().serviceSingular }); }, get help() { return t("What upcoming booked {servicePlural} are worth.", { servicePlural: activeTerminology().servicePlural.toLowerCase() }); } },
   { id: "invoices", group: "financial", unit: "money", shape: "series", label: t("Invoices"), help: t("Sent, paid and overdue invoices, by issue date.") },
   { id: "transactions", group: "financial", unit: "money", shape: "series", label: t("Transaction stream"), help: t("Payments taken at the till and online.") },
-  { id: "bookings", group: "bookings", unit: "count", shape: "series", label: t("Bookings"), help: t("Lessons booked, not counting cancellations or no-shows.") },
-  { id: "no-shows", group: "bookings", unit: "count", shape: "series", label: t("No-shows"), help: t("Lessons marked as a no-show.") },
-  { id: "cancellations", group: "bookings", unit: "count", shape: "series", label: t("Cancellations"), help: t("Lessons cancelled.") },
-  { id: "returning-customers", group: "bookings", unit: "count", shape: "series", label: t("Returning customers"), help: t("Each lesson split into a client's first ever lesson and their returns.") },
+  { id: "bookings", group: "bookings", unit: "count", shape: "series", label: t("Bookings"), get help() { return t("{servicePlural} booked, not counting cancellations or no-shows.", { servicePlural: activeTerminology().servicePlural }); } },
+  { id: "no-shows", group: "bookings", unit: "count", shape: "series", label: t("No-shows"), get help() { return t("{servicePlural} marked as a no-show.", { servicePlural: activeTerminology().servicePlural }); } },
+  { id: "cancellations", group: "bookings", unit: "count", shape: "series", label: t("Cancellations"), get help() { return t("{servicePlural} cancelled.", { servicePlural: activeTerminology().servicePlural }); } },
+  { id: "returning-customers", group: "bookings", unit: "count", shape: "series", label: t("Returning customers"), get help() { return t("Each {serviceSingular} split into a client's first ever {serviceSingular} and their returns.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() }); } },
   { id: "booking-source", group: "bookings", unit: "count", shape: "breakdown", label: t("Booking source"), help: t("Where bookings came from: online, Optix, or made by you or your staff.") },
-  { id: "lesson-types", group: "bookings", unit: "count", shape: "breakdown", label: t("Lesson types"), help: t("Bookings by lesson type.") },
+  { id: "lesson-types", group: "bookings", unit: "count", shape: "breakdown", get label() { return t("{serviceSingular} types", { serviceSingular: activeTerminology().serviceSingular }); }, get help() { return t("Bookings by {serviceSingular} type.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() }); } },
   { id: "product-sales", group: "products", unit: "money", shape: "series", label: t("Product sales"), help: t("What products sold for.") },
   { id: "units-sold", group: "products", unit: "count", shape: "series", label: t("Units sold"), help: t("How many products sold.") },
   { id: "top-products", group: "products", unit: "money", shape: "breakdown", label: t("Top products"), help: t("The best-selling products by value.") },
@@ -45,7 +47,7 @@ const SERIES_LABELS: Record<string, string> = {
   New: t("New"),
   Returning: t("Returning"),
   "Online booking": t("Online booking"),
-  "Coach or staff": t("Coach or staff"),
+  get "Coach or staff"() { return t("{staffSingular} or staff", { staffSingular: activeTerminology().staffSingular }); },
   Other: t("Other"),
 };
 
@@ -385,7 +387,7 @@ function ScreenBody({
       ? results.reduce((sum, result) => sum + (result?.previousTotal ?? 0), 0)
       : null;
     if (screen.metricIds.length > 1) {
-      note = t("These can overlap. One lesson can count as lesson value, appear on an invoice and be paid at the till, so this total may count it more than once.");
+      note = t("These can overlap. One {serviceSingular} can count as {serviceSingular} value, appear on an invoice and be paid at the till, so this total may count it more than once.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() });
     }
   } else if (screen.kind === "compare") {
     series = results.map((result, index) => ({
@@ -747,7 +749,7 @@ function DashboardSettings({
               {draft.financialTotal && overlapRisk ? (
                 <p className="dash-warning" role="note">
                   <AlertTriangle size={16} />
-                  {t("These can overlap. One lesson can count as lesson value, appear on an invoice and be paid at the till, so this total may count it more than once.")}
+                  {t("These can overlap. One {serviceSingular} can count as {serviceSingular} value, appear on an invoice and be paid at the till, so this total may count it more than once.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}
                 </p>
               ) : null}
             </>

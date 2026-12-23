@@ -40,6 +40,8 @@ import { tapToPayName, tenderLabel, useTapToPay, type PosTender, type TapState }
 import { addToBasket, basketTotal, describeBasket, isLowStock, lineTotal, round2, setBasketQuantity } from "./stockMath";
 import type { BasketLine } from "./stockMath";
 import { t, tn, readerLocale } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 export type PosCheckoutModalProps = {
   context: PosCheckoutContext;
@@ -182,14 +184,14 @@ export function PosCheckoutModal({
   // Credits that exist but do not cover this lesson do not grey it out: the
   // list underneath says which pass covers what, which is the question.
   const passUnavailableReason = !canSettleByPass
-    ? t("Passes pay for a booked lesson")
+    ? t("Passes pay for a booked {serviceSingular}", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })
     : passBalance === 0 && !passOptions.length
       ? t("No credits left")
       : "";
   const passCoverageNote =
     canSettleByPass && !passUnavailableReason && passOptions.length > 0 && !usablePassOptions.length
       ? passBalance
-        ? tn(passBalance, "1 credit, not for this lesson", "{count} credits, none for this lesson")
+        ? tn(passBalance, "1 credit, not for this {serviceSingular}", "{count} credits, none for this {serviceSingular}", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })
         : t("No credits left")
       : "";
   const linesTotal = basketTotal(lines);
@@ -1003,7 +1005,7 @@ export function PosCheckoutModal({
                   ))}
                   {!usablePassOptions.length ? (
                     <p className="field-help">
-                      {t("None of their passes covers this lesson. Change what a pass covers from the Passes tab on their profile, or pay another way.")}
+                      {t("None of their passes covers this {serviceSingular}. Change what a pass covers from the Passes tab on their profile, or pay another way.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}
                     </p>
                   ) : null}
                   {passId ? (

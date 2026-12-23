@@ -408,13 +408,13 @@ export function useCalendarController(app: CalendarControllerInputs) {
       client: groupSessionContext ? groupSessionContext.service.name : item.client || item.title,
       service: groupSessionContext
         ? t("Group Session · {booked}/{capacity} booked", { booked: groupSessionContext.bookedCount, capacity: groupSessionContext.capacity })
-        : service?.name ?? t("Golf lesson"),
+        : service?.name ?? app.terms.serviceSingular,
       time: `${dateForSlot(itemWeek(item), item.day).toLocaleDateString(activeLocale(), { weekday: "long", month: "short", day: "numeric" })}, ${formatRange(item.start, item.duration)}`,
       venue: bookingLocationShortDisplay(calendarItemLocation(item, service ?? undefined, locations, coachAccount)) || coachAccount.venueShortName || coachAccount.venueName,
       phone: groupSessionContext ? "" : item.phone || "",
       email: groupSessionContext ? "" : item.email || "",
       clientEmailStatus: latestClientEmail ? notificationStatusLabel(latestClientEmail) : t("No client email receipt yet"),
-      coachEmailStatus: latestCoachEmail ? notificationStatusLabel(latestCoachEmail) : t("No coach receipt yet"),
+      coachEmailStatus: latestCoachEmail ? notificationStatusLabel(latestCoachEmail) : t("No {staffSingular} receipt yet", { staffSingular: app.terms.staffSingular.toLowerCase() }),
       adminEmailStatus: latestAdminEmail ? notificationStatusLabel(latestAdminEmail) : t("No admin receipt yet"),
     });
   }
@@ -1107,7 +1107,7 @@ export function useCalendarController(app: CalendarControllerInputs) {
     const locationId = quickCreate.locationId || "";
     if (!coachId || !locationId) {
       setQuickCreate((current) =>
-        current ? { ...current, error: coachId ? "Choose a location." : "Choose a coach." } : current,
+        current ? { ...current, error: coachId ? t("Choose a location.") : t("Choose a {staffSingular}.", { staffSingular: app.terms.staffSingular.toLowerCase() }) } : current,
       );
       return null;
     }
@@ -1193,7 +1193,7 @@ export function useCalendarController(app: CalendarControllerInputs) {
       id: newCalendarItemId("block"),
       kind: "block",
       accountId: activeAccountId,
-      title: locationOnly ? t("Location unavailable") : t("Coach unavailable"),
+      title: locationOnly ? t("Location unavailable") : t("{staffSingular} unavailable", { staffSingular: app.terms.staffSingular }),
       coachId: blockCoachId,
       locationId: blockLocationId,
       coach: blockCoachId ? bookingCoachSnapshotFor(blockCoachId, coachProfiles) : undefined,

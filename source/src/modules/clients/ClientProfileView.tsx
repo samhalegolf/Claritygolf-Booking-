@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, ExternalLink, GitMerge, MapPin, Phone, Plus, Trash2, X } from "lucide-react";
 import { Suspense, useRef, useState } from "react";
 import { readerLocale, t, tn } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 import { formatMoney } from "../../lib/money";
 import { PaidTag } from "../billing/PaidTag";
 import { posMethodLabel } from "../billing/terminal";
@@ -99,6 +100,7 @@ export function ClientProfileView({ clientProfile }: { clientProfile: ClientProf
   const showPassBalance =
     Boolean(selectedClient) && !selectedClient?.id.startsWith("appointment-") && clientPassesLoadState === "loaded";
   const passBalance = passBalanceSummary(clientPasses);
+  const terms = activeTerminology();
 
   return (
     <div className="details-overlay client-profile-overlay" role="presentation" onPointerDown={closeClientModal}>
@@ -312,7 +314,7 @@ export function ClientProfileView({ clientProfile }: { clientProfile: ClientProf
                 type="button"
                 aria-selected={clientProfileTab === "notes"}
               >
-                <ClarityBookingPages size={16} />{t("Lesson notes")}</button>
+                <ClarityBookingPages size={16} />{t("{serviceSingular} notes", { serviceSingular: terms.serviceSingular })}</button>
               <button
                 className={clientProfileTab === "notifications" ? "active" : ""}
                 onClick={() => setClientProfileTab("notifications")}
@@ -349,7 +351,7 @@ export function ClientProfileView({ clientProfile }: { clientProfile: ClientProf
                       <div className="profile-history-row" key={appointment.id}>
                         <div>
                           <strong>{service?.name ?? appointment.title}</strong>
-                          <span>{appointment.kind === "appointment" ? t("Booked lesson") : t("Blocked time")}</span>
+                          <span>{appointment.kind === "appointment" ? t("Booked {serviceSingular}", { serviceSingular: terms.serviceSingular.toLowerCase() }) : t("Blocked time")}</span>
                           {appointment.kind === "appointment" &&
                             appointment.status !== "cancelled" &&
                             (() => {
@@ -381,16 +383,16 @@ export function ClientProfileView({ clientProfile }: { clientProfile: ClientProf
                   {selectedClient && (
                     <div className="lesson-notes-window">
                       <div>
-                        <strong>{t("Lesson Notes")}</strong>
-                        <span>{t("Start something fresh, or open the player profile for older records.")}</span>
+                        <strong>{t("{serviceSingular} Notes", { serviceSingular: terms.serviceSingular })}</strong>
+                        <span>{t("Start something fresh, or open the {customerSingular} profile for older records.", { customerSingular: terms.customerSingular.toLowerCase() })}</span>
                       </div>
                       <div className="lesson-quick-actions">
                         <button
                           type="button"
                           className="icon-button"
                           onClick={() => openNotesForClient(selectedClient)}
-                          title={t("Add lesson note")}
-                          aria-label={t("Add lesson note")}
+                          title={t("Add {serviceSingular} note", { serviceSingular: terms.serviceSingular.toLowerCase() })}
+                          aria-label={t("Add {serviceSingular} note", { serviceSingular: terms.serviceSingular.toLowerCase() })}
                         >
                           <Plus size={16} />
                           <ClarityBookingPages size={15} />
@@ -416,7 +418,7 @@ export function ClientProfileView({ clientProfile }: { clientProfile: ClientProf
                           className="outline-button"
                           onClick={() => openNotesForClient(selectedClient)}
                         >
-                          <ClarityProfile size={15} />{t("Player profile")}</button>
+                          <ClarityProfile size={15} />{t("{customerSingular} profile", { customerSingular: terms.customerSingular })}</button>
                       </div>
                     </div>
                   )}
@@ -526,7 +528,7 @@ export function ClientProfileView({ clientProfile }: { clientProfile: ClientProf
                         <strong>{row.sale.description || row.sale.receiptNumber}</strong>
                         <span>
                           {row.sale.receiptNumber} · {posMethodLabel(row.sale)}
-                          {row.sale.isLessonPass ? t(" · Lesson pass") : ""}
+                          {row.sale.isLessonPass ? t(" · {serviceSingular} pass", { serviceSingular: terms.serviceSingular }) : ""}
                         </span>
                       </div>
                       <em>{`${formatMoney(row.sale.amount, row.sale.currency)} · ${row.sale.status} · ${transactionDateLabel(row.date)}`}</em>

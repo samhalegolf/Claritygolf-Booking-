@@ -9,6 +9,7 @@
 import { useState } from "react";
 
 import { t, tn } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 import { apiFetch } from "../auth/apiFetch";
 import { formatDate } from "./format";
 
@@ -104,6 +105,8 @@ export function PlayerMemberships({
   const visiblePlans = canBuy ? plans : [];
   if (!memberships.length && !visiblePlans.length) return null;
 
+  const terms = activeTerminology();
+
   return (
     <section className="player-portal-section">
       <h2>{memberships.length ? t("Your membership") : t("Memberships")}</h2>
@@ -130,7 +133,7 @@ export function PlayerMemberships({
               ) : null}
               <span className="player-portal-pass-meta">
                 {m.status === "paused"
-                  ? t("Paused. Talk to your coach to pick it back up.")
+                  ? t("Paused. Talk to your {staffSingular} to pick it back up.", { staffSingular: terms.staffSingular.toLowerCase() })
                   : m.cancelAtPeriodEnd && m.currentPeriodEnd
                     ? t("Ends {date}. You won't be charged again.", { date: formatDate(m.currentPeriodEnd) })
                     : m.nextChargeAt
@@ -146,7 +149,7 @@ export function PlayerMemberships({
                 </span>
               ) : m.outstandingCents > 0 && m.collection === "manual" ? (
                 <span className="player-portal-pass-meta">
-                  {t("{amount} to pay your coach.", { amount: money(m.outstandingCents, m.currency) })}
+                  {t("{amount} to pay your {staffSingular}.", { amount: money(m.outstandingCents, m.currency), staffSingular: terms.staffSingular.toLowerCase() })}
                 </span>
               ) : null}
               <div className="player-portal-membership-actions">

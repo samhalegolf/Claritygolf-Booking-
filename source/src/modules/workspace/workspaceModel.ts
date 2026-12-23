@@ -16,6 +16,8 @@ import {
   type AccountLimits,
   type AccountPlanKey,
 } from "../../../netlify/functions/_shared/plan-catalog.mts";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 // The plan catalogue is shared with the functions (plan-catalog.mts). Re-exported
 // so the rest of the app keeps reading it from the workspace model.
@@ -195,7 +197,7 @@ export const defaultCalendarColors: CalendarColorSettings = {
 
 export const calendarColorFields: { key: keyof CalendarColorSettings; label: string; hint: string }[] = [
   { key: "statusCompleted", label: t("Completed"), hint: t("Card border") },
-  { key: "statusBayBooked", label: t("Bay booked"), hint: t("Outer ring") },
+  { key: "statusBayBooked", get label() { return t("{resourceSingular} booked", { resourceSingular: activeTerminology().resourceSingular }); }, hint: t("Outer ring") },
 ];
 
 export const defaultBrandSettings: BrandSettings = {

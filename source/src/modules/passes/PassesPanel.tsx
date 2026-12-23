@@ -14,7 +14,10 @@ import { Loading } from "../shared/Loading";
 import { invoicedSessions } from "./invoicedSessions";
 import { passBalanceSummary } from "./passBalance";
 import { t, tn, readerLocale } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 import type { BundleItem } from "../services/serviceModel";
+
+/** The business's own words, read at render time. */
 
 export type PassAllocation = {
   id: string;
@@ -740,7 +743,7 @@ export function PassesPanel({
                           placeholder={
                             adjustDirection === "add"
                               ? t("Comped after the rained-out session")
-                              : t("Lesson on the 4th, never booked in")
+                              : t("{serviceSingular} on the 4th, never booked in", { serviceSingular: activeTerminology().serviceSingular })
                           }
                         />
                       </label>

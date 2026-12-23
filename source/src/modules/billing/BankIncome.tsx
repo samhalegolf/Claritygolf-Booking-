@@ -23,6 +23,8 @@ import { Loading } from "../shared/Loading";
 import { BankAutoApprove } from "./BankAutoApprove";
 import { AddToBusinessModal, BusinessTag } from "./BusinessProfiles";
 import type { BillingBusinessTag, BillingIncomeCategory } from "./types";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 type ReconcileSuggestion = {
   invoiceId: string;
@@ -538,7 +540,7 @@ export function IncomeCategories({ taxName, onToast }: { taxName: string; onToas
           <h2>{t("Income Categories")}</h2>
         </div>
       </div>
-      <p className="field-help">{t("Categories for bank money approved as income (Coaching, Card takings, Interest). Bank money has no tax breakdown, so each category says whether it includes {taxName}. Uncategorised income is counted with none.", { taxName })}</p>
+      <p className="field-help">{t("Categories for bank money approved as income ({servicePlural}, Card takings, Interest). Bank money has no tax breakdown, so each category says whether it includes {taxName}. Uncategorised income is counted with none.", { servicePlural: activeTerminology().servicePlural, taxName })}</p>
       <div className="billing-catalog-editor">
         <label className="settings-field">
           <span>{t("Name")}</span>
@@ -546,7 +548,7 @@ export function IncomeCategories({ taxName, onToast }: { taxName: string; onToas
             className="w-name"
             value={editor.name}
             onChange={(event) => setEditor({ ...editor, name: event.target.value })}
-            placeholder={t("e.g. Coaching")}
+            placeholder={t("e.g. {servicePlural}", { servicePlural: activeTerminology().servicePlural })}
           />
         </label>
         <label className="csv-import-header-toggle">

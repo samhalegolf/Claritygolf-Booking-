@@ -3,6 +3,9 @@
 // (_shared/rewards.mts), and this module only carries it.
 
 import { t, tn } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
+
+/** The business's own words, read at render time. */
 
 export type RewardTrigger = "lessons_completed" | "amount_spent";
 
@@ -74,7 +77,7 @@ export function triggerLabel(
 ) {
   return program.trigger === "amount_spent"
     ? t("Every {amount} spent", { amount: formatMoney(program.threshold / 100) })
-    : tn(program.threshold, "Every completed lesson", "Every {count} completed lessons");
+    : tn(program.threshold, "Every completed {serviceSingular}", "Every {count} completed {servicePlural}", { serviceSingular: activeTerminology().serviceSingular.toLowerCase(), servicePlural: activeTerminology().servicePlural.toLowerCase() });
 }
 
 /** What one reward is: "1 credit" on whatever it covers. */

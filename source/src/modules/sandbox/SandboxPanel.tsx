@@ -27,6 +27,7 @@ import {
 } from "./sandboxApi";
 import "./sandbox.css";
 import { t } from "../../lib/i18n";
+import { lowerTerminology } from "../../lib/activeMarket";
 
 // Only inside the sandbox, so a live workspace never downloads it.
 const MarketProfileBuilder = lazy(() => import("./MarketProfileBuilder"));
@@ -79,7 +80,7 @@ export default function SandboxPanel({ onMarketChange }: SandboxPanelProps = {})
 
   return (
     <>
-      <p className="sandbox-panel__lede">{t("Your tenant test space: a brand-new business on Clarity, walled off from this one. It starts empty — no lesson types, no hours, no integrations — and has its own booking page, so you can set it up and book into it the way a new coach would. Nothing from this workspace shows up in it.")}</p>
+      <p className="sandbox-panel__lede">{t("Your tenant test space: a brand-new business on Clarity, walled off from this one. It starts empty — no {serviceSingular} types, no hours, no integrations — and has its own booking page, so you can set it up and book into it the way a new business would. Nothing from this workspace shows up in it.", lowerTerminology())}</p>
 
       {status.sandbox ? (
         <>
@@ -127,7 +128,7 @@ export default function SandboxPanel({ onMarketChange }: SandboxPanelProps = {})
               </select>
             </label>
           </div>
-          <p className="sandbox-panel__note">{t("Everyone on this business shares this one sandbox. Dropping to a smaller plan keeps anything already over its limit and refuses the next one — the same thing a coach who downgrades sees.")}</p>
+          <p className="sandbox-panel__note">{t("Everyone on this business shares this one sandbox. Dropping to a smaller plan keeps anything already over its limit and refuses the next one — the same thing a business that downgrades sees.")}</p>
           {/* The industry builder edits the account it runs in, so it is only
               offered from inside the sandbox -- never against the live one. */}
           {status.inSandbox ? (
@@ -153,7 +154,7 @@ export default function SandboxPanel({ onMarketChange }: SandboxPanelProps = {})
               {busy ? t("Creating…") : t("Create sandbox")}
             </button>
           </div>
-          <p className="sandbox-panel__note">{t("It starts with your country, timezone and currency and two demo players. Everything else you set up yourself, through the real screens.")}</p>
+          <p className="sandbox-panel__note">{t("It starts with your country, timezone and currency and two demo {customerPlural}. Everything else you set up yourself, through the real screens.", lowerTerminology())}</p>
         </>
       )}
 

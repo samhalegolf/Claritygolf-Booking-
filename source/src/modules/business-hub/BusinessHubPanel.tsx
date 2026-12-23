@@ -44,6 +44,7 @@ import {
   type IconComponent,
 } from "../shared/ClarityIcons";
 import { t } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 
 /** Where a card sends you. The profile owns no forms of its own. */
 export type ProfileTarget =
@@ -118,7 +119,7 @@ export function OwnerIdentityCard({
           ))}
         </div>
       </div>
-      <button className="bh-gear" onClick={onOpenCoaches} title={t("Settings › Business › Coaches")} type="button">
+      <button className="bh-gear" onClick={onOpenCoaches} title={t("Settings › Business › {staffPlural}", { staffPlural: activeTerminology().staffPlural })} type="button">
         <ClaritySettings size={16} />
       </button>
     </article>
@@ -164,14 +165,17 @@ const SECTION_ORDER = [
 ];
 
 /** The section names as they read on screen. The keys above stay English. */
-const SECTION_LABELS: Record<string, string> = {
+function sectionLabel(name: string): string | undefined {
+  const labels: Record<string, string> = {
   Calendar: t("Calendar"),
   "Resource booking": t("Resource booking"),
   Storage: t("Storage"),
   Accounting: t("Accounting"),
   "Customer experience": t("Customer experience"),
-  "Player portal": t("Player portal"),
-};
+  "Player portal": t("{customerSingular} portal", { customerSingular: activeTerminology().customerSingular }),
+  };
+  return labels[name];
+}
 
 const SECTION_ICONS: Record<string, IconComponent> = {
   Calendar: ClarityCalendar,
@@ -187,7 +191,7 @@ function SectionTitle({ name }: { name: string }) {
   return (
     <h3>
       {Icon ? <Icon size={14} /> : null}
-      {SECTION_LABELS[name] || name}
+      {sectionLabel(name) || name}
     </h3>
   );
 }
@@ -417,7 +421,7 @@ export function BusinessHubPanel({ profile, internalJobs, onOpen, hiddenIntegrat
             {section.external.map((card) => {
               const state = stateOf(card);
               const connected = state !== "unset";
-              const job = JOB_BY_CATEGORY[card.category] || SECTION_LABELS[section.name] || section.name;
+              const job = JOB_BY_CATEGORY[card.category] || sectionLabel(section.name) || section.name;
               // Before it exists the card is the job; once it exists the
               // provider's own name is the more useful label.
               const title = connected ? card.label : job;

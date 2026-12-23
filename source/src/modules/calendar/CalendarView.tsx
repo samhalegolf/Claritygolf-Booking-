@@ -204,12 +204,12 @@ export function CalendarView({ calendar }: { calendar: CalendarController }) {
         {calendarSaveStatus === "failed" && (
           <div className="calendar-save-warning">
             {calendarSaveFailureKind === "delete"
-              ? t("The delete didn't go through, so the lesson was put back on the calendar. Delete it again to retry.")
+              ? t("The delete didn't go through, so the {serviceSingular} was put back on the calendar. Delete it again to retry.", { serviceSingular: terms.serviceSingular.toLowerCase() })
               : t("Your latest change was not saved. Please try again; the app will retry when you make another change.")}
           </div>
         )}
         {effectiveCalendarPerspective === "location" && !locationCalendarCoachGroups.length ? (
-          <div className="calendar-save-warning">{t("No active coaches are assigned to this location yet.")}</div>
+          <div className="calendar-save-warning">{t("No active {staffPlural} are assigned to this location yet.", { staffPlural: terms.staffPlural.toLowerCase() })}</div>
         ) : null}
         {effectiveCalendarPerspective === "location" && locationCalendarCoachGroups.length && !locationCalendarHasAppointments ? (
           <div className="calendar-save-warning">{t("No appointments at this location for the selected week.")}</div>
@@ -266,7 +266,7 @@ export function CalendarView({ calendar }: { calendar: CalendarController }) {
                         {offset === 0 &&
                         effectiveCalendarPerspective === "location" &&
                         locationCalendarCoachGroups.length ? (
-                          <div className="location-coach-columns" aria-label={t("Coach columns")}>
+                          <div className="location-coach-columns" aria-label={t("{staffSingular} columns", { staffSingular: terms.staffSingular })}>
                             {locationCalendarCoachGroups.map((coach) => (
                               <em key={coach.coachId || coach.name}>
                                 <span>{coach.displayName || coach.name}</span>
@@ -446,10 +446,10 @@ export function CalendarView({ calendar }: { calendar: CalendarController }) {
                 groupSessionContext ? t("Group Session") : item.client || item.title,
                 groupSessionContext
                   ? t("Booked: {booked}/{capacity}", { booked: groupSessionContext.bookedCount, capacity: groupSessionContext.capacity })
-                  : service?.name ?? (item.kind === "block" ? t("Blocked time") : t("Lesson")),
+                  : service?.name ?? (item.kind === "block" ? t("Blocked time") : terms.serviceSingular),
                 formatRange(item.start, item.duration),
                 latestClientEmail ? t("Client email: {status}", { status: notificationStatusLabel(latestClientEmail) }) : "",
-                latestCoachEmail ? t("Coach email: {status}", { status: notificationStatusLabel(latestCoachEmail) }) : "",
+                latestCoachEmail ? t("{staffSingular} email: {status}", { staffSingular: terms.staffSingular, status: notificationStatusLabel(latestCoachEmail) }) : "",
                 latestAdminEmail ? t("Admin email: {status}", { status: notificationStatusLabel(latestAdminEmail) }) : "",
 
               ].filter(Boolean);
@@ -564,7 +564,7 @@ export function CalendarView({ calendar }: { calendar: CalendarController }) {
                         : item.kind === "block" && isLocationOnlyBlock(item)
                           ? t("Location unavailable")
                           : item.kind === "block" && isCoachLocationBlock(item)
-                            ? t("Coach unavailable")
+                            ? t("{staffSingular} unavailable", { staffSingular: terms.staffSingular })
                             : service?.name ?? t("Busy")}
                     </span>
                     <em>

@@ -17,6 +17,9 @@ import { Plus, Search } from "lucide-react";
 import type { BillingCatalogItem } from "../billing/types";
 import { cleanBundleItems, isBundle, type BundleItem, type BundleItemKind, type Service } from "../services/serviceModel";
 import { t } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
+
+/** The business's own words, read at render time. */
 
 export type BundleDraft = {
   id: string;
@@ -220,7 +223,7 @@ function BundleEditor({
           maxLength={120}
           required
           onChange={(event) => set("name", event.target.value)}
-          placeholder={t("e.g. 5 Lessons + Swing Review + Glove")}
+          placeholder={t("e.g. 5 {servicePlural} + Product", { servicePlural: activeTerminology().servicePlural })}
         />
       </label>
       <label className="pass-field">
@@ -285,7 +288,7 @@ function BundleEditor({
       {draft.sellOnline ? <p className="field-help pass-field-wide">{t("Anyone can buy it from the Shop on your website and pay by card, once Clarity Pay is set up.")}</p> : null}
 
       <p className="field-help pass-field-wide">
-        {t("Selling a bundle gives the client each pass inside it with its own credits, cover and expiry, and a pass for each service with a credit per lesson. Products leave stock when the bundle is sold at the till.")}
+        {t("Selling a bundle gives the client each pass inside it with its own credits, cover and expiry, and a pass for each service with a credit per {serviceSingular}. Products leave stock when the bundle is sold at the till.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}
       </p>
 
       <div className="pass-panel-actions">

@@ -12,6 +12,7 @@ import {
   type ResourceSystem,
 } from "./bookingResourceOutcome";
 import { t } from "./lib/i18n";
+import { lowerTerminology } from "./lib/activeMarket";
 
 /**
  * Resources — the bay this lesson holds in the business's booking system, and
@@ -72,7 +73,7 @@ function loadOutcome(load: LoadState, system: ResourceSystem): ResourceOutcome {
     return {
       tone: "idle",
       title: t("Checking…"),
-      line: t("Reading this lesson's bay booking."),
+      line: t("Reading this {serviceSingular}'s {resourceSingular} booking.", lowerTerminology()),
       details: "",
       canRetry: false,
       needsSystemCheckFirst: false,
@@ -83,7 +84,7 @@ function loadOutcome(load: LoadState, system: ResourceSystem): ResourceOutcome {
     return {
       tone: "error",
       title: t("Signed out"),
-      line: t("Your admin session expired. Sign in again to see this lesson's bay."),
+      line: t("Your admin session expired. Sign in again to see this {serviceSingular}'s {resourceSingular}.", lowerTerminology()),
       details: "",
       canRetry: false,
       needsSystemCheckFirst: false,
@@ -96,8 +97,8 @@ function loadOutcome(load: LoadState, system: ResourceSystem): ResourceOutcome {
     // not a bay that does not exist.
     return {
       tone: "error",
-      title: t("Could not read bay status"),
-      line: t("Clarity could not load this lesson's bay booking. Reload status to try again."),
+      title: t("Could not read {resourceSingular} status", lowerTerminology()),
+      line: t("Clarity could not load this {serviceSingular}'s {resourceSingular} booking. Reload status to try again.", lowerTerminology()),
       details: load.detail,
       canRetry: false,
       needsSystemCheckFirst: false,
@@ -230,7 +231,7 @@ export default function BookingResourcesPanel({ calendarItemId, onBayStatus }: P
   const metaTime = formatTime(
     record?.syncStatus === "synced" ? record?.lastSyncedAt || record?.updatedAt : record?.lastAttemptedAt || record?.updatedAt,
   );
-  const bookLabel = outcome.needsSystemCheckFirst ? t("I've checked {name} — book anyway", { name: system.name }) : t("Book bay");
+  const bookLabel = outcome.needsSystemCheckFirst ? t("I've checked {name} — book anyway", { name: system.name }) : t("Book {resourceSingular}", lowerTerminology());
 
   // Nothing connected and nothing held: there is no bay to talk about.
   if (knownSystem && !knownSystem.connected && !holdsSomething(record) && !busy && !attempt) return null;
@@ -247,13 +248,13 @@ export default function BookingResourcesPanel({ calendarItemId, onBayStatus }: P
       </summary>
       <div className="booking-records-body">
         <div className={`resource-state resource-state--${busy ? "busy" : outcome.tone}`}>
-          <strong>{busy ? t("Booking bay…") : outcome.title}</strong>
+          <strong>{busy ? t("Booking {resourceSingular}…", lowerTerminology()) : outcome.title}</strong>
           {busy ? (
             <p className="resource-state-line">
               <span className="resource-spinner" aria-hidden="true" />
               {slow
                 ? t("Still waiting on {name}. Clarity gives it 25 seconds before it gives up.", { name: system.name })
-                : t("Asking {name} to hold a bay for this lesson.", { name: system.name })}
+                : t("Asking {name} to hold a {resourceSingular} for this {serviceSingular}.", { ...lowerTerminology(), name: system.name })}
             </p>
           ) : (
             <p className="resource-state-line">
@@ -273,7 +274,7 @@ export default function BookingResourcesPanel({ calendarItemId, onBayStatus }: P
         {metaLabel && metaTime ? (
           <p className="resource-meta">
             {metaLabel}: {metaTime}
-            {record?.resourceId && record?.syncStatus !== "synced" ? t(" · last bay tried {record}", { record: bayLabel(record) }) : ""}
+            {record?.resourceId && record?.syncStatus !== "synced" ? t(" · last {resourceSingular} tried {record}", { record: bayLabel(record), resourceSingular: lowerTerminology().resourceSingular }) : ""}
           </p>
         ) : null}
 
@@ -286,7 +287,7 @@ export default function BookingResourcesPanel({ calendarItemId, onBayStatus }: P
               disabled={busy}
               aria-busy={busy}
             >
-              {busy ? t("Booking bay…") : bookLabel}
+              {busy ? t("Booking {resourceSingular}…", lowerTerminology()) : bookLabel}
             </button>
           ) : null}
           <button className="outline-button" type="button" onClick={reloadStatus} disabled={busy || load.kind === "loading"}>

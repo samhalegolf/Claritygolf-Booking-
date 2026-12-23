@@ -48,6 +48,8 @@ import {
   type GiftEmailWording,
 } from "../../../netlify/functions/_shared/gift-card.mts";
 import { DEFAULT_NOTIFICATION_TEMPLATES, GIFT_VOUCHER_MERGE_FIELDS } from "../../../netlify/functions/_shared/notification-templates.mts";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 export type ProductFormValues = {
   id: string;
@@ -526,7 +528,7 @@ export function ProductsPanel({
               ref={nameRef}
               value={form.name}
               onChange={(event) => updateForm("name", event.target.value)}
-              placeholder={t("e.g. Titleist Players glove")}
+              placeholder={t("e.g. Branded cap")}
             />
           </label>
           <label className="settings-field">
@@ -926,7 +928,7 @@ export function ProductsPanel({
           <p className="field-help">
             {view === "vouchers"
               ? t("Name and price is enough to start selling it. Press Enter to save.")
-              : t("Name and price is enough to start selling it. Press Enter to save. Lessons don't belong here - they come from your lesson types.")}
+              : t("Name and price is enough to start selling it. Press Enter to save. {servicePlural} don't belong here - they come from your {serviceSingular} types.", { servicePlural: activeTerminology().servicePlural, serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}
           </p>
         )}
       </article>
@@ -1010,7 +1012,7 @@ export function ProductsPanel({
               <div className={`disclosure-wrap${open ? " is-open" : ""}`} inert={!open}>
                 <div className="disclosure-body product-group-body">
                   {lessons && (
-                    <p className="field-help product-group-note">{t("Your lesson types, priced where they are booked.")}{" "}<button className="link-button" onClick={onEditLessonTypes} type="button">{t("Edit lesson types")}</button>
+                    <p className="field-help product-group-note">{t("Your {serviceSingular} types, priced where they are booked.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}{" "}<button className="link-button" onClick={onEditLessonTypes} type="button">{t("Edit {serviceSingular} types", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}</button>
                     </p>
                   )}
                   <table className="recent-invoices-table product-table">

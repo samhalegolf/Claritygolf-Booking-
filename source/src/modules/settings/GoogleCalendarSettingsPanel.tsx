@@ -9,6 +9,7 @@ import { loadingLabel } from "../shared/Loading";
 import type { Service } from "../services/serviceModel";
 import type { GoogleCalendarActionState, GoogleCalendarDebugEntry, GoogleCalendarDebugLog, GoogleCalendarExportRules, GoogleCalendarImportRule, GoogleCalendarSyncStatus } from "./googleCalendarTypes";
 import type { Dispatch, SetStateAction } from "react";
+import { activeTerminology, lowerTerminology } from "../../lib/activeMarket";
 
 export type GoogleCalendarSettingsPanelProps = {
   googleCalendar: GoogleCalendarSyncStatus;
@@ -78,6 +79,8 @@ export function GoogleCalendarSettingsPanel(props: GoogleCalendarSettingsPanelPr
     disconnectGoogleCalendar,
     refreshGoogleCalendarDebugLog,
   } = props;
+  const terms = activeTerminology();
+  const lc = lowerTerminology(terms);
   return (
     <SettingsGroup id="google-calendar" icon={ClarityCalendarSync} section="booking" title={t("Google Calendar")}>
       <div className="data-card wide cp-google-calendar-body">
@@ -198,7 +201,7 @@ export function GoogleCalendarSettingsPanel(props: GoogleCalendarSettingsPanelPr
             </div>
           </summary>
 
-          <p className="google-calendar-source-intro">{t("Clarity only imports Google events that match a rule below. Name the source — \"Golf HQ Portal\" — list the spellings that identify it, and Clarity will match them against the event's organiser, title, description and location. Add keywords to narrow it further; leave them blank to take everything from that source.")}</p>
+          <p className="google-calendar-source-intro">{t("Clarity only imports Google events that match a rule below. Name the source — \"Partner Portal\" — list the spellings that identify it, and Clarity will match them against the event's organiser, title, description and location. Add keywords to narrow it further; leave them blank to take everything from that source.")}</p>
 
           {googleCalendar.sourceListError ? (
             <p className="gcal-debug-error" role="alert">
@@ -268,7 +271,7 @@ export function GoogleCalendarSettingsPanel(props: GoogleCalendarSettingsPanelPr
                         className="gcal-rule-name"
                         type="text"
                         value={rule.name}
-                        placeholder={t("Source name, e.g. Golf HQ Portal")}
+                        placeholder={t("Source name, e.g. Partner Portal")}
                         disabled={busy}
                         onChange={(event) => updateGoogleCalendarImportRule(rule.id, { name: event.target.value })}
                       />
@@ -288,7 +291,7 @@ export function GoogleCalendarSettingsPanel(props: GoogleCalendarSettingsPanelPr
                       <input
                         type="text"
                         value={rule.aliases}
-                        placeholder={t("Golf HQ, golfhq.com, bookings@golfhq.co.nz")}
+                        placeholder={t("Partner, partner.com, bookings@partner.com")}
                         disabled={busy}
                         onChange={(event) => updateGoogleCalendarImportRule(rule.id, { aliases: event.target.value })}
                       />
@@ -300,7 +303,7 @@ export function GoogleCalendarSettingsPanel(props: GoogleCalendarSettingsPanelPr
                       <input
                         type="text"
                         value={rule.keywords}
-                        placeholder={t("lesson, fitting")}
+                        placeholder={t("consultation, fitting")}
                         disabled={busy}
                         onChange={(event) => updateGoogleCalendarImportRule(rule.id, { keywords: event.target.value })}
                       />
@@ -398,7 +401,7 @@ export function GoogleCalendarSettingsPanel(props: GoogleCalendarSettingsPanelPr
               <span>{t("Selective event export")}</span>
               <strong>
                 {[
-                  googleCalendarExport.lessons ? t("Lessons") : "",
+                  googleCalendarExport.lessons ? terms.servicePlural : "",
                   googleCalendarExport.blocks ? t("Blocked time") : "",
                   googleCalendarExport.unavailable ? t("Unavailable hours") : "",
                 ]
@@ -413,10 +416,10 @@ export function GoogleCalendarSettingsPanel(props: GoogleCalendarSettingsPanelPr
           <div className="gcal-rule-toggles">
             {(
               [
-                ["lessons", t("Lessons")],
+                ["lessons", terms.servicePlural],
                 ["blocks", t("Blocked time")],
                 ["unavailable", t("Unavailable hours")],
-                ["clientDetails", t("Client name, phone and email on lessons")],
+                ["clientDetails", t("Client name, phone and email on {servicePlural}", lc)],
               ] as const
             ).map(([key, label]) => (
               <label className="google-calendar-source-toggle" key={key}>
@@ -433,7 +436,7 @@ export function GoogleCalendarSettingsPanel(props: GoogleCalendarSettingsPanelPr
 
           {googleCalendarExport.lessons && services.length ? (
             <div className="gcal-rule-field">
-              <span>{t("Lesson types sent")}</span>
+              <span>{t("{serviceSingular} types sent", { serviceSingular: terms.serviceSingular })}</span>
               <div className="gcal-rule-calendars">
                 {services.map((service) => (
                   <label className="gcal-rule-calendar" key={service.id}>

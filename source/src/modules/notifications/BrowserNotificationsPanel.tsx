@@ -65,7 +65,7 @@ function BrowserNotificationsPanel() {
         <ClarityNotifications size={24} />
       </div>
 
-      <p className="field-help">{t("Pop-ups next to your browser when a client books, moves or cancels a lesson, and when a booking arrives from a system you've connected. They work with the browser closed. Turn them on separately on each device you want alerted.")}</p>
+      <p className="field-help">{t("Pop-ups next to your browser when a client books, moves or cancels, and when a booking arrives from a system you've connected. They work with the browser closed. Turn them on separately on each device you want alerted.")}</p>
 
       {status === null ? (
         <p className="field-help">{t("Checking this browser…")}</p>

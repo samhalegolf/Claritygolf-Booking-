@@ -22,6 +22,7 @@ import {
 } from "./sandboxApi";
 import "./sandbox.css";
 import { t } from "../../lib/i18n";
+import { lowerTerminology } from "../../lib/activeMarket";
 
 export type SandboxBarProps = {
   /**
@@ -85,7 +86,7 @@ export default function SandboxBar({ liveAccountId = "", viewingAs }: SandboxBar
             disabled={busy}
             onClick={() => run(returnToCoach)}
           >
-            {busy ? t("Returning…") : t("Return to coach")}
+            {busy ? t("Returning…") : t("Return to {staffSingular}", lowerTerminology())}
           </button>
         ) : (
           <>
@@ -99,7 +100,7 @@ export default function SandboxBar({ liveAccountId = "", viewingAs }: SandboxBar
                   if (personId) void run(() => continueAsPlayer(personId));
                 }}
               >
-                <option value="">{t("Choose a player…")}</option>
+                <option value="">{t("Choose {customerSingular}…", lowerTerminology())}</option>
                 {players.map((player) => (
                   <option key={player.id} value={player.id}>
                     {player.name || player.email || player.id}
@@ -113,7 +114,7 @@ export default function SandboxBar({ liveAccountId = "", viewingAs }: SandboxBar
               disabled={busy}
               onClick={() => void openPicker()}
             >
-              {players ? t("Cancel") : t("Continue as player")}
+              {players ? t("Cancel") : t("Continue as {customerSingular}", lowerTerminology())}
             </button>
             <button
               type="button"

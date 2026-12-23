@@ -13,6 +13,7 @@ import { ArrowLeft, Camera, Phone, Trash2 } from "lucide-react";
 import { ClarityCalendar, ClarityEmail, ClarityLocations, ClaritySessions, ClaritySettings } from "../shared/ClarityIcons";
 import { t, tn } from "../../lib/i18n";
 import { CoachAvatar } from "./CoachAvatar";
+import { lowerTerminology } from "../../lib/activeMarket";
 
 /** The coach fields this screen reads and writes. App's CoachProfile satisfies it. */
 export type CoachProfileRecord = {
@@ -233,7 +234,7 @@ export function CoachProfilePanel<T extends CoachProfileRecord>({
               {shown.archived || !shown.active ? <span className="cp-role is-muted">{t("Archived")}</span> : null}
             </div>
             <p className={`cp-bio${shown.bio ? "" : " is-empty"}`}>
-              {shown.bio || (access === "self" ? t("Add a short bio — it is what players read before they book you.") : t("No bio yet."))}
+              {shown.bio || (access === "self" ? t("Add a short bio — it is what {customerPlural} read before they book you.", lowerTerminology()) : t("No bio yet."))}
             </p>
             <div className="cp-facts">
               <div>
@@ -319,7 +320,7 @@ export function CoachProfilePanel<T extends CoachProfileRecord>({
                 value={draft.bio ?? ""}
                 maxLength={600}
                 rows={4}
-                placeholder={t("A few lines about how you coach.")}
+                placeholder={t("A few lines about how you work.")}
                 onChange={(event) => update("bio", event.target.value as T["bio"])}
               />
             </label>
@@ -399,7 +400,7 @@ export function CoachProfilePanel<T extends CoachProfileRecord>({
           <header className="cp-card-head">
             <h3>
               <ClarityCalendar size={14} />{t("Next 7 days")}</h3>
-            <span className="cp-week-count">{tn(weekCount, "{count} lesson", "{count} lessons")}
+            <span className="cp-week-count">{tn(weekCount, "{count} {serviceSingular}", "{count} {servicePlural}", lowerTerminology())}
             </span>
             {onOpenCalendar && (
               <button className="text-button" onClick={onOpenCalendar} type="button">{t("Open calendar")}</button>
@@ -445,7 +446,7 @@ export function CoachProfilePanel<T extends CoachProfileRecord>({
             <ClaritySessions size={18} />
             <span>
               <strong>{t("Availability")}</strong>
-              <em>{t("Weekly hours")}{" "}{access === "self" ? "you" : "this " + staffWord}{" "}{t("can be booked")}</em>
+              <em>{access === "self" ? t("Weekly hours you can be booked") : t("Weekly hours this {staffSingular} can be booked", { staffSingular: staffWord })}</em>
             </span>
             <ClaritySettings size={16} />
           </button>

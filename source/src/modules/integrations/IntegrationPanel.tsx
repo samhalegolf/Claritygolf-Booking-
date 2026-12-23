@@ -10,6 +10,7 @@ import {
   type IconComponent,
 } from "../shared/ClarityIcons";
 import { t, tn, readerLocale } from "../../lib/i18n";
+import { activeTerminology, lowerTerminology } from "../../lib/activeMarket";
 
 /**
  * The Developer tab's connection screen.
@@ -454,6 +455,8 @@ export default function IntegrationPanel({ integrationId }: { integrationId: str
   // screens claiming something is wrong.
   const receivesEvents = Boolean(setup?.integration?.capabilities);
   const resourceWord = words.resource;
+  const terms = activeTerminology();
+  const lc = lowerTerminology(terms);
 
   const mappedIds = useMemo(
     () => new Set((integration?.mappings || []).map((row: any) => String(row.workspace_id))),
@@ -771,13 +774,13 @@ export default function IntegrationPanel({ integrationId }: { integrationId: str
           <>
             {integrationError ? <div className="integration-error"><strong>{t("Mapping data is unavailable")}</strong>{integrationError}</div> : null}
             <div className="integration-note">
-              <strong>{t("Inbound lessons")}</strong>
+              <strong>{t("Inbound {servicePlural}", lc)}</strong>
               <span>
                 {mapping
                   ? workspaceName(String(mapping.workspace_id)) !== String(mapping.workspace_id)
                     ? t("{Workspace} {id} ({name}) is recognised; every other {workspace} is ignored.", { Workspace: capitalise(words.workspace), id: String(mapping.workspace_id), name: workspaceName(String(mapping.workspace_id)), workspace: words.workspace })
                     : t("{Workspace} {id} is recognised; every other {workspace} is ignored.", { Workspace: capitalise(words.workspace), id: String(mapping.workspace_id), workspace: words.workspace })
-                  : t("No {workspace} is mapped yet, so nothing is imported.", { workspace: words.workspace })}{" "}{t("Every booking files under the reserved External Booking lesson type — its time comes from {providerLabel}, their label goes in the lesson note, and the customer lands in the external booking clients list unless their email matches an existing client.", { providerLabel })}</span>
+                  : t("No {workspace} is mapped yet, so nothing is imported.", { workspace: words.workspace })}{" "}{t("Every booking files under the reserved External Booking {serviceSingular} type — its time comes from {providerLabel}, their label goes in the {serviceSingular} note, and the customer lands in the external booking clients list unless their email matches an existing client.", { providerLabel, serviceSingular: lc.serviceSingular })}</span>
             </div>
             <div className="integration-grid">
               <label className="toggle">
@@ -786,14 +789,14 @@ export default function IntegrationPanel({ integrationId }: { integrationId: str
                 {capitalise(words.workspace)}
                 <input readOnly value={mapping ? `${mapping.workspace_id}${workspaceName(String(mapping.workspace_id)) !== String(mapping.workspace_id) ? ` · ${workspaceName(String(mapping.workspace_id))}` : ""}` : "Not mapped"} />
               </label>
-              <label>{t("Lesson type")}<input readOnly value="External Booking (automatic)" /></label>
+              <label>{t("{serviceSingular} type", { serviceSingular: terms.serviceSingular })}<input readOnly value="External Booking (automatic)" /></label>
               <label>{t("Clarity location")}<select disabled={!integration} value={mappingDraft.locationId} onChange={(event) => void commitMapping({ locationId: event.target.value })}>
                   <option value="">{t("Select location")}</option>
                   {(integration?.catalog?.locations || []).map((location) => <option key={location.id} value={location.id}>{location.name || location.id}</option>)}
                 </select>
               </label>
-              <label>{t("Coach for these lessons")}<select disabled={!integration} value={mappingDraft.defaultCoachId} onChange={(event) => void commitMapping({ defaultCoachId: event.target.value })}>
-                  <option value="">{t("Choose a coach")}</option>
+              <label>{t("{staffSingular} for these {servicePlural}", { staffSingular: terms.staffSingular, servicePlural: lc.servicePlural })}<select disabled={!integration} value={mappingDraft.defaultCoachId} onChange={(event) => void commitMapping({ defaultCoachId: event.target.value })}>
+                  <option value="">{t("Choose {staffSingular}", lc)}</option>
                   {(integration?.catalog?.coaches || []).map((coach) => <option key={coach.id} value={coach.id}>{coach.displayName || coach.name || coach.id}</option>)}
                 </select>
               </label>
@@ -814,7 +817,7 @@ export default function IntegrationPanel({ integrationId }: { integrationId: str
             <div className="integration-resource-heading">
               <div>
                 <h3>{t("{resourceWord} profiles", { resourceWord: capitalise(resourceWord) })}</h3>
-                <p>{t("Which {resourceWord}s a lesson type may use, in the order Clarity should try them. The list comes from {workspace}s {providerLabel} has actually sent — {length} so far.", { resourceWord, workspace: words.workspace, providerLabel, length: resourceWorkspaces.length })}</p>
+                <p>{t("Which {resourceWord}s a {serviceSingular} type may use, in the order Clarity should try them. The list comes from {workspace}s {providerLabel} has actually sent — {length} so far.", { serviceSingular: lc.serviceSingular, resourceWord, workspace: words.workspace, providerLabel, length: resourceWorkspaces.length })}</p>
               </div>
               <button onClick={() => void commitResources([...profiles, newProfile(profiles.length + 1, resourceWorkspaces.map((workspace) => workspace.id))])} type="button">{t("+ New profile")}</button>
             </div>
@@ -859,7 +862,7 @@ export default function IntegrationPanel({ integrationId }: { integrationId: str
                     </div>
                   </div>
                   <div>
-                    <h4>{t("Lesson types")}</h4>
+                    <h4>{t("{serviceSingular} types", { serviceSingular: terms.serviceSingular })}</h4>
                     <div className="resource-services">
                       {services.length ? services.map((service) => (
                         <label key={service.id}>
@@ -870,7 +873,7 @@ export default function IntegrationPanel({ integrationId }: { integrationId: str
                           />
                           {service.name || service.id}
                         </label>
-                      )) : <p>{t("Lesson types will appear when the settings endpoint is available.")}</p>}
+                      )) : <p>{t("{serviceSingular} types will appear when the settings endpoint is available.", { serviceSingular: terms.serviceSingular })}</p>}
                     </div>
                   </div>
                 </div>
@@ -880,7 +883,7 @@ export default function IntegrationPanel({ integrationId }: { integrationId: str
               <div className="integration-resource-heading">
                 <div>
                   <h3>{t("Auto-book {resourceWord}s", { resourceWord })}</h3>
-                  <p>{t("Ticked lesson types get a {resourceWord} booked automatically once the booking lands on the calendar — whether a client booked it themselves or you added it to the calendar. Needs a profile above; if none is free the booking still goes ahead and the card shows no {resourceWord2}.", { resourceWord, resourceWord2: resourceWord })}</p>
+                  <p>{t("Ticked {serviceSingular} types get a {resourceWord} booked automatically once the booking lands on the calendar — whether a client booked it themselves or you added it to the calendar. Needs a profile above; if none is free the booking still goes ahead and the card shows no {resourceWord2}.", { serviceSingular: lc.serviceSingular, resourceWord, resourceWord2: resourceWord })}</p>
                   <p>{t("Rescheduling moves the {resourceWord} too: the booking is moved in Optix where it can be, and only released and rebooked in another {resourceWord2} when that one is taken at the new time.", { resourceWord, resourceWord2: resourceWord })}</p>
                 </div>
               </div>

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ImagePlus, Link as LinkIcon, Plus, Trash2 } from "l
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { cleanSiteHref, pageHref, pageSlugFromHref, type SiteButton, type SiteImage } from "../../../netlify/functions/_shared/site/document.mts";
+import { activeTerminology } from "../../lib/activeMarket";
 import { t } from "../../lib/i18n";
 import { prepareImage } from "./imagePrep";
 import { uploadSiteImage } from "./siteApi";
@@ -346,7 +347,7 @@ export function ButtonInput({
 }) {
   if (!value) {
     return (
-      <button className="outline-button" type="button" onClick={() => onChange({ label: bookingHref ? t("Book a lesson") : t("Find out more"), href: bookingHref, style: "primary" })}>
+      <button className="outline-button" type="button" onClick={() => onChange({ label: bookingHref ? t("Book a {serviceSingular}", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() }) : t("Find out more"), href: bookingHref, style: "primary" })}>
         <Plus size={16} />
         {label}
       </button>

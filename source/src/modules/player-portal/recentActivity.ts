@@ -1,4 +1,5 @@
 import { t } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 /**
  * "What happened since I last looked."
  *
@@ -76,7 +77,7 @@ export function recentActivityList(sources: Sources, limit = 5): ActivityItem[] 
   if (note) {
     candidates.push({
       tab: "notes",
-      label: note.title ? t("Note: {title}", { title: note.title }) : t("Your coach left a note"),
+      label: note.title ? t("Note: {title}", { title: note.title }) : t("Your {staffSingular} left a note", { staffSingular: activeTerminology().staffSingular.toLowerCase() }),
       at: at(note.updatedAt || note.createdAt),
       unseen: false,
     });

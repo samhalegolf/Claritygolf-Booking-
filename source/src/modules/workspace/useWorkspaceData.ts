@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { resolveMarket } from "../../../netlify/functions/_shared/market-profile.mts";
 import { setActiveRegion } from "../../lib/activeCountry";
-import { publishActiveMarket } from "../../lib/activeMarket";
+import { primeActiveMarket, publishActiveMarket } from "../../lib/activeMarket";
 import { isManagedService } from "../../serviceCatalog";
 import { AvailabilityWindow, CalendarItem, defaultAvailability } from "../calendar/calendarModel";
 import type { Session } from "../auth/session";
@@ -65,6 +65,7 @@ export function useWorkspaceData({ entrySession }: { entrySession: Session }) {
   );
   const terms = market.terminology;
   const capabilities = market.capabilities;
+  primeActiveMarket(market);
   useEffect(() => {
     publishActiveMarket(market);
   }, [market]);

@@ -69,8 +69,13 @@ export function localeFiles() {
     .map((entry) => ({ code: entry.replace(/\.json$/, ""), file: path.join(LOCALES, entry) }));
 }
 
+/**
+ * Which {placeholders} a sentence uses, each named once. How often is the
+ * language's business: English may say "the {serviceSingular}" twice where a
+ * translation needs the word only once.
+ */
 export function placeholders(text) {
-  return [...String(text).matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+  return [...new Set([...String(text).matchAll(/\{(\w+)\}/g)].map((match) => match[1]))].sort();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

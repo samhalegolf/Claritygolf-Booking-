@@ -2,6 +2,7 @@ import { activeLocale } from "../../lib/activeCountry";
 import { t } from "../../lib/i18n";
 import { safeText } from "../../lib/text";
 import { defaultWorkspaceAccountFromCoachAccount } from "../workspace/workspaceModel";
+import { activeTerminology } from "../../lib/activeMarket";
 
 /**
  * Sent-message records (booking confirmations, reminders and the rest) as the
@@ -59,7 +60,7 @@ export type EmailSendResult = {
 };
 
 export function notificationKindLabel(kind = "") {
-  if (kind.includes("coach")) return t("Coach notification");
+  if (kind.includes("coach")) return t("{staffSingular} notification", { staffSingular: activeTerminology().staffSingular });
   if (kind.includes("admin")) return t("Admin notification");
   if (kind.includes("client")) return t("Client email");
   if (kind.includes("reschedule")) return t("Reschedule email");

@@ -19,6 +19,8 @@ import { Search, Trash2 } from "lucide-react";
 import { t, tn } from "../../lib/i18n";
 import { formatMoney } from "../../lib/money";
 import { parseExcludeTerms, ruleWords } from "../../../netlify/functions/_shared/bank-expense-rules.mts";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 type AutoExpenseRule = {
   id: string;
@@ -164,8 +166,8 @@ export function BankAutoApprove({
         </div>
         <p className="field-help">
           {direction === "in"
-            ? t("Type a word your income shows up with on your bank statement, like Coaching. Every word has to be in a transaction for it to be approved as income. A payment that matches one invoice still goes to the invoice. For one particular payer, use its business profile instead.")
-            : t("Type a word your expenses show up with on your bank statement, like Golf or Fitness. Every word has to be in a transaction for it to be approved. For one particular supplier, use its business profile instead.")}
+            ? t("Type a word your income shows up with on your bank statement, like {servicePlural}. Every word has to be in a transaction for it to be approved as income. A payment that matches one invoice still goes to the invoice. For one particular payer, use its business profile instead.", { servicePlural: activeTerminology().servicePlural })
+            : t("Type a word your expenses show up with on your bank statement, like Fuel or Insurance. Every word has to be in a transaction for it to be approved. For one particular supplier, use its business profile instead.")}
         </p>
         <div className="auto-expense-form">
           <label className="auto-expense-search">

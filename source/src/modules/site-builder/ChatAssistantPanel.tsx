@@ -13,6 +13,7 @@ import { RotateCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { ChatAssistant } from "../../../netlify/functions/_shared/chat/settings.mts";
+import { activeTerminology } from "../../lib/activeMarket";
 import { t } from "../../lib/i18n";
 import { Loading } from "../shared/Loading";
 import { AssistantReading } from "./AssistantReading";
@@ -87,7 +88,7 @@ function TryIt({ assistant }: { assistant: ChatAssistant }) {
         </button>
       </form>
       <p className="site-field-help">
-        {t("This is the real assistant, answering from what is on the left, saved or not. A lesson you book, move or cancel here is real, and so are its emails.")}
+        {t("This is the real assistant, answering from what is on the left, saved or not. A {serviceSingular} you book, move or cancel here is real, and so are its emails.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}
       </p>
     </section>
   );
@@ -139,7 +140,7 @@ export default function ChatAssistantPanel({ onToast }: { onToast: (message: str
           <span>{t("Website")}</span>
           <h2>{t("Chat assistant")}</h2>
           <p>
-            {t("A chat bubble in the corner of every page. It answers questions about your lessons and prices, shows free times, and books, moves and cancels lessons. A visitor confirms their email with a code first.")}
+            {t("A chat bubble in the corner of every page. It answers questions about your {servicePlural} and prices, shows free times, and books, moves and cancels {servicePlural}. A visitor confirms their email with a code first.", { servicePlural: activeTerminology().servicePlural.toLowerCase() })}
           </p>
         </div>
       </header>
@@ -161,7 +162,7 @@ export default function ChatAssistantPanel({ onToast }: { onToast: (message: str
                 value={draft.notes}
                 rows={14}
                 maxLength={4000}
-                help={t("Anything a customer might ask that is not in your lesson types: parking, what to bring, your cancellation policy.")}
+                help={t("Anything a customer might ask that is not in your {serviceSingular} types: parking, what to bring, your cancellation policy.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}
                 onChange={(notes) => setDraft({ ...draft, notes })}
               />
               <div className="chat-assistant-save">

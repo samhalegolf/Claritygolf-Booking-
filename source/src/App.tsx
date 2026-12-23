@@ -1511,7 +1511,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     () =>
       SETTINGS_SECTIONS.map((section) =>
         section.key === "services"
-          ? { ...section, label: `${terms.serviceSingular} types` }
+          ? { ...section, label: t("{serviceSingular} types", { serviceSingular: terms.serviceSingular }) }
           : section,
       ),
     [terms.serviceSingular],
@@ -2374,7 +2374,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       { id: "booking-page-notice", title: t("Booking Page notice"), editor: bookingNoticeEditor },
       { id: "booking-page-look-busy", title: t("Look busy"), editor: lookBusyEditor },
       { id: "booking-screen-name", title: t("Booking Page screen name"), editor: bookingScreenNameEditor },
-      { id: "player-booking-embed", title: t("Player portal booking widget"), editor: playerBookingEmbedEditor },
+      { id: "player-booking-embed", title: t("{customerSingular} portal booking widget", { customerSingular: terms.customerSingular }), editor: playerBookingEmbedEditor },
     ],
     [
       regionEditor,
@@ -3400,7 +3400,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         locationById(locations, selectedCalendarLocationId)?.name ||
         defaultLocation.shortName ||
         defaultLocation.name
-      : selectedCalendarCoach?.displayName || selectedCalendarCoach?.name || t("No coach");
+      : selectedCalendarCoach?.displayName || selectedCalendarCoach?.name || t("No {staffSingular}", { staffSingular: terms.staffSingular.toLowerCase() });
   const brandStyle = useMemo(
     () =>
       ({
@@ -3468,7 +3468,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         personId: item.personId || "",
         clientName: item.client.trim(),
         clientEmail: item.email || "",
-        serviceName: service?.name || item.title || "Lesson",
+        serviceName: service?.name || item.title || terms.serviceSingular,
         catalogItemId: serviceId ? `lesson:${serviceId}` : "",
         price,
         startsAt: startsAt.toISOString(),
@@ -3642,19 +3642,19 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     // product -- and any plausible-looking substitute is somebody's name too.
     // Showing the slot is also truer to what this is: a template preview.
     client: "[client name]",
-    coach: coachAccount.coachName || coachAccount.businessName || "your coach",
+    coach: coachAccount.coachName || coachAccount.businessName || t("your {staffSingular}", { staffSingular: terms.staffSingular.toLowerCase() }),
     date: "Thursday, Jun 4",
     duration: emailTemplateService ? `${emailTemplateService.duration} minutes` : "60 minutes",
     firstName: "[first name]",
     price: servicePriceLabel(emailTemplateService),
     action: "booking",
     replyTo: notificationSettings.replyToEmail || coachAccount.contactEmail,
-    service: emailTemplateService?.name ?? "your lesson type",
+    service: emailTemplateService?.name ?? t("your {serviceSingular} type", { serviceSingular: terms.serviceSingular.toLowerCase() }),
     time: emailTemplateService ? formatRange(14 * 60, emailTemplateService.duration) : "2:00 PM-3:00 PM",
     venue: coachAccount.venueShortName || coachAccount.venueName || "your venue",
     // Supplied by variablesFor() on a real send; here so the templates preview
     // reads as a message rather than a sentence with holes in it.
-    coachFirstName: (coachAccount.coachName || coachAccount.businessName || "your coach").split(/\s+/)[0],
+    coachFirstName: (coachAccount.coachName || coachAccount.businessName || t("your {staffSingular}", { staffSingular: terms.staffSingular.toLowerCase() })).split(/\s+/)[0],
     location: coachAccount.venueShortName || coachAccount.venueName || "your venue",
     mapUrl: t("[map link]"),
     bookingUrl: t("[booking page]"),
@@ -4580,7 +4580,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     }
     if (
       !window.confirm(
-        t("Cancel this group lesson session? This only removes this date/time, not the whole lesson type."),
+        t("Cancel this group {serviceSingular} session? This only removes this date/time, not the whole {serviceSingular} type.", { serviceSingular: terms.serviceSingular.toLowerCase() }),
       )
     ) {
       return;
@@ -4787,11 +4787,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             message:
               reason === "new"
                 ? record.errorMessage
-                  ? t("The lesson was booked, but its bay was not: {error}", { error: record.errorMessage })
-                  : t("The lesson was booked, but its bay was not. Use Book bay on the booking card.")
+                  ? t("The {serviceSingular} was booked, but its {resourceSingular} was not: {error}", { serviceSingular: terms.serviceSingular.toLowerCase(), resourceSingular: terms.resourceSingular.toLowerCase(), error: record.errorMessage })
+                  : t("The {serviceSingular} was booked, but its {resourceSingular} was not. Use Book {resourceSingular} on the booking card.", { serviceSingular: terms.serviceSingular.toLowerCase(), resourceSingular: terms.resourceSingular.toLowerCase() })
                 : record.errorMessage
-                  ? t("The lesson was moved, but its bay was not: {error}", { error: record.errorMessage })
-                  : t("The lesson was moved, but its bay was not. Use Book bay on the booking card."),
+                  ? t("The {serviceSingular} was moved, but its {resourceSingular} was not: {error}", { serviceSingular: terms.serviceSingular.toLowerCase(), resourceSingular: terms.resourceSingular.toLowerCase(), error: record.errorMessage })
+                  : t("The {serviceSingular} was moved, but its {resourceSingular} was not. Use Book {resourceSingular} on the booking card.", { serviceSingular: terms.serviceSingular.toLowerCase(), resourceSingular: terms.resourceSingular.toLowerCase() }),
           });
           return;
         }
@@ -5123,7 +5123,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         isValidAppointmentSlot(candidate, undefined, service, { candidateCoachId: coachId, candidateLocationId: locationId }),
       ),
     );
-    if (!free) return choice.coachId || coachIds.length === 1 ? t("That time is already occupied.") : t("No coach is free then.");
+    if (!free) return choice.coachId || coachIds.length === 1 ? t("That time is already occupied.") : t("No {staffSingular} is free then.", { staffSingular: terms.staffSingular.toLowerCase() });
 
     return "";
   }
@@ -5645,7 +5645,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       locationId: selected.locationId,
     });
     if (!option) {
-      setToast({ message: t("That lesson would overlap another appointment.") });
+      setToast({ message: t("That {serviceSingular} would overlap another appointment.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return;
     }
     if (!confirmPastAdminLesson(candidate)) return;
@@ -5745,7 +5745,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     setQuickCreate(null);
     const service = services.find((serviceCandidate) => serviceCandidate.id === booking.serviceId);
     if (!service) {
-      setToast({ message: t("That parked lesson type is no longer available.") });
+      setToast({ message: t("That parked {serviceSingular} type is no longer available.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return false;
     }
     // A shelved lesson still occupies its own row, so it has to be excluded from
@@ -5770,7 +5770,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           coachId: effectiveCalendarPerspective === "coach" ? selectedCalendarCoachId : undefined,
         });
     if (!option) {
-      setToast({ message: t("That spot is not available. The lesson is still on the shelf.") });
+      setToast({ message: t("That spot is not available. The {serviceSingular} is still on the shelf.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return false;
     }
     if (!confirmPastAdminLesson(candidate)) return false;
@@ -5878,10 +5878,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     const sourceItemId = booking.sourceItemId;
     if (sourceItemId) {
       setShelvedItemIds((current) => current.filter((id) => id !== sourceItemId));
-      setToast({ message: t("{client}'s lesson is back where it was.", { client: booking.client }) });
+      setToast({ message: t("{client}'s {serviceSingular} is back where it was.", { serviceSingular: terms.serviceSingular.toLowerCase(), client: booking.client }) });
       return;
     }
-    setToast({ message: t("{client}'s parked lesson was removed.", { client: booking.client }) });
+    setToast({ message: t("{client}'s parked {serviceSingular} was removed.", { serviceSingular: terms.serviceSingular.toLowerCase(), client: booking.client }) });
   }
 
   function moveWeek(delta: number) {
@@ -7167,14 +7167,14 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   function promoteExistingPlayer(client: Pick<Person, "id" | "name" | "email" | "phone">) {
     setPlayerProfilesLocal((current) => addManualPlayer(current, client.id));
     closePlayerAddDialog(client);
-    if (!playerAddForVideoSave) setToast({ message: t("{name} added to player profiles.", { name: client.name }) });
+    if (!playerAddForVideoSave) setToast({ message: t("{name} added to {customerSingular} profiles.", { customerSingular: terms.customerSingular.toLowerCase(), name: client.name }) });
   }
 
   async function createNewPlayer() {
     const name = playerAddNew.name.trim();
     const email = playerAddNew.email.trim();
     if (!name && !email) {
-      setToast({ message: t("A player needs a name or email.") });
+      setToast({ message: t("A {customerSingular} needs a name or email.", { customerSingular: terms.customerSingular.toLowerCase() }) });
       return;
     }
     setPlayerAddSaving(true);
@@ -7196,7 +7196,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         setAuthStatus("guest");
         throw new Error(t("Admin login required"));
       }
-      if (!response.ok) throw new Error(await readApiFailure(response, t("Could not add player.")));
+      if (!response.ok) throw new Error(await readApiFailure(response, t("Could not add {customerSingular}.", { customerSingular: terms.customerSingular.toLowerCase() })));
       const result = (await response.json()) as PeopleUpdateResult;
       if (Array.isArray(result.people)) setPeople(cleanPeople(result.people));
       const person = result.person;
@@ -7204,9 +7204,9 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         setPlayerProfilesLocal((current) => addManualPlayer(current, person.id));
       }
       closePlayerAddDialog(person?.id ? person : null);
-      setToast({ message: name ? t("{name} added to player profiles.", { name }) : t("Player added.") });
+      setToast({ message: name ? t("{name} added to {customerSingular} profiles.", { customerSingular: terms.customerSingular.toLowerCase(), name }) : t("{customerSingular} added.", { customerSingular: terms.customerSingular }) });
     } catch (error) {
-      setToast({ message: error instanceof Error ? error.message : t("Could not add player.") });
+      setToast({ message: error instanceof Error ? error.message : t("Could not add {customerSingular}.", { customerSingular: terms.customerSingular.toLowerCase() }) });
     } finally {
       setPlayerAddSaving(false);
     }
@@ -7337,11 +7337,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     updateLocationResources((resources) => {
       const last = resources.at(-1)?.name ?? "";
       const match = /^(.*?)(\d+)\s*$/.exec(last);
-      const prefix = match ? match[1] : last ? `${last} ` : "Bay ";
+      const prefix = match ? match[1] : last ? `${last} ` : `${terms.resourceSingular} `;
       const startAt = match ? Number(match[2]) + 1 : last ? 2 : 1;
       // New ones are the same kind as the one above them; a first batch of
       // bays is hitting bays.
-      const type = resources.length ? resources.at(-1)?.type ?? "" : "Hitting bay";
+      const type = resources.length ? resources.at(-1)?.type ?? "" : terms.resourceSingular === "Bay" ? "Hitting bay" : "";
       const added = Array.from({ length: Math.max(1, Math.min(20, count)) }, (_, index) => ({
         id: "",
         name: `${prefix}${startAt + index}`,
@@ -7483,7 +7483,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     setOpenCoachId(coachId);
   }
 
-  async function persistCoaches(nextCoaches: CoachProfile[], message = `${terms.staffPlural} saved.`): Promise<boolean> {
+  async function persistCoaches(nextCoaches: CoachProfile[], message = t("{staffPlural} saved.", { staffPlural: terms.staffPlural })): Promise<boolean> {
     const saveVersion = ++coachSaveVersionRef.current;
     beginAdminSave("coaches");
     const isCurrentSave = () => coachSaveVersionRef.current === saveVersion;
@@ -7524,7 +7524,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         });
       }
       if (!response.ok) {
-        const detail = await readApiFailureDetail(response, t("Coach save failed"));
+        const detail = await readApiFailureDetail(response, t("{staffSingular} save failed", { staffSingular: terms.staffSingular }));
         throwWorkspaceSaveFailure("Coach", "PUT /api/coaches", "coach_put_failed", diagnostic, detail);
       }
       failureStage = "coach_put_failed";
@@ -7561,7 +7561,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         });
       }
       if (!coachesResponse.ok) {
-        const detail = await readApiFailureDetail(coachesResponse, t("Coach save failed"));
+        const detail = await readApiFailureDetail(coachesResponse, t("{staffSingular} save failed", { staffSingular: terms.staffSingular }));
         throwWorkspaceSaveFailure("Coach", "GET /api/coaches", "coach_get_failed", diagnostic, detail);
       }
       failureStage = "coach_get_failed";
@@ -7599,7 +7599,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         });
       }
       if (!calendarStateResponse.ok) {
-        const detail = await readApiFailureDetail(calendarStateResponse, t("Coach save failed"));
+        const detail = await readApiFailureDetail(calendarStateResponse, t("{staffSingular} save failed", { staffSingular: terms.staffSingular }));
         throwWorkspaceSaveFailure("Coach", "GET /api/calendar-state", "coach_calendar_state_failed", diagnostic, detail);
       }
       failureStage = "coach_calendar_state_failed";
@@ -7639,7 +7639,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         failureRoute,
         failureStage,
         diagnostic,
-        t("Could not save coaches."),
+        t("Could not save {staffPlural}.", { staffPlural: terms.staffPlural.toLowerCase() }),
       );
       finishDiagnosticTimer(timer, "failed", {
         route: failureRoute,
@@ -7743,7 +7743,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // Past bookings keep their own copy of the coach's name and contact, so an
   // archived coach can be removed for good.
   function deleteCoach(coach: CoachProfile) {
-    const name = coach.displayName || coach.name || "this coach";
+    const name = coach.displayName || coach.name || t("this {staffSingular}", { staffSingular: terms.staffSingular.toLowerCase() });
     if (!window.confirm(t("Delete {name}? Their past bookings keep their name, but this can't be undone.", { name }))) return;
     void persistCoaches(
       coachProfiles.filter((candidate) => candidate.id !== coach.id),
@@ -8057,7 +8057,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         ? Array.from(new Set([...currentScreens, screenId]))
         : currentScreens.filter((candidate) => candidate !== screenId);
       if (current.visibility === "public" && nextScreens.length === 0) {
-        setToast({ message: t("Public lesson types need at least one booking screen.") });
+        setToast({ message: t("Public {serviceSingular} types need at least one booking screen.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
         return current;
       }
       return { ...current, bookingScreenIds: nextScreens };
@@ -8275,7 +8275,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         setCalendarStateVersion(data.updatedAt);
       }
       setToast({
-        message: t("Lesson marked {value}.", { value: status.replace("_", "-") }),
+        message: t("{serviceSingular} marked {value}.", { serviceSingular: terms.serviceSingular, value: status.replace("_", "-") }),
         undo: () => {
           setItems(previousItems);
           void reconcileUndoByUpsert(targetItem, previousItems);
@@ -8318,11 +8318,11 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
 
     const nextService = services.find((service) => service.id === nextServiceId);
     if (!nextService) {
-      setToast({ message: t("That lesson type is no longer available.") });
+      setToast({ message: t("That {serviceSingular} type is no longer available.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return;
     }
     if (isCustomGroupService(selectedService) || isCustomGroupService(nextService)) {
-      setToast({ message: t("Custom group lessons can't be switched here - rebook instead.") });
+      setToast({ message: t("Custom group {servicePlural} can't be switched here - rebook instead.", { servicePlural: terms.servicePlural.toLowerCase() }) });
       return;
     }
 
@@ -8378,7 +8378,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       });
     } catch (error) {
       setItems(previous);
-      setToast({ message: error instanceof Error ? error.message : t("Could not change the lesson type.") });
+      setToast({ message: error instanceof Error ? error.message : t("Could not change the {serviceSingular} type.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
     } finally {
       setLessonTypeChangeState("idle");
     }
@@ -8554,7 +8554,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         expectedStatus: "completed",
         expectedRevision,
         serverStatus: 404,
-        message: t("Lesson was not completed because it could not be found. Reload and try again."),
+        message: t("{serviceSingular} was not completed because it could not be found. Reload and try again.", { serviceSingular: terms.serviceSingular }),
         backendError: "missing_lesson",
       };
       logLessonCompleteDiagnostic("lesson_missing", {
@@ -8596,14 +8596,14 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       const durationMs = Date.now() - startAt;
       if (response.status === 401) {
         setAuthStatus("guest");
-        throw new Error(data.message || t("Admin login expired. Sign in again before completing lessons."));
+        throw new Error(data.message || t("Admin login expired. Sign in again before completing {servicePlural}.", { servicePlural: terms.servicePlural.toLowerCase() }));
       }
       if (!response.ok) {
         const diagnostic = lessonCompleteDiagnosticFromResponse(
           itemId,
           response.status,
           data,
-          t("Lesson completion failed."),
+          t("{serviceSingular} completion failed.", { serviceSingular: terms.serviceSingular }),
           {
             expectedRevision,
             backendRevision: data.backendUpdatedAt || data.updatedAt || "",
@@ -8631,7 +8631,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           itemId,
           response.status,
           data,
-          data.message || t("Lesson completion failed."),
+          data.message || t("{serviceSingular} completion failed.", { serviceSingular: terms.serviceSingular }),
           {
             expectedRevision,
             backendRevision: data.updatedAt || data.backendUpdatedAt || "",
@@ -8657,7 +8657,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           itemId,
           response.status,
           data,
-          t("Lesson completion response was missing the updated item."),
+          t("{serviceSingular} completion response was missing the updated item.", { serviceSingular: terms.serviceSingular }),
           {
             expectedRevision,
             backendRevision: data.updatedAt || data.backendUpdatedAt || "",
@@ -8702,7 +8702,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           durationMs,
         },
       });
-      setToast({ message: t("Lesson marked completed.") });
+      setToast({ message: t("{serviceSingular} marked completed.", { serviceSingular: terms.serviceSingular }) });
       window.setTimeout(() => {
         if (calendarSaveVersionRef.current === completeSaveVersion) {
           setCalendarSaveStatus((current) => (current === "saved" ? "idle" : current));
@@ -8726,7 +8726,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           message:
             error instanceof Error && error.message.includes("Admin login")
               ? error.message
-              : t("Lesson was not completed because calendar data changed. Reload and try again."),
+              : t("{serviceSingular} was not completed because calendar data changed. Reload and try again.", { serviceSingular: terms.serviceSingular }),
         } satisfies LessonCompleteDiagnostic);
       const message = diagnostic.message;
       setItems(previousItems);
@@ -11219,7 +11219,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     void fetchInvoicedBookingIds(payableAppointmentIds);
     setConflictRetryMode(mode);
     setBookingConflict({
-      message: String(data.message || t("Some of these lessons are already on another invoice.")),
+      message: String(data.message || t("Some of these {servicePlural} are already on another invoice.", { servicePlural: terms.servicePlural.toLowerCase() })),
       conflicts: (data.conflicts || [])
         .map((conflict) => ({
           bookingId: String(conflict?.bookingId || ""),
@@ -11239,7 +11239,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     }
     const item = items.find((entry) => entry.id === bookingId);
     if (item) return `${item.title}${item.client ? ` - ${item.client}` : ""}`;
-    return t("A lesson on this invoice");
+    return t("A {serviceSingular} on this invoice", { serviceSingular: terms.serviceSingular.toLowerCase() });
   }
 
   // Save the current invoice. "draft" keeps it a draft; "publish" commits it
@@ -11688,10 +11688,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         finishDiagnosticTimer(timer, "failed", {
           httpStatus: response.status,
           errorCode: "SERVICE_SAVE_VERIFY_MISSING",
-          humanMessage: t("Custom group lesson settings did not persist."),
+          humanMessage: t("Custom group {serviceSingular} settings did not persist.", { serviceSingular: terms.serviceSingular.toLowerCase() }),
           objectId: expectedServiceId || "",
         });
-        throw new Error(t("Custom group lesson settings did not persist. Reload and try again."));
+        throw new Error(t("Custom group {serviceSingular} settings did not persist. Reload and try again.", { serviceSingular: terms.serviceSingular.toLowerCase() }));
       }
       if (serviceSaveVersionRef.current !== saveVersion) return;
       setServices(persistedServices);
@@ -11716,7 +11716,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     } catch (error) {
       if (serviceSaveVersionRef.current !== saveVersion) return;
       setServiceSaveState("error");
-      const reason = error instanceof Error ? error.message : t("Could not save lesson types.");
+      const reason = error instanceof Error ? error.message : t("Could not save {serviceSingular} types.", { serviceSingular: terms.serviceSingular.toLowerCase() });
       finishDiagnosticTimer(timer, "failed", {
         errorCode: reason.includes("Admin login") ? "AUTH_SESSION_MISSING" : "SERVICE_SAVE_FAILED",
         humanMessage: reason,
@@ -11743,7 +11743,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
 
   function saveEditedService() {
     if (!serviceEditor.name.trim()) {
-      setToast({ message: t("Give the lesson type a name before saving.") });
+      setToast({ message: t("Give the {serviceSingular} type a name before saving.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return;
     }
     const blankField = serviceNumberFieldsShown(serviceEditor).find((field) => {
@@ -11754,7 +11754,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       const priceField = blankField === "price" || blankField === "basePrice" || blankField === "extraPersonPrice";
       setToast({
         message: priceField
-          ? t("Enter a price before saving. Use 0 for a free lesson.")
+          ? t("Enter a price before saving. Use 0 for a free {serviceSingular}.", { serviceSingular: terms.serviceSingular.toLowerCase() })
           : t("Fill in every number before saving."),
       });
       return;
@@ -11778,25 +11778,25 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             : "",
     };
     if (!editableEditor.coachIds.length) {
-      setToast({ message: t("Choose at least one coach for this lesson type.") });
+      setToast({ message: t("Choose at least one {staffSingular} for this {serviceSingular} type.", { staffSingular: terms.staffSingular.toLowerCase(), serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return;
     }
     const needsLocation =
       editableEditor.lessonFormat !== "package" && editableEditor.lessonFormat !== "video-review";
     if (needsLocation && activeLocationList.length && !editableEditor.locationIds.length) {
-      setToast({ message: t("Choose at least one location for this lesson type.") });
+      setToast({ message: t("Choose at least one location for this {serviceSingular} type.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return;
     }
     const hasPublicScreen = (editableEditor.bookingScreenIds ?? []).length > 0;
     if (editableEditor.visibility === "public" && !hasPublicScreen) {
-      setToast({ message: t("Public lesson types must be assigned to at least one booking screen.") });
+      setToast({ message: t("Public {serviceSingular} types must be assigned to at least one booking screen.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return;
     }
     // A package whose credits cover no lesson type cannot be spent on anything,
     // so selling one takes money for nothing. The player shop already refuses to
     // list one; catching it here means it never gets as far as a shelf.
     if (editableEditor.lessonFormat === "package" && !editableEditor.coversAllServices && !passCoverageList(editableEditor).length) {
-      setToast({ message: t("Choose which lesson type this package covers before saving it.") });
+      setToast({ message: t("Choose which {serviceSingular} type this package covers before saving it.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return;
     }
     const stableServiceId = editingServiceId || editableEditor.id || generateServiceDraftId();
@@ -11829,7 +11829,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     const hasRealBookings = serviceHasRealBookings(service);
     if (hasRealBookings) {
       setPendingServiceAction(null);
-      setToast({ message: t("This lesson type has existing bookings. Remove or reassign those bookings before deleting it.") });
+      setToast({ message: t("This {serviceSingular} type has existing bookings. Remove or reassign those bookings before deleting it.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return;
     }
 
@@ -12134,14 +12134,14 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         setAuthStatus("guest");
         throw new Error(t("Admin login required"));
       }
-      if (!response.ok) throw new Error(await readApiFailure(response, t("Coach account save failed")));
+      if (!response.ok) throw new Error(await readApiFailure(response, t("{staffSingular} account save failed", { staffSingular: terms.staffSingular })));
       const saved = (await response.json()) as Partial<CoachAccount>;
       applyCoachAccount(saved);
-      setToast({ message: t("Coach account saved.") });
+      setToast({ message: t("{staffSingular} account saved.", { staffSingular: terms.staffSingular }) });
       return cleanCoachAccount(saved);
     } catch (error) {
       setCoachAccount(draft);
-      const message = error instanceof Error ? error.message : t("Could not save coach account.");
+      const message = error instanceof Error ? error.message : t("Could not save {staffSingular} account.", { staffSingular: terms.staffSingular.toLowerCase() });
       setToast({ message });
       throw new Error(message);
     }
@@ -12505,7 +12505,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         return;
       }
       if (!response.ok || !data.ok) {
-        setToast({ message: data.message || t("Could not add that sender as a player.") });
+        setToast({ message: data.message || t("Could not add that sender as a {customerSingular}.", { customerSingular: terms.customerSingular.toLowerCase() }) });
         return;
       }
       await refreshPortalPlayers();
@@ -12518,7 +12518,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         await navigator.clipboard?.writeText(data.inviteUrl).catch(() => {});
         setToast({ message: t("Added. Email is not set up, so the invite link is on your clipboard.") });
       } else {
-        setToast({ message: t("{who} was added to your players.", { who }) });
+        setToast({ message: t("{who} was added to your {customerPlural}.", { customerPlural: terms.customerPlural.toLowerCase(), who }) });
       }
     } catch {
       setToast({ message: t("Could not reach the booking server.") });
@@ -12625,12 +12625,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     const confirmed = window.confirm(
       hasPortalLogin
         ? t(
-            "Permanently delete {person}? This deletes their bookings, practice blocks, videos and lesson notes, and their login (including Clarity Caddy if they use it). This cannot be undone and no email is sent.",
-            { person: personLabel },
+            "Permanently delete {person}? This deletes their bookings, practice blocks, videos and {serviceSingular} notes, and their login (including Clarity Caddy if they use it). This cannot be undone and no email is sent.",
+            { serviceSingular: terms.serviceSingular.toLowerCase(), person: personLabel },
           )
         : t(
-            "Permanently delete {person}? This deletes their bookings, practice blocks, videos and lesson notes. This cannot be undone and no email is sent.",
-            { person: personLabel },
+            "Permanently delete {person}? This deletes their bookings, practice blocks, videos and {serviceSingular} notes. This cannot be undone and no email is sent.",
+            { serviceSingular: terms.serviceSingular.toLowerCase(), person: personLabel },
           ),
     );
     if (!confirmed) return;
@@ -12955,7 +12955,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       if (brandSaveVersionRef.current !== saveVersion) return;
       applyBrandSettings(saved);
       setBrandSaveState("saved");
-      if (!options.silent) setToast({ message: t("Coach logo colours applied to the booking UI.") });
+      if (!options.silent) setToast({ message: t("Logo colours applied to the booking UI.") });
       window.setTimeout(() => {
         if (brandSaveVersionRef.current === saveVersion) setBrandSaveState("idle");
       }, 1600);
@@ -12980,7 +12980,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     event.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setToast({ message: t("Choose an image file for the coach logo.") });
+      setToast({ message: t("Choose an image file for the logo.") });
       return;
     }
     try {
@@ -13517,7 +13517,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             playerId: client.id,
             playerName: client.name,
             lessonId: link.lessonId || "",
-            title: link.title || (source === "voice" ? t("Voice lesson note") : t("Lesson note")),
+            title: link.title || (source === "voice" ? t("Voice {serviceSingular} note", { serviceSingular: terms.serviceSingular.toLowerCase() }) : t("{serviceSingular} note", { serviceSingular: terms.serviceSingular })),
             body: cleanBody,
             source,
           },
@@ -13527,13 +13527,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         setAuthStatus("guest");
         throw new Error(t("Admin login required"));
       }
-      if (!response.ok) throw new Error(await readApiFailure(response, t("Lesson note save failed")));
+      if (!response.ok) throw new Error(await readApiFailure(response, t("{serviceSingular} note save failed", { serviceSingular: terms.serviceSingular })));
       const data = (await response.json()) as NotesResult;
       if (Array.isArray(data.notes)) setLessonNotes(cleanLessonNotes(data.notes));
-      setToast({ message: t("Lesson note saved.") });
+      setToast({ message: t("{serviceSingular} note saved.", { serviceSingular: terms.serviceSingular }) });
       return true;
     } catch (error) {
-      setToast({ message: error instanceof Error ? error.message : t("Could not save lesson note.") });
+      setToast({ message: error instanceof Error ? error.message : t("Could not save {serviceSingular} note.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
       return false;
     } finally {
       setLessonNoteBusy(false);
@@ -13553,12 +13553,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         setAuthStatus("guest");
         throw new Error(t("Admin login required"));
       }
-      if (!response.ok) throw new Error(await readApiFailure(response, t("Lesson note delete failed")));
+      if (!response.ok) throw new Error(await readApiFailure(response, t("{serviceSingular} note delete failed", { serviceSingular: terms.serviceSingular })));
       const data = (await response.json()) as NotesResult;
       if (Array.isArray(data.notes)) setLessonNotes(cleanLessonNotes(data.notes));
-      setToast({ message: t("Lesson note deleted.") });
+      setToast({ message: t("{serviceSingular} note deleted.", { serviceSingular: terms.serviceSingular }) });
     } catch (error) {
-      setToast({ message: error instanceof Error ? error.message : t("Could not delete lesson note.") });
+      setToast({ message: error instanceof Error ? error.message : t("Could not delete {serviceSingular} note.", { serviceSingular: terms.serviceSingular.toLowerCase() }) });
     } finally {
       setLessonNoteBusy(false);
     }
@@ -13797,7 +13797,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             ? t("Deleted booking reappeared after backend refetch. Stale cache or persistence verification failed.")
             : code === "BOOKING_DELETE_RELOAD_FAILED"
               ? t("The booking delete could not be verified because the calendar reload failed.")
-              : t("The delete didn't reach the server, so the lesson is back on the calendar. Delete it again to retry.");
+              : t("The delete didn't reach the server, so the {serviceSingular} is back on the calendar. Delete it again to retry.", { serviceSingular: terms.serviceSingular.toLowerCase() });
 
       // Roll the optimistic removal back: the server still has the lesson, so
       // the calendar must show it again. Guarded on the save version so a
@@ -14057,7 +14057,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     : !googleCalendar.configured
       ? t("Needs OAuth credentials")
       : !googleCalendar.connected
-        ? t("Not connected. Link a Google account to send lessons to its calendar.")
+        ? t("Not connected. Link a Google account to send {servicePlural} to its calendar.", { servicePlural: terms.servicePlural.toLowerCase() })
         : googleCalendar.lastSyncStatus === "failed"
           ? googleCalendar.lastSyncError || t("Last sync failed")
           : `${googleCalendar.accountEmail || t("Google account")} · ${googleSyncTimeLabel(googleCalendar.lastSyncAt)}`;
@@ -14368,7 +14368,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       {selected.kind === "appointment" && !selected.readOnly && !isExternallyOwned(selected) ? (
         <div className="booking-lesson-type">
           <select
-            aria-label={t("Lesson type")}
+            aria-label={t("{serviceSingular} type", { serviceSingular: terms.serviceSingular })}
             value={selected.serviceId ?? ""}
             disabled={lessonTypeChangeState === "saving"}
             onChange={(event) => void changeSelectedLessonType(event.target.value)}
@@ -14376,7 +14376,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             {/* An archived or deleted type still has to render its own booking,
                 otherwise the select would silently show the wrong lesson. */}
             {!lessonTypeOptions.some((service) => service.id === selected.serviceId) && (
-              <option value={selected.serviceId ?? ""}>{selectedService?.name ?? t("Lesson")}</option>
+              <option value={selected.serviceId ?? ""}>{selectedService?.name ?? terms.serviceSingular}</option>
             )}
             {lessonTypeOptions.map((service) => (
               <option key={service.id} value={service.id}>{t("{name} - {duration} min", { name: service.name, duration: service.duration })}</option>
@@ -14518,7 +14518,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       {selected.kind === "appointment" && (
         <div className="lesson-status-panel">
           <span>{t("Status")}</span>
-          <div className="lesson-status-options" role="group" aria-label={t("Lesson status")}>
+          <div className="lesson-status-options" role="group" aria-label={t("{serviceSingular} status", { serviceSingular: terms.serviceSingular })}>
             {(["booked", "completed", "cancelled", "no_show"] as BookingStatus[]).map((status) => (
               <button
                 className={(selected.status ?? "booked") === status ? "active" : ""}
@@ -14584,16 +14584,16 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   onClick={() => openPlayerProfileVideos(selectedPerson)}
                   type="button"
                 >
-                  <ClarityProfile size={16} />{t("Player profile")}</button>
+                  <ClarityProfile size={16} />{t("{customerSingular} profile", { customerSingular: terms.customerSingular })}</button>
               ) : null}
             </div>
             {selectedPerson ? null : (
-              <p className="booking-profile-hint">{t("Saving a note or a recording adds this booking to clients and gives them a player profile.")}</p>
+              <p className="booking-profile-hint">{t("Saving a note or a recording adds this booking to clients and gives them a {customerSingular} profile.", { customerSingular: terms.customerSingular.toLowerCase() })}</p>
             )}
             <Suspense fallback={<Loading what={t("notes")} />}>
               <ClarityVoiceTextPanel
-                fieldLabel={t("Lesson note")}
-                placeholder={t("Type or dictate a note for this lesson.")}
+                fieldLabel={t("{serviceSingular} note", { serviceSingular: terms.serviceSingular })}
+                placeholder={t("Type or dictate a note for this {serviceSingular}.", { serviceSingular: terms.serviceSingular.toLowerCase() })}
                 onCommit={(text) => saveSelectedBookingNote(text)}
               />
             </Suspense>
@@ -14658,7 +14658,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   </p>
                 ))
               ) : (
-                <p className="booking-email-record muted">{t("No email receipts recorded for this lesson yet.")}</p>
+                <p className="booking-email-record muted">{t("No email receipts recorded for this {serviceSingular} yet.", { serviceSingular: terms.serviceSingular.toLowerCase() })}</p>
               )}
             </div>
           </div>
@@ -14710,7 +14710,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           <button
             className="primary-button"
             onClick={() => shelveSelectedForMove()}
-            title={t("Park this lesson on the shelf, then tap its new time")}
+            title={t("Park this {serviceSingular} on the shelf, then tap its new time", { serviceSingular: terms.serviceSingular.toLowerCase() })}
           >
             <GripVertical size={16} />{t("Move")}</button>
         )}
@@ -14721,7 +14721,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               ? t("Remove Block")
               : isExternallyOwned(selected)
                 ? t("Remove from Clarity")
-                : t("Cancel Lesson")}
+                : t("Cancel {serviceSingular}", { serviceSingular: terms.serviceSingular })}
         </button>
       </div>
     </>
@@ -15114,7 +15114,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         id: "locations",
         category: "Calendar",
         label: t("Locations & availability"),
-        summary: t("Where you coach, and when."),
+        summary: t("Where you work, and when."),
         path: t("Settings › Booking › Availability"),
         target: { kind: "settings", tab: "booking", group: "availability" },
         facts: [
@@ -15300,10 +15300,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     const state = stripeStatus?.route === "clarity_pay" ? "on" : clarityPaySetup === "pending" ? "pending" : "off";
     const summary =
       state === "on"
-        ? t("Cards at the till, on invoices and in the player portal.")
+        ? t("Cards at the till, on invoices and in the {customerSingular} portal.", { customerSingular: terms.customerSingular.toLowerCase() })
         : state === "pending"
           ? t("Your setup isn't finished yet.")
-          : t("Take cards at the till, on invoices and in the player portal.");
+          : t("Take cards at the till, on invoices and in the {customerSingular} portal.", { customerSingular: terms.customerSingular.toLowerCase() });
     const facts: Array<[string, string]> = [
       [t("Status"), state === "on" ? t("On") : state === "pending" ? t("In progress") : t("Not set up")],
     ];
@@ -15913,7 +15913,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               <h2>{t("Expense Categories")}</h2>
             </div>
           </div>
-          <p className="field-help">{t("Optional categories for logging expenses (Range fees, Coaching supplies, Travel, Software, etc). Every expense can also be left Uncategorised.")}</p>
+          <p className="field-help">{t("Optional categories for logging expenses (Venue fees, Supplies, Travel, Software, etc). Every expense can also be left Uncategorised.")}</p>
           <div className="billing-catalog-editor">
             <label className="settings-field">
               <span>{t("Name")}</span>
@@ -15921,7 +15921,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                 className="w-name"
                 value={expenseCategoryEditor.name}
                 onChange={(event) => setExpenseCategoryEditor((current) => ({ ...current, name: event.target.value }))}
-                placeholder={t("e.g. Range fees")}
+                placeholder={t("e.g. Venue fees")}
               />
             </label>
             <button
@@ -16460,7 +16460,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             </div>
             <ClarityPassesCredits size={24} />
           </div>
-          <p className="field-help">{t("Every pass this business has issued and who holds it. A pass is spent from the lesson checkout, so a holder with credits left pays with it there.")}</p>
+          <p className="field-help">{t("Every pass this business has issued and who holds it. A pass is spent from the {serviceSingular} checkout, so a holder with credits left pays with it there.", { serviceSingular: terms.serviceSingular.toLowerCase() })}</p>
           <Suspense fallback={<Loading what={t("passes")} />}>
             <IssuedPassesPanel
               passes={issuedPasses}
@@ -16492,7 +16492,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             </div>
             <Inbox size={24} />
           </div>
-          <p className="field-help">{t("A pass sold outside Clarity arrives as a product name and a buyer, neither of which says how many credits it is worth or, always, who bought it. Nothing is issued or attached automatically — a wrong package hands somebody the wrong number of lessons, and nothing downstream can tell.")}</p>
+          <p className="field-help">{t("A pass sold outside Clarity arrives as a product name and a buyer, neither of which says how many credits it is worth or, always, who bought it. Nothing is issued or attached automatically — a wrong package hands somebody the wrong number of {servicePlural}, and nothing downstream can tell.", { servicePlural: terms.servicePlural.toLowerCase() })}</p>
           <Suspense fallback={<Loading what={t("the pass inbox")} />}>
             <PassInboxPanel
               purchases={passInbox.waitingToIssue}
@@ -16793,7 +16793,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                 <GripVertical size={14} />
                 <span>
                   <strong>{flyingBooking.client}</strong>
-                  <em>{services.find((candidate) => candidate.id === flyingBooking.serviceId)?.name ?? t("Lesson")}</em>
+                  <em>{services.find((candidate) => candidate.id === flyingBooking.serviceId)?.name ?? terms.serviceSingular}</em>
                 </span>
               </div>
             )}
@@ -16820,7 +16820,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                     <GripVertical size={14} />
                     <span>
                       <strong>{booking.client}</strong>
-                      <em>{service?.name ?? t("Lesson")}</em>
+                      <em>{service?.name ?? terms.serviceSingular}</em>
                     </span>
                     <button
                       className="dock-remove"
@@ -16871,7 +16871,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             </div>
             <div className="item-content">
               <strong>{floatingItem.title}</strong>
-              <span>{floatingService?.name ?? t("Lesson")}</span>
+              <span>{floatingService?.name ?? terms.serviceSingular}</span>
               <em>{formatRange(floatingItem.start, floatingItem.duration)}</em>
             </div>
           </article>
@@ -17291,7 +17291,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                       </div>
                       <ClarityBookingPages size={24} />
                     </div>
-                    <p>{t("Manual invoice entry is ready, with lesson type, package, product, and completed-booking line sources.")}</p>
+                    <p>{t("Manual invoice entry is ready, with {serviceSingular} type, package, product, and completed-booking line sources.", { serviceSingular: terms.serviceSingular.toLowerCase() })}</p>
                     <button className="primary-button" onClick={startNewInvoice} type="button">
                       <Plus size={16} />{t("New Invoice")}</button>
                   </article>
@@ -17352,7 +17352,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                               <span>
                                 <strong>{item.client || item.title}</strong>
                                 <em>
-                                  {service?.name ?? t("Lesson")} - {days[item.day].label}, {formatTime(item.start)}
+                                  {service?.name ?? terms.serviceSingular} - {days[item.day].label}, {formatTime(item.start)}
                                 </em>
                               </span>
                               {alreadyInvoiced ? (
@@ -17387,7 +17387,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                             : t("All completed bookings have already been settled.")}
                         </p>
                       ) : (
-                        <p>{t("No completed bookings yet. Mark a lesson completed from the appointment details panel.")}</p>
+                        <p>{t("No completed bookings yet. Mark a {serviceSingular} completed from the appointment details panel.", { serviceSingular: terms.serviceSingular.toLowerCase() })}</p>
                       )}
                     </div>
                     {pullableCompletedAppointments.length > 6 && (
@@ -17722,7 +17722,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   </div>
                   <Package size={24} />
                 </div>
-                <p className="field-help">{t("Put passes, services and products together for one price, like 5 lessons, a swing review and a glove. The client gets a pass for each pass type and service, and the till takes the products off stock.")}</p>
+                <p className="field-help">{t("Put passes, services and products together for one price, like 5 {servicePlural} and a product. The client gets a pass for each pass type and service, and the till takes the products off stock.", { servicePlural: terms.servicePlural.toLowerCase() })}</p>
                 <Suspense fallback={<Loading what={t("bundles")} />}>
                   <BundlesList
                     services={services}
@@ -17896,7 +17896,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                               <td>{transactionDateLabel(row.date)}</td>
                               <td>
                                 {row.sale.description}
-                                {row.sale.isLessonPass && <span className="pos-lesson-tag">{t("Lesson pass")}</span>}
+                                {row.sale.isLessonPass && <span className="pos-lesson-tag">{t("{serviceSingular} pass", { serviceSingular: terms.serviceSingular })}</span>}
                                 {(row.sale.vouchers?.length ?? 0) > 0 && (
                                   <span className="pos-voucher-codes">
                                     {row.sale.vouchers?.map((voucher) => (
@@ -18227,9 +18227,9 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               {availabilitySettingsPanel}
               {googleCalendarSettingsPanel}
               {isAdminUser ? (
-                <SettingsGroup id="resource-system" icon={ClarityFacilitiesRooms} section="booking" title={t("Bay & room system")}>
+                <SettingsGroup id="resource-system" icon={ClarityFacilitiesRooms} section="booking" title={t("{resourceSingular} & room system", { resourceSingular: terms.resourceSingular })}>
                   <div className="data-card wide">
-                    <Suspense fallback={<Loading what={t("the bay and room system")} />}>
+                    <Suspense fallback={<Loading what={t("the {resourceSingular} and room system", { resourceSingular: terms.resourceSingular.toLowerCase() })} />}>
                       <ResourceSystemPanel canEdit={isAdminUser} />
                     </Suspense>
                   </div>
@@ -18641,8 +18641,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             onPointerDown={(event) => event.stopPropagation()}
           >
             <div className="panel-header">
-              <span>{pendingServiceAction.mode === "archive" ? t("Archive Lesson Type") : t("Permanent Delete")}</span>
-              <button className="icon-button small" onClick={closeServiceActionModal} aria-label={t("Close lesson type action")} type="button">
+              <span>{pendingServiceAction.mode === "archive" ? t("Archive {serviceSingular} Type", { serviceSingular: terms.serviceSingular }) : t("Permanent Delete")}</span>
+              <button className="icon-button small" onClick={closeServiceActionModal} aria-label={t("Close {serviceSingular} type action", { serviceSingular: terms.serviceSingular.toLowerCase() })} type="button">
                 <X size={17} />
               </button>
             </div>
@@ -18653,8 +18653,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             </h2>
             <p>
               {pendingServiceAction.mode === "archive"
-                ? t("This will hide the lesson type from active settings and public booking screens, but existing client records and old bookings will keep their lesson name.")
-                : t("This removes the lesson type completely. Only use this for test or unused lesson types with no client records.")}
+                ? t("This will hide the {serviceSingular} type from active settings and public booking screens, but existing client records and old bookings will keep their {serviceSingular} name.", { serviceSingular: terms.serviceSingular.toLowerCase() })
+                : t("This removes the {serviceSingular} type completely. Only use this for test or unused {serviceSingular} types with no client records.", { serviceSingular: terms.serviceSingular.toLowerCase() })}
             </p>
             <div className="service-delete-actions">
               <button className="outline-button" onClick={closeServiceActionModal} type="button">{t("Cancel")}</button>
@@ -18664,7 +18664,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                 type="button"
               >
                 {pendingServiceAction.mode === "archive" ? <Archive size={16} /> : <Trash2 size={16} />}
-                {pendingServiceAction.mode === "archive" ? t("Archive lesson type") : t("Permanently delete")}
+                {pendingServiceAction.mode === "archive" ? t("Archive {serviceSingular} type", { serviceSingular: terms.serviceSingular.toLowerCase() }) : t("Permanently delete")}
               </button>
             </div>
           </aside>

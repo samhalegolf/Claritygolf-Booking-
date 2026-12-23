@@ -100,7 +100,7 @@ export default function LoginScreen({ onSignedIn, onCancel }: LoginScreenProps) 
   // be pointless advice for something they can redo themselves.
   const expiredMessage = isPortalReset
     ? t("That reset link has expired. Go back to sign in and request a new one.")
-    : t("That invite link has expired. Ask your coach to send a new one.");
+    : t("That invite link has expired. Ask the business that invited you to send a new one.");
 
   // An invite link is only worth showing a form for if the token is still good.
   const checkInvite = useCallback(async () => {
@@ -272,7 +272,7 @@ export default function LoginScreen({ onSignedIn, onCancel }: LoginScreenProps) 
         : mode === "invite"
           ? isPortalReset
             ? t("Password Reset")
-            : t("Player Portal")
+            : t("Your Portal")
           : t("Sign In");
 
   const heading =
@@ -290,16 +290,16 @@ export default function LoginScreen({ onSignedIn, onCancel }: LoginScreenProps) 
     mode === "forgot"
       ? t("Enter your email and we will send a reset link.")
       : mode === "reset"
-        ? t("Choose a new password for Clarity Golf Booking.")
+        ? t("Choose a new password for Clarity Booking.")
         : mode === "invite"
           ? inviteEmail
             ? isPortalReset
               ? t("Choose a new password for {email}.", { email: inviteEmail })
               : t("Choose a password for {email}.", { email: inviteEmail })
             : isPortalReset
-              ? t("Choose a new password for your player portal.")
-              : t("Choose a password for your player portal.")
-          : t("Sign in to your Clarity Golf account.");
+              ? t("Choose a new password for your portal.")
+              : t("Choose a password for your portal.")
+          : t("Sign in to your Clarity Booking account.");
 
   const onSubmit =
     mode === "forgot"
@@ -333,10 +333,10 @@ export default function LoginScreen({ onSignedIn, onCancel }: LoginScreenProps) 
       <form className="login-card" onSubmit={onSubmit}>
         <div className="brand">
           <div className="brand-mark">
-            <img src="/assets/clarity-golf-logo-208.webp" alt={t("Clarity Golf")} width={208} height={208} />
+            <img src="/assets/clarity-golf-logo-208.webp" alt="Clarity" width={208} height={208} />
           </div>
           <div>
-            <strong>{t("Clarity Golf")}</strong>
+            <strong>Clarity</strong>
             <span>{t("Booking System")}</span>
           </div>
         </div>

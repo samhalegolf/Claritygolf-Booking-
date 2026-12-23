@@ -17,6 +17,9 @@ import { Plus } from "lucide-react";
 
 import { isBundle, passCoverageList, type Service } from "../services/serviceModel";
 import { t, tn } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
+
+/** The business's own words, read at render time. */
 
 export type PassTypeDraft = {
   id: string;
@@ -196,7 +199,7 @@ function PassTypeEditor({
           maxLength={120}
           required
           onChange={(event) => set("name", event.target.value)}
-          placeholder={t("e.g. 5 x 1 Hour Lessons")}
+          placeholder={t("e.g. 5 x 1 Hour {servicePlural}", { servicePlural: activeTerminology().servicePlural })}
         />
       </label>
       <label className="pass-field">

@@ -10,6 +10,7 @@ import type { AvailabilityConflict } from "../../availabilityConflicts";
 import type { AvailabilityWindow } from "../calendar/calendarModel";
 import type { CoachAccount, CoachProfile } from "../workspace/workspaceModel";
 import type { Dispatch, SetStateAction } from "react";
+import { activeTerminology, lowerTerminology } from "../../lib/activeMarket";
 
 export type AvailabilitySettingsPanelProps = {
   availabilityEditorCoaches: CoachProfile[];
@@ -63,6 +64,8 @@ export function AvailabilitySettingsPanel(props: AvailabilitySettingsPanelProps)
     addAvailabilityWindow,
     saveAvailability,
   } = props;
+  const terms = activeTerminology();
+  const lc = lowerTerminology(terms);
   return (
     <SettingsGroup id="availability" icon={ClaritySessions} section="booking" title={t("Availability")}>
       <div className="availability-layout">
@@ -74,7 +77,7 @@ export function AvailabilitySettingsPanel(props: AvailabilitySettingsPanelProps)
                   availabilityEditorCoaches.find((coach) => coach.id === availabilityEditorCoachId)?.name ||
                   coachAccount.venueName}
               </h2>
-              <p className="availability-coach-hint">{t("Weekly hours this coach can be booked")}{availabilityEditorLocationTabs.length ? t(", one week per location") : ""}{t(". Each location's hours only open bookings there.")}</p>
+              <p className="availability-coach-hint">{t("Weekly hours this {staffSingular} can be booked", lc)}{availabilityEditorLocationTabs.length ? t(", one week per location") : ""}{t(". Each location's hours only open bookings there.")}</p>
             </div>
             <button className="primary-button" onClick={() => void saveAvailability()}>
               {availabilitySaveState === "saving"
@@ -86,7 +89,7 @@ export function AvailabilitySettingsPanel(props: AvailabilitySettingsPanelProps)
           </div>
           {availabilityEditorCoaches.length > 1 ? (
             <div className="availability-coach-picker">
-              <div className="availability-coach-tabs" role="tablist" aria-label={t("Coach")}>
+              <div className="availability-coach-tabs" role="tablist" aria-label={terms.staffSingular}>
                 {availabilityEditorCoaches.map((coach) => {
                   const weekMinutes = availabilityForCoach(accountAvailability, coach.id, activeCoachId)
                     .flat()
@@ -116,7 +119,7 @@ export function AvailabilitySettingsPanel(props: AvailabilitySettingsPanelProps)
                   value=""
                   onChange={(event) => copyAvailabilityFromCoach(event.target.value)}
                 >
-                  <option value="">{t("Choose coach")}</option>
+                  <option value="">{t("Choose {staffSingular}", lc)}</option>
                   {availabilityEditorCoaches
                     .filter((coach) => coach.id !== availabilityEditorCoachId)
                     .map((coach) => (
@@ -160,13 +163,13 @@ export function AvailabilitySettingsPanel(props: AvailabilitySettingsPanelProps)
           {availabilityConflictList.length ? (
             <div className="availability-conflicts" role="alert">
               <strong>
-                {tn(availabilityConflictList.length, "One clash: a coach is down at two locations at once", "{count} clashes: a coach is down at two locations at once")}</strong>
+                {tn(availabilityConflictList.length, "One clash: the same {staffSingular} is down at two locations at once", "{count} clashes: the same {staffSingular} is down at two locations at once", lc)}</strong>
               <ul>
                 {availabilityConflictList.slice(0, 8).map((conflict, index) => {
                   const coach = availabilityEditorCoaches.find((entry) => entry.id === conflict.coachId);
                   return (
                     <li key={index}>
-                      {coach?.displayName || coach?.name || t("Coach")}{" "}{t("· {fullDayNames} {start} – {end} · {locationIds} and {locationIds2}", { fullDayNames: fullDayNames[conflict.day], start: formatTime(conflict.start), end: formatTime(conflict.end), locationIds: availabilityLocationLabel(conflict.locationIds[0]), locationIds2: availabilityLocationLabel(conflict.locationIds[1]) })}</li>
+                      {coach?.displayName || coach?.name || terms.staffSingular}{" "}{t("· {fullDayNames} {start} – {end} · {locationIds} and {locationIds2}", { fullDayNames: fullDayNames[conflict.day], start: formatTime(conflict.start), end: formatTime(conflict.end), locationIds: availabilityLocationLabel(conflict.locationIds[0]), locationIds2: availabilityLocationLabel(conflict.locationIds[1]) })}</li>
                   );
                 })}
               </ul>

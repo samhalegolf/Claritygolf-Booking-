@@ -20,6 +20,8 @@ import type { CoachAccount } from "../workspace/workspaceModel";
 import type { ClarityPayReturn } from "./ClarityPayReturnBanner";
 import type { BillingDiscount, BillingDiscountType, InvoiceSettings, PosPaymentMethod } from "./types";
 import type { Dispatch, SetStateAction } from "react";
+import { activeTerminology } from "../../lib/activeMarket";
+
 const TapToPaySetup = lazy(() =>
   import("./TapToPaySetup").then((module) => ({ default: module.TapToPaySetup })),
 );
@@ -122,15 +124,15 @@ export function BillingSettingsPanel(props: BillingSettingsPanelProps) {
       <SettingsGroup id="billing-card-payments" section="billing" icon={ClarityPayments} title={`${t("Card payments")} · ${stripeStatus?.route === "clarity_pay" ? t("Clarity Pay is on") : stripeStatus?.route === "own_stripe" ? t("Your own Stripe account") : t("Not set up")}`}>
         <p className="field-help">
           {stripeStatus?.route === "clarity_pay" ? (
-            <>{t("Card payments at the till, on invoices and in the player portal go straight to your account ({account}), and Stripe pays them out to your bank. Clarity Pay keeps {fee} of each payment; Stripe's own card fee is separate.", { account: stripeStatus.account, fee: clarityPayFeeLabel(stripeStatus.fee) })}</>
+            <>{t("Card payments at the till, on invoices and in the {customerSingular} portal go straight to your account ({account}), and Stripe pays them out to your bank. Clarity Pay keeps {fee} of each payment; Stripe's own card fee is separate.", { customerSingular: activeTerminology().customerSingular.toLowerCase(), account: stripeStatus.account, fee: clarityPayFeeLabel(stripeStatus.fee) })}</>
           ) : stripeStatus?.route === "own_stripe" ? (
-            <>{t("Invoice payments go straight to your Stripe account ({account}), with no Clarity fee. The till and the player portal need Clarity Pay.", { account: stripeStatus.account })}{clarityPaySetup === "pending"
+            <>{t("Invoice payments go straight to your Stripe account ({account}), with no Clarity fee. The till and the {customerSingular} portal need Clarity Pay.", { customerSingular: activeTerminology().customerSingular.toLowerCase(), account: stripeStatus.account })}{clarityPaySetup === "pending"
                 ? t(" Your Clarity Pay setup isn't finished; you'll keep using your own Stripe until it is.")
                 : ""}
             </>
           ) : (
             <>
-              <strong>{t("Clarity Pay")}</strong>{" "}{t("is the easy way: we set up your payment account, Stripe checks your details, and you can take cards at the till, on invoices and in the player portal. Payouts go to your bank. Clarity Pay keeps")}{" "}{stripeStatus ? clarityPayFeeLabel(stripeStatus.fee) : "a small cut"}{" "}{t("of each payment.")}{clarityPaySetup === "pending" ? t(" Your setup isn't finished yet.") : ""}
+              <strong>{t("Clarity Pay")}</strong>{" "}{t("is the easy way: we set up your payment account, Stripe checks your details, and you can take cards at the till, on invoices and in the {customerSingular} portal. Payouts go to your bank. Clarity Pay keeps", { customerSingular: activeTerminology().customerSingular.toLowerCase() })}{" "}{stripeStatus ? clarityPayFeeLabel(stripeStatus.fee) : "a small cut"}{" "}{t("of each payment.")}{clarityPaySetup === "pending" ? t(" Your setup isn't finished yet.") : ""}
               <br />{t("Already have Stripe? Connect it for invoice payments only, with no Clarity fee.")}</>
           )}
           {stripeStatus?.account && stripeStatus.testMode ? t(" This is a test-mode connection, so no real money moves.") : ""}
@@ -194,7 +196,7 @@ export function BillingSettingsPanel(props: BillingSettingsPanelProps) {
           pulled once; what this fixes is what was kept of it. */}
       <SettingsGroup id="billing-stripe-resync" section="billing" icon={RefreshCw} title={t("Re-read payment history")}>
         <p className="field-help">{t("Pulls every Stripe invoice and card payment again, from the beginning. Safe to run whenever — each one updates the record it already has rather than adding a second.")}</p>
-        <p className="field-help">{t("Worth running once: card payments used to be filed under Stripe's own label for them,")}{" "}<code>Charge for &lt;email&gt;</code>{t(", so the invoice list and the lesson-matching on a client's profile saw an email address where the product name should have been. Payments now keep what was actually bought — read from the payment, or from the basket behind it. The ones already recorded keep the old label until they are read again.")}</p>
+        <p className="field-help">{t("Worth running once: card payments used to be filed under Stripe's own label for them,")}{" "}<code>Charge for &lt;email&gt;</code>{t(", so the invoice list and the {serviceSingular}-matching on a client's profile saw an email address where the product name should have been. Payments now keep what was actually bought — read from the payment, or from the basket behind it. The ones already recorded keep the old label until they are read again.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}</p>
         <div className="panel-actions">
           <button
             className="outline-button"

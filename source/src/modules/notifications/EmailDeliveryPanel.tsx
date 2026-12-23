@@ -8,6 +8,7 @@ import type { EditableBlockStatus } from "../settings/SettingsLayout";
 import type { CoachAccount } from "../workspace/workspaceModel";
 import type { NotificationSettings } from "./notificationSettings";
 import type { Dispatch, SetStateAction } from "react";
+import { activeTerminology, lowerTerminology } from "../../lib/activeMarket";
 
 export type EmailDeliveryPanelProps = {
   emailNotificationsEditor: { savedValue: NotificationSettings; draftValue: NotificationSettings; status: EditableBlockStatus; dirty: boolean; errorMessage: string | null; edit: () => void; cancel: () => void; setDraftValue: (next: NotificationSettings | ((current: NotificationSettings) => NotificationSettings)) => void; save: () => Promise<boolean>; };
@@ -41,6 +42,8 @@ export function EmailDeliveryPanel(props: EmailDeliveryPanelProps) {
     saveEditableBlock,
     sendTestEmail,
   } = props;
+  const terms = activeTerminology();
+  const lc = lowerTerminology(terms);
   return (
     <SettingsGroup id="email-notifications" icon={ClarityIntegrations} section="email-sms" title={t("Sender & delivery")} className="notification-card">
       <EditableSettingsBlock
@@ -120,16 +123,16 @@ export function EmailDeliveryPanel(props: EmailDeliveryPanelProps) {
           />
         </label>
         <label className="settings-field">
-          <span>{t("Coach email (fallback)")}</span>
+          <span>{t("{staffSingular} email (fallback)", { staffSingular: terms.staffSingular })}</span>
           <input
             value={emailNotificationsDraft.coachEmail}
             readOnly={emailNotificationsIsLocked}
             onChange={(event) => updateNotificationBlockDraft(emailNotificationsEditor, "coachEmail", event.target.value)}
-            placeholder={t("coach@example.com")}
+            placeholder={t("you@example.com")}
             type="email"
           />
         </label>
-        <p className="field-help">{t("Coach booking alerts go to the email on the coach profile of whoever is taking the lesson (Settings → Coaches). This address is only used if that profile has no email.")}</p>
+        <p className="field-help">{t("Booking alerts go to the email on the profile of whoever is taking the {serviceSingular} (Settings → {staffPlural}). This address is only used if that profile has no email.", { serviceSingular: lc.serviceSingular, staffPlural: terms.staffPlural })}</p>
         <label className="settings-field">
           <span>{t("Notification delay seconds")}</span>
           <input

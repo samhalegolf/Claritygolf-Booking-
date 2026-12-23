@@ -45,10 +45,10 @@ export default function ConfirmEmailScreen({ token }: { token: string }) {
       <div className="login-card">
         <div className="brand">
           <div className="brand-mark">
-            <img src="/assets/clarity-golf-logo-208.webp" alt={t("Clarity Golf")} width={208} height={208} />
+            <img src="/assets/clarity-golf-logo-208.webp" alt="Clarity" width={208} height={208} />
           </div>
           <div>
-            <strong>{t("Clarity Golf")}</strong>
+            <strong>Clarity</strong>
             <span>{t("Booking System")}</span>
           </div>
         </div>

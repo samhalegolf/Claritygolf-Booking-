@@ -21,6 +21,8 @@ import { lessonPayment, type PaymentRecord } from "./lessonPayment";
 import { PaidTag } from "./PaidTag";
 import type { BillingCatalogItem, BillingDiscount, BillingInvoiceStatus, InvoiceCustomField, InvoiceDraft, InvoiceLine, InvoiceLineTag, InvoicePaidVia, InvoicePaymentSource, InvoiceSettings, PosBookingPayment } from "./types";
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 const RAIL_HIDDEN_STORAGE_KEY = "clarity-booking-invoice-rail-hidden";
 
@@ -458,7 +460,7 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
               </button>
               <button className="text-button" onClick={() => setBookingConflict(null)} type="button">{t("Dismiss")}</button>
             </div>
-            <p className="ip-conflict-note">{t("Publishing anyway moves these lessons onto this invoice. Any invoice named above keeps the line and the total already billed - void it if this is a re-bill.")}</p>
+            <p className="ip-conflict-note">{t("Publishing anyway moves these {servicePlural} onto this invoice. Any invoice named above keeps the line and the total already billed - void it if this is a re-bill.", { servicePlural: activeTerminology().servicePlural.toLowerCase() })}</p>
           </div>
         )}
       </div>
@@ -890,7 +892,7 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
                           <span className="ip-drawer-note">{t("One discount per line — filling one box clears the other. The invoice-wide discount below still applies on top.")}</span>
                         )}
                         {invoiceLineTagOptions.length > 0 && (
-                          <span className="ip-drawer-note">{t("Tags are your own list — coach, location, whatever you report on — kept in Billing › Settings.")}</span>
+                          <span className="ip-drawer-note">{t("Tags are your own list — {staffSingular}, location, whatever you report on — kept in Billing › Settings.", { staffSingular: activeTerminology().staffSingular.toLowerCase() })}</span>
                         )}
                       </div>
                     )}
@@ -901,8 +903,8 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
               {!invoiceDraft.lines.length && (
                 <p className="ip-lines-empty">
                   {phoneLayout
-                    ? t("No lines yet. Pull in a lesson or a product, or start a blank one.")
-                    : t("No lines yet. Pull a lesson from the right, or start a blank one.")}
+                    ? t("No lines yet. Pull in a {serviceSingular} or a product, or start a blank one.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })
+                    : t("No lines yet. Pull a {serviceSingular} from the right, or start a blank one.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}
                 </p>
               )}
 
@@ -916,7 +918,7 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
               {phoneLayout && !invoiceLocked && (
                 <div className="ip-phone-pull">
                   <button className="outline-button" onClick={() => scrollToInvoiceRail("ip-rail-lessons")} type="button">
-                    <ClarityCalendar size={16} />{t("Completed lessons")}</button>
+                    <ClarityCalendar size={16} />{t("Completed {servicePlural}", { servicePlural: activeTerminology().servicePlural.toLowerCase() })}</button>
                   <button className="outline-button" onClick={() => scrollToInvoiceRail("ip-rail-catalog")} type="button">
                     <ClarityProducts size={16} />{t("Catalog")}</button>
                 </div>
@@ -1108,8 +1110,8 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
                 className={railPanel === "lessons" ? "icon-button small is-active" : "icon-button small"}
                 onClick={() => setRailPanel(railPanel === "lessons" ? null : "lessons")}
                 aria-expanded={railPanel === "lessons"}
-                aria-label={t("Completed lessons")}
-                title={t("Completed lessons")}
+                aria-label={t("Completed {servicePlural}", { servicePlural: activeTerminology().servicePlural.toLowerCase() })}
+                title={t("Completed {servicePlural}", { servicePlural: activeTerminology().servicePlural.toLowerCase() })}
                 type="button"
               >
                 <ClarityCalendar size={16} />
@@ -1129,7 +1131,7 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
           {(!railFolded || railPanel === "lessons") && (
           <article className="card ip-card" id="ip-rail-lessons">
             <div className="ip-card-head">
-              <strong className="ip-card-title">{t("Completed lessons")}</strong>
+              <strong className="ip-card-title">{t("Completed {servicePlural}", { servicePlural: activeTerminology().servicePlural.toLowerCase() })}</strong>
               {railFolded ? (
                 <button className="icon-button small" onClick={() => setRailPanel(null)} aria-label={t("Close")} title={t("Close")} type="button">
                   <X size={14} />
@@ -1164,10 +1166,10 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
             </div>
             <p className="ip-card-note">
               {bookingPullFilter === "unpaid"
-                ? t("Lessons with nothing taken at the counter.")
+                ? t("{servicePlural} with nothing taken at the counter.", { servicePlural: activeTerminology().servicePlural })
                 : bookingPullFilter === "paid"
                   ? t("Already settled at the till — invoicing one again is a second transaction.")
-                  : t("Everything completed. A lesson paid at the counter still shows.")}
+                  : t("Everything completed. A {serviceSingular} paid at the counter still shows.", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() })}
             </p>
             <div className="ip-pull-range">
               {pullRangeEditing ? (
@@ -1221,7 +1223,7 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
                       <span className="ip-rail-row-main">
                         <strong>{item.client || item.title}</strong>
                         <em>
-                          {service?.name ?? t("Lesson")} · {days[item.day].label}, {formatRange(item.start, item.duration)}
+                          {service?.name ?? activeTerminology().serviceSingular} · {days[item.day].label}, {formatRange(item.start, item.duration)}
                         </em>
                       </span>
                       <span className="ip-rail-row-side">

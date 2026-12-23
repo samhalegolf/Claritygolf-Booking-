@@ -22,6 +22,8 @@ import {
   locationById,
 } from "../workspace/workspaceModel";
 import { timeToMinutes } from "../../lib/date";
+import { activeTerminology } from "../../lib/activeMarket";
+
 
 /**
  * The calendar's data and rules, without any of its screen: what a calendar
@@ -112,7 +114,7 @@ export function externalProviderLabel(item: Pick<CalendarItem, "origin" | "exter
 
 export function externalRescheduleMessage(item: Pick<CalendarItem, "origin" | "externalProvider">) {
   const provider = externalProviderLabel(item);
-  return t("{provider} owns this lesson, so move it there — changing it only in Clarity would leave the two out of step. You can also remove it from Clarity from the booking card.", { provider });
+  return t("{provider} owns this {serviceSingular}, so move it there — changing it only in Clarity would leave the two out of step. You can also remove it from Clarity from the booking card.", { provider, serviceSingular: activeTerminology().serviceSingular.toLowerCase() });
 }
 
 export type BookingLocationSnapshot = {
@@ -355,12 +357,12 @@ export const EDGE_NAV_ZONE = 26;
 export const CANCELLED_GROUP_SESSION_TITLE = "Cancelled group session";
 export const CANCELLED_GROUP_SESSION_NOTE = "__cancelled_group_session__";
 export const PAST_ADMIN_LESSON_WARNING =
-  t("This lesson is in the past. It will be saved for records only and no emails will be sent.");
+  t("This booking is in the past. It will be saved for records only and no emails will be sent.");
 // A completed card is a record, and a click that drifts into a drag should not
 // rewrite it. One completed lesson was nudged a row and back in September 2026
 // and Optix received two booking changes for a bay used a week earlier.
 export const COMPLETED_LESSON_MOVE_WARNING =
-  t("This lesson is already marked completed. Move it anyway? Its bay booking will stay where it was.");
+  t("This booking is already marked completed. Move it anyway? Anything booked with it will stay where it was.");
 
 export const baseWeekDays = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")];
 export const fullDayNames = [t("Monday"), t("Tuesday"), t("Wednesday"), t("Thursday"), t("Friday"), t("Saturday"), t("Sunday")];
@@ -422,7 +424,7 @@ export function itemService(item: CalendarItem, serviceCatalog = defaultServices
   const fallbackService: Service = {
     ...defaultServices[0],
     id: item.serviceId,
-    name: item.title?.trim() || "Deleted lesson type",
+    name: item.title?.trim() || t("Deleted {serviceSingular} type", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() }),
     description: "",
     visibility: "private",
     active: false,

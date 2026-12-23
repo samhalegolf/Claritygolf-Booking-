@@ -6,6 +6,7 @@ import { clamp } from "../../lib/number";
 import { ClarityNotifications } from "../shared/ClarityIcons";
 import type { NotificationSettings } from "./notificationSettings";
 import type { Dispatch, JSX, SetStateAction } from "react";
+import { lowerTerminology } from "../../lib/activeMarket";
 
 export type SendingRulesPanelProps = {
   sendingRuleChecked: (field: keyof NotificationSettings) => boolean;
@@ -31,6 +32,7 @@ export function SendingRulesPanel(props: SendingRulesPanelProps) {
     sendingRuleError,
     commitSendingRule,
   } = props;
+  const lc = lowerTerminology();
   return (
     <SettingsGroup id="email-sending-rules" icon={ClarityNotifications} section="email-sms" title={t("What sends")} className="notification-card">
       <section className="sending-rules" id="email-sending-rules-block">
@@ -55,7 +57,7 @@ export function SendingRulesPanel(props: SendingRulesPanelProps) {
             onChange={(event) => void commitSendingRule("sendCoachEmail", { sendCoachEmail: event.target.checked })}
             type="checkbox"
           />
-          <span>{t("Send coach booking alert")}</span>
+          <span>{t("Send {staffSingular} booking alert", lc)}</span>
           {sendingRuleStatus("sendCoachEmail")}
         </label>
         <label className="settings-toggle sending-rule">
@@ -79,10 +81,10 @@ export function SendingRulesPanel(props: SendingRulesPanelProps) {
             }
             type="checkbox"
           />
-          <span>{t("Email when a lesson type changes")}</span>
+          <span>{t("Email when a {serviceSingular} type changes", lc)}</span>
           {sendingRuleStatus("sendLessonTypeChangeEmail")}
         </label>
-        <p className="field-help">{t("Off by default. Switching a booking between lesson types on the lesson card stays silent, so tidying your own calendar doesn't mail the client. Real reschedules still send either way.")}</p>
+        <p className="field-help">{t("Off by default. Switching a booking between {serviceSingular} types on the {serviceSingular} card stays silent, so tidying your own calendar doesn't mail the client. Real reschedules still send either way.", lc)}</p>
 
         <label className="settings-toggle sending-rule">
           <input
@@ -91,7 +93,7 @@ export function SendingRulesPanel(props: SendingRulesPanelProps) {
             onChange={(event) => void commitSendingRule("reminderEnabled", { reminderEnabled: event.target.checked })}
             type="checkbox"
           />
-          <span>{t("Send clients a reminder email before their lesson")}</span>
+          <span>{t("Send clients a reminder email before their {serviceSingular}", lc)}</span>
           {sendingRuleStatus("reminderEnabled")}
         </label>
         {notificationSettings.reminderEnabled && (
@@ -136,7 +138,7 @@ export function SendingRulesPanel(props: SendingRulesPanelProps) {
                 />
               </label>
             </div>
-            <p className="field-help">{t("Currently {reminderLeadMinutes} before the lesson. Saved when you leave the box. Sent once per lesson, to the client only — a lesson booked inside the reminder window skips it, because the confirmation they just received already has the details.", { reminderLeadMinutes: reminderLeadLabel(notificationSettings.reminderLeadMinutes) })}</p>
+            <p className="field-help">{t("Currently {reminderLeadMinutes} before the {serviceSingular}. Saved when you leave the box. Sent once per {serviceSingular}, to the client only — one booked inside the reminder window skips it, because the confirmation they just received already has the details.", { serviceSingular: lc.serviceSingular, reminderLeadMinutes: reminderLeadLabel(notificationSettings.reminderLeadMinutes) })}</p>
           </>
         )}
         {sendingRuleError ? (

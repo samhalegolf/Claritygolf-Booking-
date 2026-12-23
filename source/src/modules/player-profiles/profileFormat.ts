@@ -1,5 +1,6 @@
 // Dates, durations and titles as the player profile rows print them.
 import { t } from "../../lib/i18n";
+import { activeTerminology } from "../../lib/activeMarket";
 import { activeLocale } from "../../lib/activeCountry";
 import { safeText } from "../../lib/text";
 
@@ -21,7 +22,7 @@ export function profileRecordDateLabel(createdAt = "") {
 }
 
 export function profileRecordTitle(playerName = "", createdAt = "") {
-  const name = safeText(playerName).trim() || t("Player");
+  const name = safeText(playerName).trim() || activeTerminology().customerSingular;
   const date = profileRecordDateLabel(createdAt);
   return date ? `${name} - ${date}` : name;
 }

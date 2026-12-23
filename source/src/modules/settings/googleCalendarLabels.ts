@@ -7,7 +7,7 @@ import type { GoogleCalendarDebugError, GoogleCalendarImportRule } from "./googl
 // Human labels for the Google Calendar debug window. The trigger codes are the
 // literals each server-side sync call site passes as its trigger.
 export const googleCalendarTriggerLabels: Record<string, string> = {
-  manual_sync_now: t("Sync now (coach profile)"),
+  manual_sync_now: t("Sync now (profile)"),
   api_google_calendar_sync_post: "Sync via /api/google-calendar-sync",
   admin_calendar_save: t("Calendar saved (admin)"),
   admin_item_upsert: t("Booking edited / moved (admin)"),
