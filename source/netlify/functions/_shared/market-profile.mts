@@ -409,7 +409,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
   },
   {
     id: "generic-service",
-    label: "Generic Service",
+    label: "Other",
     product: "clarity-booking",
     terminology: terms("generic-service"),
     capabilities: withOff("practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
@@ -828,3 +828,13 @@ export function capabilityLeakSignatures(capabilities: MarketCapabilities): Arra
     capabilities[definition.key] ? [] : definition.signatures.map((phrase) => ({ key: definition.key, phrase })),
   );
 }
+
+/**
+ * The business types whose words the business writes itself. Every other
+ * type has its words chosen for it, so a business picks what it is and is
+ * done; "Other" is for a business none of the types describe.
+ */
+export const OPEN_WORDS_PROFILE_IDS: readonly MarketProfileId[] = ["generic-service", "custom"];
+
+/** A blank canvas for building new types: only the platform's own workspace is offered it. */
+export const BUILDER_ONLY_PROFILE_IDS: readonly MarketProfileId[] = ["custom"];

@@ -42,7 +42,7 @@ export default async function handler(req: Request, context: Context) {
         taxRate: business.taxRate,
         taxInclusive: business.taxInclusive,
         cardPayments: business.cardPayments,
-        items: items.filter((item) => item.active).map(({ id, name, description, dayPrice }) => ({ id, name, description, dayPrice })),
+        items: items.filter((item) => item.active).map(({ id, name, description, dayPrice, bond }) => ({ id, name, description, dayPrice, bond })),
         extras: extras.filter((extra) => extra.active).map(({ id, name, description, price, priceMode, stock }) => ({ id, name, description, price, priceMode, stock, active: true })),
         // Only which days and extras are gone. Nothing about who has them.
         taken: bookings
@@ -65,8 +65,8 @@ export default async function handler(req: Request, context: Context) {
         source: "online",
         returnUrl: returnPath ? `${url.origin}${returnPath}?paid=1${body?.embed === true ? "&embed=booking" : ""}` : "",
       });
-      const { itemName, startDate, endDate, days } = result.booking;
-      return json({ booking: { itemName, startDate, endDate, days }, amountDue: result.amountDue, payUrl: result.payUrl });
+      const { itemName, startDate, endDate, days, bond } = result.booking;
+      return json({ booking: { itemName, startDate, endDate, days, bond }, amountDue: result.amountDue, payUrl: result.payUrl });
     }
     return json({ error: "not_found" }, 404);
   } catch (error) {

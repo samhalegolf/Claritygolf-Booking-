@@ -122,6 +122,8 @@ import {
   capabilitiesFor,
   cleanCustomPresets,
   cleanMarketConfig,
+  BUILDER_ONLY_PROFILE_IDS,
+  OPEN_WORDS_PROFILE_IDS,
   isMarketProfileId,
   MARKET_PROFILES,
   marketConfigFromSettings,
@@ -2749,7 +2751,7 @@ async function readCoachAccount(accountId: string, settingsMap = null) {
   return coachAccountFromSettings(settingsMap || (await readSettingsMap(accountId)), accountId);
 }
 
-async function writeCoachAccount(accountId: string, account) {
+async function writeCoachAccount(accountId: string, account, wordsOpen: boolean) {
   const clean = cleanCoachAccount(account);
   await setSettingsBulk(accountId, {
     accountId: clean.id,
@@ -2764,12 +2766,14 @@ async function writeCoachAccount(accountId: string, account) {
     accountBookingUrl: clean.bookingUrl,
     accountCalendarSlug: clean.calendarSlug,
     accountCaddyWorkspaceUrl: clean.caddyWorkspaceUrl,
-    accountTerminologyJson: JSON.stringify(clean.terminology),
+    // A business type brings its own words. They are only the business's to
+    // write on "Other", or in the workspace that builds the types.
+    ...(wordsOpen ? { accountTerminologyJson: JSON.stringify(clean.terminology) } : {}),
     accountInvoiceSettingsJson: JSON.stringify(clean.invoiceSettings),
     coachName: clean.businessName,
     updatedAt: nowIso(),
   });
-  return clean;
+  return wordsOpen ? clean : { ...clean, terminology: (await readCoachAccount(accountId)).terminology };
 }
 
 async function readBrandSettings(accountId: string, settingsMap = null) {
@@ -7016,9 +7020,9 @@ const TRADES_HIRE_EXAMPLE = {
   // The working week: Monday to Friday, 8 to 5.
   hours: { start: 8 * 60, end: 17 * 60, days: [0, 1, 2, 3, 4] },
   vans: [
-    { name: "Short-wheelbase van", description: "Easy to drive and park. Good for a flat move or a few appliances.", dayPrice: 95 },
-    { name: "Long-wheelbase van", description: "Room for a three-bedroom move in a couple of trips.", dayPrice: 120 },
-    { name: "Luton box van", description: "The big one, with a tail lift.", dayPrice: 150 },
+    { name: "Short-wheelbase van", description: "Easy to drive and park. Good for a flat move or a few appliances.", dayPrice: 95, bond: 300 },
+    { name: "Long-wheelbase van", description: "Room for a three-bedroom move in a couple of trips.", dayPrice: 120, bond: 300 },
+    { name: "Luton box van", description: "The big one, with a tail lift.", dayPrice: 150, bond: 500 },
   ],
   extras: [
     { name: "EV charging cable", description: "Type 2, 5 metres.", price: 10, priceMode: "day", stock: 3 },
@@ -11381,6 +11385,7 @@ async function routeBookingApiRequest(
       const requestContext = await resolveBackendRequestContext(req, state);
       const accountId = requestContext.accountId;
       const inSandbox = Boolean(requestContext.actor?.sandboxOfAccountId);
+      const builder = isOriginalWorkspace(requestContext.actor?.sandboxOfAccountId || accountId);
 
       const describe = async () => {
         const settings = await readSettingsMap(accountId);
@@ -11388,6 +11393,9 @@ async function routeBookingApiRequest(
         const market = resolveMarket(config, parseSettingJson(settings, "accountTerminologyJson", {}));
         return {
           inSandbox,
+          // The platform's own workspace builds business types: it may change
+          // any word and any module. Everyone else picks a type.
+          builder,
           config,
           market,
           profiles: MARKET_PROFILES.map((profile) => ({
@@ -11413,6 +11421,12 @@ async function routeBookingApiRequest(
       // same write with the preset's values.
       if (req.method === "PUT" && pathname === "/api/market-profile") {
         const body = await parseBody(req);
+        const applying =
+          (body?.applyProfileId && isMarketProfileId(body.applyProfileId) && (builder || !BUILDER_ONLY_PROFILE_IDS.includes(body.applyProfileId))) ||
+          (builder && typeof body?.applyPresetId === "string");
+        if (!builder && !applying) {
+          return json({ error: "pick_a_type", message: "Choose one of the business types." }, 403);
+        }
         let config = cleanMarketConfig(body?.config);
         let terminology = marketTerminologyFor(config, body?.terminology);
         if (body?.applyProfileId && isMarketProfileId(body.applyProfileId)) {
@@ -11433,7 +11447,7 @@ async function routeBookingApiRequest(
         return json(await describe());
       }
 
-      if (!inSandbox) {
+      if (!inSandbox || !builder) {
         return json(
           { error: "sandbox_required", message: "Custom presets are saved from inside the sandbox." },
           403,
@@ -11493,7 +11507,13 @@ async function routeBookingApiRequest(
       // The market config is not written here (see /api/market-profile), so
       // answer with the stored one rather than echoing a possibly stale draft.
       const storedMarket = cleanMarketConfig(state.account?.market);
-      return json({ ...(await writeCoachAccount(await currentAccountId(req), { ...body, market: storedMarket })), market: storedMarket });
+      const wordsOpen =
+        OPEN_WORDS_PROFILE_IDS.includes(storedMarket.profileId) ||
+        isOriginalWorkspace(requestContext.actor?.sandboxOfAccountId || requestContext.accountId);
+      return json({
+        ...(await writeCoachAccount(await currentAccountId(req), { ...body, market: storedMarket }, wordsOpen)),
+        market: storedMarket,
+      });
     }
 
     if (req.method === "GET" && pathname === "/api/services") {

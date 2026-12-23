@@ -50,6 +50,7 @@ import { sendCoachPush } from "./_shared/push-notify.mts";
 import { listLeads, updateLead } from "./_shared/leads.mts";
 import {
   cancelHireBooking,
+  claimHireBondReturn,
   cleanHireDate,
   createHireBooking,
   extraShortfall,
@@ -59,6 +60,9 @@ import {
   listHireBookings,
   listHireExtras,
   listHireItems,
+  markHireBondHeld,
+  readHireBooking,
+  releaseHireBondReturn,
   setHireInvoice,
   todayIn,
   type HireBooking,
@@ -4796,6 +4800,10 @@ export async function settleInvoiceCheckoutFromWebhook(accountId: string, sessio
     paymentIntent,
   );
   await tellBookerAShareIsPaid(accountId, id);
+  // A hire's card payment carries its bond as well as its invoice: the bond is
+  // now held, in this payment, which is what it will be refunded from.
+  const hireBookingId = cleanString(metadata.hire_booking_id, "", 80);
+  if (hireBookingId && /^pi_[A-Za-z0-9]+$/.test(paymentIntent)) await markHireBondHeld(accountId, hireBookingId, paymentIntent);
   return { invoice: id, paid };
 }
 
@@ -10058,6 +10066,9 @@ export async function bookHire(
   if (online && (!customerEmail || !customerPhone)) {
     throw Object.assign(new Error("Add your email address and phone number."), { status: 400 });
   }
+  // Whoever hires a vehicle is asked for their licence; staff can add it later.
+  const licenceNumber = cleanString(body?.licenceNumber, "", 40);
+  if (online && !licenceNumber) throw Object.assign(new Error("Add your driver licence number."), { status: 400 });
 
   // Extras have a stock to share between hires, so "are there enough left?"
   // and the booking itself happen one at a time for a business.
@@ -10081,10 +10092,12 @@ export async function bookHire(
       note: cleanString(body?.note, "", 1000),
       currency: business.currency,
       source: options.source,
+      licenceNumber,
     }, lines);
   });
 
-  let amountDue = booking.total;
+  // The bond is held, not earned: it is paid with the hire but kept off the invoice.
+  let amountDue = booking.total + booking.bond;
   let payUrl = "";
   const mt = messageText(business.messageLanguage);
   const dates = hireDatesLabel(booking, business.messageLanguage);
@@ -10092,13 +10105,15 @@ export async function bookHire(
     try {
       const invoice = await invoiceHire(accountId, booking, business);
       booking = { ...booking, invoiceId: invoice.id };
-      amountDue = invoice.total;
+      amountDue = round2(invoice.total + booking.bond);
       if (online && business.cardPayments && options.returnUrl) {
         const link = await createStripePaymentLink({
-          amount: invoice.total,
+          amount: amountDue,
           currency: booking.currency,
           productName: mt("{item} hire - {businessName}", { item: booking.itemName, businessName: business.businessName }),
-          productDescription: dates,
+          productDescription: booking.bond > 0
+            ? `${dates} · ${mt("Includes a refundable bond of {amount}", { amount: formatMoney(booking.bond, booking.currency) })}`
+            : dates,
           metadata: { invoice_id: invoice.id, account_id: accountId, hire_booking_id: booking.id },
           redirectUrl: options.returnUrl,
         }, accountId);
@@ -10121,6 +10136,7 @@ export async function bookHire(
           mt("Your hire is booked with {businessName}.", { businessName: business.businessName }),
           `${booking.itemName}, ${dates}`,
           ...booking.extras.map((line) => `${line.quantity} x ${line.name}`),
+          ...(booking.bond > 0 ? [mt("Refundable bond: {amount}", { amount: formatMoney(booking.bond, booking.currency) })] : []),
           ...(amountDue > 0 ? [mt("Total: {amount}", { amount: formatMoney(amountDue, booking.currency) })] : []),
           ...(payUrl ? ["", mt("Pay online: {url}", { url: payUrl })] : []),
           "",
@@ -10166,7 +10182,38 @@ export async function cancelHire(accountId: string, id: string) {
     if (invoice && (Number(invoice.amountPaid) > 0 || invoice.status === "paid")) refundDue = true;
     else if (invoice && invoice.status !== "void") await updateInvoiceStatus(accountId, booking.invoiceId, { status: "void" });
   }
-  return { booking, refundDue };
+  return { booking, refundDue, bondHeld: booking.bondStatus === "held" };
+}
+
+/** Staff took the bond themselves (cash, bank transfer). */
+export async function takeHireBond(accountId: string, id: string) {
+  return (await markHireBondHeld(accountId, id)) ? { ok: true } : null;
+}
+
+/**
+ * Give a held bond back, less anything kept for damage or fuel. A bond paid by
+ * card goes back to that card; one taken by hand is only recorded as returned,
+ * for the business to hand back itself.
+ */
+export async function returnHireBond(accountId: string, id: string, body: Record<string, unknown>) {
+  const booking = await readHireBooking(accountId, id);
+  if (!booking || booking.bondStatus !== "held") return null;
+  const kept = round2(Math.min(booking.bond, cleanNumber(body?.kept, 0, { min: 0 })));
+  const note = cleanString(body?.note, "", 300);
+  if (kept > 0 && !note) throw Object.assign(new Error("Say why some of the bond is being kept."), { status: 400 });
+  const returned = round2(booking.bond - kept);
+  const claim = await claimHireBondReturn(accountId, id, returned, note);
+  if (!claim) return null;
+  if (claim.paymentIntent && returned > 0) {
+    try {
+      await refundStripePayment(await stripeFor(accountId), claim.paymentIntent, `hire-bond-${id}`, returned);
+    } catch (error) {
+      await releaseHireBondReturn(accountId, id);
+      console.error("billing_api:hire_bond_refund_failed", accountId, id, error);
+      throw Object.assign(new Error("The refund did not go through, so the bond is still held. Please try again."), { status: 502 });
+    }
+  }
+  return { returned, kept, toCard: Boolean(claim.paymentIntent) && returned > 0 };
 }
 
 // --- Router ------------------------------------------------------------------

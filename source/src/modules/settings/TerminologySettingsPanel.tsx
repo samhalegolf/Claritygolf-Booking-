@@ -4,13 +4,13 @@
 // The business type is applied at once and on its own, not as part of the
 // words' edit-and-save: it also decides which modules are shown, so it is one
 // write the server makes whole (see marketProfileApi.ts).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "../../lib/i18n";
 import { EditableSettingsBlock, SettingsGroup } from "./SettingsLayout";
 import { ClarityServices } from "../shared/ClarityIcons";
 import type { BusinessTerminology } from "../../../netlify/functions/_shared/business-terminology.mts";
-import { MARKET_PROFILES, type AccountMarketConfig, type MarketProfileId } from "../../../netlify/functions/_shared/market-profile.mts";
-import { saveMarketProfile } from "./marketProfileApi";
+import { BUILDER_ONLY_PROFILE_IDS, MARKET_PROFILES, OPEN_WORDS_PROFILE_IDS, type AccountMarketConfig, type MarketProfileId } from "../../../netlify/functions/_shared/market-profile.mts";
+import { fetchMarketProfile, saveMarketProfile } from "./marketProfileApi";
 import type { CoachAccount } from "../workspace/workspaceModel";
 import type { EditableBlockStatus } from "./SettingsLayout";
 
@@ -40,6 +40,20 @@ export function TerminologySettingsPanel(props: TerminologySettingsPanelProps) {
   const [changingType, setChangingType] = useState(false);
   const [typeError, setTypeError] = useState("");
   const businessType = terminologyEditor.savedValue.market.profileId;
+  // The workspace that builds the business types sees everything; every other
+  // business picks a type, and writes its own words only on "Other".
+  const [builder, setBuilder] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetchMarketProfile().then((state) => live && setBuilder(state.builder)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  const wordsOpen = builder || OPEN_WORDS_PROFILE_IDS.includes(businessType);
+  const offered = MARKET_PROFILES.filter(
+    (profile) => builder || profile.id === businessType || !BUILDER_ONLY_PROFILE_IDS.includes(profile.id),
+  );
 
   async function changeBusinessType(profileId: MarketProfileId) {
     const name = MARKET_PROFILES.find((profile) => profile.id === profileId)?.label ?? profileId;
@@ -62,7 +76,7 @@ export function TerminologySettingsPanel(props: TerminologySettingsPanelProps) {
     }
   }
   return (
-    <SettingsGroup id="terminology" icon={ClarityServices} section="business" title={t("Business type and terminology")}>
+    <SettingsGroup id="terminology" icon={ClarityServices} section="business" title={wordsOpen ? t("Business type and terminology") : t("Business type")}>
       <div className="data-card wide">
         <label className="settings-field">
           <span>{t("Business type")}</span>
@@ -72,14 +86,15 @@ export function TerminologySettingsPanel(props: TerminologySettingsPanelProps) {
             disabled={changingType || !terminologyIsLocked}
             onChange={(event) => void changeBusinessType(event.target.value as MarketProfileId)}
           >
-            {MARKET_PROFILES.map((profile) => (
+            {offered.map((profile) => (
               <option key={profile.id} value={profile.id}>{profile.label}</option>
             ))}
           </select>
         </label>
-        <p className="field-help">{t("Sets the words below and which modules this business is shown. Bookings, people and billing stay as they are.")}</p>
+        <p className="field-help">{t("Sets the words used and which modules this business is shown. Bookings, people and billing stay as they are.")}</p>
         {typeError ? <p className="workspace-save-error" role="alert">{typeError}</p> : null}
       </div>
+      {wordsOpen ? (
       <EditableSettingsBlock
         id="terminology-block"
         title={t("Terminology")}
@@ -118,6 +133,7 @@ export function TerminologySettingsPanel(props: TerminologySettingsPanelProps) {
           </div>
         </div>
       </EditableSettingsBlock>
+      ) : null}
     </SettingsGroup>
   );
 }

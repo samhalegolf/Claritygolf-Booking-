@@ -176,3 +176,11 @@ button.hire-planner-cell:hover {
   font-style: normal;
   font-weight: 600;
 }
+
+.hire-bond-return {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}

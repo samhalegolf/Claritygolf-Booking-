@@ -1,6 +1,6 @@
 import type { Config } from "@netlify/functions";
 
-import { bookHire, cancelHire, hireBusiness, hirePageUrl } from "./billing-api.mts";
+import { bookHire, cancelHire, hireBusiness, hirePageUrl, returnHireBond, takeHireBond } from "./billing-api.mts";
 import { requireCoachActor } from "./_shared/coach-auth.mts";
 import {
   addHireDays,
@@ -27,6 +27,8 @@ import { cleanString } from "./_shared/values.mts";
  *   DELETE /api/hire/extras/:id             remove it
  *   POST   /api/hire/bookings               book it out
  *   POST   /api/hire/bookings/:id/cancel    cancel a booking and free its days
+ *   POST   /api/hire/bookings/:id/bond-taken    the bond was taken by hand
+ *   POST   /api/hire/bookings/:id/bond-return   give the bond back, less anything kept
  */
 
 function itemFromBody(body: Record<string, unknown>) {
@@ -34,6 +36,7 @@ function itemFromBody(body: Record<string, unknown>) {
     name: cleanString(body?.name, "", 120),
     description: cleanString(body?.description, "", 500),
     dayPrice: money(body?.dayPrice),
+    bond: money(body?.bond),
     active: body?.active !== false,
   };
 }
@@ -106,6 +109,14 @@ export default async function handler(req: Request) {
       if (action === "cancel") {
         const result = await cancelHire(accountId, id);
         return result ? json(result) : json({ error: "not_found" }, 404);
+      }
+      if (action === "bond-taken") {
+        const result = await takeHireBond(accountId, id);
+        return result ? json(result) : json({ error: "not_found", message: "There is no bond due on this hire." }, 404);
+      }
+      if (action === "bond-return") {
+        const result = await returnHireBond(accountId, id, body);
+        return result ? json(result) : json({ error: "not_found", message: "There is no bond held on this hire." }, 404);
       }
     }
     return json({ error: "not_found" }, 404);

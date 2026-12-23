@@ -15,9 +15,10 @@ import HireExtrasPicker, { extraPriceLabel } from "./HireExtrasPicker";
 import { extrasTotal, hireExtraLines, type HireExtra, type HireExtraChoice } from "../../../netlify/functions/_shared/hire-extras.mts";
 import "./hire.css";
 
-type ItemDraft = { id: string; name: string; description: string; dayPrice: string; active: boolean };
+type ItemDraft = { id: string; name: string; description: string; dayPrice: string; bond: string; active: boolean };
+type BondReturn = { id: string; kept: string; note: string };
 type ExtraDraft = { id: string; name: string; description: string; price: string; priceMode: "day" | "hire"; stock: string; active: boolean };
-type BookingDraft = { itemId: string; startDate: string; endDate: string; customerName: string; customerPhone: string; customerEmail: string; note: string; invoice: boolean; extras: HireExtraChoice[] };
+type BookingDraft = { itemId: string; startDate: string; endDate: string; customerName: string; customerPhone: string; customerEmail: string; licenceNumber: string; note: string; invoice: boolean; extras: HireExtraChoice[] };
 type HireData = { items: HireItem[]; extras: HireExtra[]; bookings: HireBooking[]; today: string; currency: string; pageUrl: string };
 
 const PLANNER_DAYS = 14;
@@ -41,6 +42,7 @@ export default function HirePage() {
   const [itemDraft, setItemDraft] = useState<ItemDraft | null>(null);
   const [extraDraft, setExtraDraft] = useState<ExtraDraft | null>(null);
   const [bookingDraft, setBookingDraft] = useState<BookingDraft | null>(null);
+  const [bondReturn, setBondReturn] = useState<BondReturn | null>(null);
   const [plannerFrom, setPlannerFrom] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -65,6 +67,11 @@ export default function HirePage() {
   const today = data?.today ?? "";
   const currency = data?.currency;
   const live = useMemo(() => bookings.filter((booking) => booking.status === "booked" && booking.endDate >= today), [bookings, today]);
+  // A hire that is over or cancelled stays on the list while its bond is still held.
+  const listed = useMemo(
+    () => bookings.filter((booking) => (booking.status === "booked" && booking.endDate >= today) || booking.bondStatus === "held"),
+    [bookings, today],
+  );
   const plannerDays = useMemo(() => (plannerFrom ? hireDayRange(plannerFrom, PLANNER_DAYS) : []), [plannerFrom]);
 
   // Save, then read everything again: the server is what knows which days are free.
@@ -88,7 +95,7 @@ export default function HirePage() {
       () =>
         request(draft.id ? `/api/hire/items/${draft.id}` : "/api/hire/items", {
           method: draft.id ? "PUT" : "POST",
-          body: JSON.stringify({ name: draft.name.trim(), description: draft.description.trim(), dayPrice: Number(draft.dayPrice) || 0, active: draft.active }),
+          body: JSON.stringify({ name: draft.name.trim(), description: draft.description.trim(), dayPrice: Number(draft.dayPrice) || 0, bond: Number(draft.bond) || 0, active: draft.active }),
         }),
       () => setItemDraft(null),
     );
@@ -129,10 +136,27 @@ export default function HirePage() {
   const cancelBooking = (booking: HireBooking) => {
     if (!window.confirm(t("Cancel {name}'s hire of {item}?", { name: booking.customerName, item: booking.itemName }))) return;
     void run(async () => {
-      const result = await request<{ refundDue: boolean }>(`/api/hire/bookings/${booking.id}/cancel`, { method: "POST" });
+      const result = await request<{ refundDue: boolean; bondHeld: boolean }>(`/api/hire/bookings/${booking.id}/cancel`, { method: "POST" });
       if (result.refundDue) setNotice(t("Cancelled. This hire was paid for, so refund it from Billing."));
+      else if (result.bondHeld) setNotice(t("Cancelled. The bond is still held: return it below."));
     });
   };
+
+  const bondTaken = (booking: HireBooking) =>
+    void run(() => request(`/api/hire/bookings/${booking.id}/bond-taken`, { method: "POST" }));
+
+  const returnBond = (booking: HireBooking, draft: BondReturn) =>
+    run(
+      async () => {
+        const result = await request<{ returned: number; toCard: boolean }>(`/api/hire/bookings/${booking.id}/bond-return`, {
+          method: "POST",
+          body: JSON.stringify({ kept: Number(draft.kept) || 0, note: draft.note.trim() }),
+        });
+        const amount = formatMoney(result.returned, booking.currency || currency);
+        setNotice(result.toCard ? t("{amount} refunded to the customer's card.", { amount }) : t("Bond marked as returned. Give {amount} back to the customer yourself.", { amount }));
+      },
+      () => setBondReturn(null),
+    );
 
   async function copyPageLink() {
     if (!data?.pageUrl) return;
@@ -145,7 +169,7 @@ export default function HirePage() {
   }
 
   const startBooking = (itemId = "", startDate = "") =>
-    setBookingDraft({ itemId: itemId || items.find((item) => item.active)?.id || "", startDate, endDate: startDate, customerName: "", customerPhone: "", customerEmail: "", note: "", invoice: true, extras: [] });
+    setBookingDraft({ itemId: itemId || items.find((item) => item.active)?.id || "", startDate, endDate: startDate, customerName: "", customerPhone: "", customerEmail: "", licenceNumber: "", note: "", invoice: true, extras: [] });
 
   const draftItem = bookingDraft ? items.find((item) => item.id === bookingDraft.itemId) : undefined;
   const draftDays = bookingDraft ? hireDays(bookingDraft.startDate, bookingDraft.endDate) : 0;
@@ -161,7 +185,7 @@ export default function HirePage() {
           <Plus size={16} aria-hidden="true" />
           {t("New hire booking")}
         </button>
-        <button className="outline-button" onClick={() => setItemDraft({ id: "", name: "", description: "", dayPrice: "", active: true })} type="button">
+        <button className="outline-button" onClick={() => setItemDraft({ id: "", name: "", description: "", dayPrice: "", bond: "", active: true })} type="button">
           <Plus size={16} aria-hidden="true" />
           {t("Add something to hire")}
         </button>
@@ -198,6 +222,10 @@ export default function HirePage() {
             <label className="settings-field">
               <span>{t("Price per day")}</span>
               <input className="w-price" inputMode="decimal" min="0" onChange={(event) => setItemDraft({ ...itemDraft, dayPrice: event.target.value })} step="0.01" type="number" value={itemDraft.dayPrice} />
+            </label>
+            <label className="settings-field">
+              <span>{t("Refundable bond")}</span>
+              <input className="w-price" inputMode="decimal" min="0" onChange={(event) => setItemDraft({ ...itemDraft, bond: event.target.value })} placeholder={t("None")} step="0.01" type="number" value={itemDraft.bond} />
             </label>
           </div>
           <label className="settings-field">
@@ -287,7 +315,7 @@ export default function HirePage() {
           {draftDays && draftItem ? (
             <p className={draftFree ? "hire-summary" : "email-status failed"}>
               {draftFree
-                ? `${daysLabel(draftDays)} · ${formatMoney(draftTotal, currency)}`
+                ? `${daysLabel(draftDays)} · ${formatMoney(draftTotal, currency)}${draftItem.bond > 0 ? ` + ${t("{amount} bond", { amount: formatMoney(draftItem.bond, currency) })}` : ""}`
                 : t("{item} is already out on some of those days.", { item: draftItem.name })}
             </p>
           ) : null}
@@ -315,6 +343,10 @@ export default function HirePage() {
             <label className="settings-field">
               <span>{t("Email")}</span>
               <input autoComplete="off" className="w-email" onChange={(event) => setBookingDraft({ ...bookingDraft, customerEmail: event.target.value })} type="email" value={bookingDraft.customerEmail} />
+            </label>
+            <label className="settings-field">
+              <span>{t("Driver licence number")}</span>
+              <input autoComplete="off" className="w-name" onChange={(event) => setBookingDraft({ ...bookingDraft, licenceNumber: event.target.value })} value={bookingDraft.licenceNumber} />
             </label>
           </div>
           <label className="settings-field">
@@ -378,22 +410,60 @@ export default function HirePage() {
       {items.length ? (
         <article className="data-card">
           <div className="data-card-header compact"><h2>{t("Bookings")}</h2></div>
-          {live.length ? (
+          {listed.length ? (
             <ul className="hire-list">
-              {live.map((booking) => (
+              {listed.map((booking) => (
                 <li key={booking.id}>
                   <div>
                     <strong>{booking.itemName}</strong>
                     <span>{hireDatesLabel(booking.startDate, booking.endDate)} · {daysLabel(booking.days)} · {formatMoney(booking.total, booking.currency || currency)}</span>
                     <span>{[booking.customerName, booking.customerPhone, booking.customerEmail].filter(Boolean).join(" · ")}</span>
                     {booking.extras.length ? <span>{booking.extras.map((line) => `${line.quantity} × ${line.name}`).join(", ")}</span> : null}
+                    {booking.licenceNumber ? <span>{t("Licence: {number}", { number: booking.licenceNumber })}</span> : null}
                     {booking.note ? <span className="hire-note">{booking.note}</span> : null}
                   </div>
                   <div className="hire-list-side">
                     {booking.source === "online" ? <span className="hire-tag">{t("Booked online")}</span> : null}
                     <span className={`hire-tag ${booking.paid ? "is-paid" : ""}`}>{booking.paid ? t("Paid") : booking.invoiceId ? t("Invoiced") : t("Not invoiced")}</span>
-                    <button className="outline-button" disabled={saving} onClick={() => cancelBooking(booking)} type="button">{t("Cancel")}</button>
+                    {booking.status === "cancelled" ? <span className="hire-tag">{t("Cancelled")}</span> : null}
+                    {booking.bondStatus === "due" ? <span className="hire-tag">{t("Bond due: {amount}", { amount: formatMoney(booking.bond, booking.currency || currency) })}</span> : null}
+                    {booking.bondStatus === "held" ? <span className="hire-tag is-paid">{t("Bond held: {amount}", { amount: formatMoney(booking.bond, booking.currency || currency) })}</span> : null}
+                    {booking.bondStatus === "returned" ? <span className="hire-tag">{t("Bond returned")}</span> : null}
+                    {booking.bondStatus === "due" && booking.status === "booked" ? (
+                      <button className="outline-button" disabled={saving} onClick={() => bondTaken(booking)} type="button">{t("Bond taken")}</button>
+                    ) : null}
+                    {booking.bondStatus === "held" ? (
+                      <button className="outline-button" disabled={saving} onClick={() => setBondReturn({ id: booking.id, kept: "", note: "" })} type="button">{t("Return bond")}</button>
+                    ) : null}
+                    {booking.status === "booked" ? (
+                      <button className="outline-button" disabled={saving} onClick={() => cancelBooking(booking)} type="button">{t("Cancel")}</button>
+                    ) : null}
                   </div>
+                  {bondReturn?.id === booking.id ? (
+                    <div className="hire-bond-return">
+                      <label className="settings-field">
+                        <span>{t("Keep back (damage, fuel)")}</span>
+                        <input className="w-price" inputMode="decimal" max={booking.bond} min="0" onChange={(event) => setBondReturn({ ...bondReturn, kept: event.target.value })} placeholder="0" step="0.01" type="number" value={bondReturn.kept} />
+                      </label>
+                      {Number(bondReturn.kept) > 0 ? (
+                        <label className="settings-field">
+                          <span>{t("Why")}</span>
+                          <input className="w-prose" onChange={(event) => setBondReturn({ ...bondReturn, note: event.target.value })} value={bondReturn.note} />
+                        </label>
+                      ) : null}
+                      <button
+                        className="primary-button"
+                        disabled={saving || Number(bondReturn.kept) > booking.bond || (Number(bondReturn.kept) > 0 && !bondReturn.note.trim())}
+                        onClick={() => void returnBond(booking, bondReturn)}
+                        type="button"
+                      >
+                        {booking.bondOnCard
+                          ? t("Refund {amount} to card", { amount: formatMoney(Math.max(0, booking.bond - (Number(bondReturn.kept) || 0)), booking.currency || currency) })
+                          : t("Mark {amount} returned", { amount: formatMoney(Math.max(0, booking.bond - (Number(bondReturn.kept) || 0)), booking.currency || currency) })}
+                      </button>
+                      <button className="outline-button" onClick={() => setBondReturn(null)} type="button">{t("Not now")}</button>
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -411,12 +481,15 @@ export default function HirePage() {
               <li key={item.id}>
                 <div>
                   <strong>{item.name}</strong>
-                  <span>{t("{amount} per day", { amount: formatMoney(item.dayPrice, currency) })}</span>
+                  <span>
+                    {t("{amount} per day", { amount: formatMoney(item.dayPrice, currency) })}
+                    {item.bond > 0 ? ` · ${t("{amount} bond", { amount: formatMoney(item.bond, currency) })}` : ""}
+                  </span>
                   {item.description ? <span>{item.description}</span> : null}
                 </div>
                 <div className="hire-list-side">
                   {item.active ? null : <span className="hire-tag">{t("Not online")}</span>}
-                  <button aria-label={t("Edit {name}", { name: item.name })} className="icon-button" onClick={() => setItemDraft({ id: item.id, name: item.name, description: item.description, dayPrice: String(item.dayPrice), active: item.active })} type="button"><Pencil size={16} /></button>
+                  <button aria-label={t("Edit {name}", { name: item.name })} className="icon-button" onClick={() => setItemDraft({ id: item.id, name: item.name, description: item.description, dayPrice: String(item.dayPrice), bond: item.bond ? String(item.bond) : "", active: item.active })} type="button"><Pencil size={16} /></button>
                   <button aria-label={t("Delete {name}", { name: item.name })} className="icon-button" disabled={saving} onClick={() => deleteItem(item)} type="button"><Trash2 size={16} /></button>
                 </div>
               </li>

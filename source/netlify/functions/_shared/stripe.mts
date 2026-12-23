@@ -405,7 +405,7 @@ export function checkoutShippingAddress(session: Record<string, unknown> | null 
 }
 
 /**
- * Give a card payment back in full.
+ * Give a card payment back: all of it, or just `amount` of it.
  *
  * The refund is made on the business's account, where the charge is. On
  * Clarity Pay, Clarity's cut goes back too: a sale that did not happen should
@@ -421,9 +421,12 @@ export async function refundStripePayment(
   credential: Pick<StripeCredential, "secret" | "account" | "route">,
   paymentIntentId: string,
   idempotencyKey: string,
+  /** Give back only this much. Left out: all of it. */
+  amount?: number,
 ) {
   const params = new URLSearchParams();
   params.set("payment_intent", paymentIntentId);
+  if (amount !== undefined) params.set("amount", String(Math.round(amount * 100)));
   if (credential.route === "clarity_pay") params.set("refund_application_fee", "true");
   try {
     const refund = await stripeRequest(credential, "refunds", { method: "POST", params, idempotencyKey });

@@ -21,6 +21,8 @@ export type HireItem = {
   name: string;
   description: string;
   dayPrice: number;
+  /** A refundable amount held while it is out. 0: none. */
+  bond: number;
   active: boolean;
 };
 
@@ -46,14 +48,27 @@ export type HireBooking = {
   invoiceId: string;
   /** Its invoice has been paid in full. */
   paid: boolean;
+  /** The refundable bond: how much, and where it is. Never part of `total`. */
+  bond: number;
+  bondStatus: HireBondStatus;
+  /** Whether the bond sits in a card payment it can be refunded from. */
+  bondOnCard: boolean;
+  /** What went back to the customer, once returned. */
+  bondReturned: number;
+  bondNote: string;
+  /** The hirer's driver licence number. */
+  licenceNumber: string;
   createdAt: string;
 };
 
-export type HireItemInput = Pick<HireItem, "name" | "description" | "dayPrice" | "active">;
+/** due: not taken yet. held: the business has it. returned: it went back, less anything kept. */
+export type HireBondStatus = "none" | "due" | "held" | "returned";
+
+export type HireItemInput = Pick<HireItem, "name" | "description" | "dayPrice" | "bond" | "active">;
 
 export type HireBookingInput = Pick<
   HireBooking,
-  "itemId" | "startDate" | "endDate" | "customerName" | "customerEmail" | "customerPhone" | "note" | "currency" | "source"
+  "itemId" | "startDate" | "endDate" | "customerName" | "customerEmail" | "customerPhone" | "note" | "currency" | "source" | "licenceNumber"
 >;
 
 // The driver hands a DATE back as a Date at midnight in the server's own
@@ -70,6 +85,7 @@ function rowToItem(row: Record<string, unknown>): HireItem {
     name: String(row.name ?? ""),
     description: String(row.description ?? ""),
     dayPrice: Number(row.day_price) || 0,
+    bond: Number(row.bond) || 0,
     active: row.active !== false,
   };
 }
@@ -96,6 +112,12 @@ function rowToBooking(row: Record<string, unknown>): HireBooking {
     source: row.source === "online" ? "online" : "staff",
     invoiceId: String(row.invoice_id ?? ""),
     paid: row.invoice_status === "paid",
+    bond: Number(row.bond) || 0,
+    bondStatus: (["due", "held", "returned"] as const).find((status) => status === row.bond_status) ?? "none",
+    bondOnCard: Boolean(row.bond_payment_intent),
+    bondReturned: Number(row.bond_returned) || 0,
+    bondNote: String(row.bond_note ?? ""),
+    licenceNumber: String(row.licence_number ?? ""),
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? ""),
   };
 }
@@ -115,11 +137,12 @@ export async function saveHireItem(accountId: string, id: string, input: HireIte
   const rows = id
     ? await db().sql`
         UPDATE hire_items SET name = ${input.name}, description = ${input.description}, day_price = ${input.dayPrice},
-          active = ${input.active}, updated_at = NOW()
+          bond = ${input.bond}, active = ${input.active}, updated_at = NOW()
         WHERE account_id = ${accountId} AND id = ${id} RETURNING *`
     : await db().sql`
-        INSERT INTO hire_items (id, account_id, name, description, day_price, active)
-        VALUES (${`hire-${randomBytes(8).toString("hex")}`}, ${accountId}, ${input.name}, ${input.description}, ${input.dayPrice}, ${input.active})
+        INSERT INTO hire_items (id, account_id, name, description, day_price, bond, active)
+        VALUES (${`hire-${randomBytes(8).toString("hex")}`}, ${accountId}, ${input.name}, ${input.description}, ${input.dayPrice},
+          ${input.bond}, ${input.active})
         RETURNING *`;
   return rows[0] ? rowToItem(rows[0]) : null;
 }
@@ -175,14 +198,14 @@ export async function deleteHireExtra(accountId: string, id: string): Promise<bo
   return rows.length > 0;
 }
 
-/** Bookings that end on or after `fromDate`, soonest first. */
+/** Bookings that end on or after `fromDate`, and any older one still holding a bond, soonest first. */
 export async function listHireBookings(accountId: string, fromDate: string): Promise<HireBooking[]> {
   requireAccount(accountId, "listHireBookings");
   const rows = await db().sql`
     SELECT hb.*, bi.status AS invoice_status
     FROM hire_bookings hb
     LEFT JOIN billing_invoices bi ON bi.id = hb.invoice_id AND bi.account_id = hb.account_id
-    WHERE hb.account_id = ${accountId} AND hb.end_date >= ${fromDate}
+    WHERE hb.account_id = ${accountId} AND (hb.end_date >= ${fromDate} OR hb.bond_status = 'held')
     ORDER BY hb.start_date, hb.created_at LIMIT 1000`;
   return rows.map(rowToBooking);
 }
@@ -208,11 +231,13 @@ export async function createHireBooking(accountId: string, item: HireItem, input
     const rows = await db().sql`
       INSERT INTO hire_bookings (
         id, account_id, item_id, item_name, start_date, end_date,
-        customer_name, customer_email, customer_phone, note, day_price, extras, total, currency, source
+        customer_name, customer_email, customer_phone, note, day_price, extras, total, currency, source,
+        bond, bond_status, licence_number
       ) VALUES (
         ${`hirebk-${randomBytes(9).toString("hex")}`}, ${accountId}, ${item.id}, ${item.name}, ${input.startDate}, ${input.endDate},
         ${input.customerName}, ${input.customerEmail}, ${input.customerPhone}, ${input.note},
-        ${item.dayPrice}, ${JSON.stringify(extras)}::jsonb, ${total}, ${input.currency}, ${input.source}
+        ${item.dayPrice}, ${JSON.stringify(extras)}::jsonb, ${total}, ${input.currency}, ${input.source},
+        ${item.bond}, ${item.bond > 0 ? "due" : "none"}, ${input.licenceNumber}
       )
       RETURNING *`;
     return rowToBooking(rows[0]);
@@ -234,4 +259,44 @@ export async function cancelHireBooking(accountId: string, id: string): Promise<
 export async function setHireInvoice(accountId: string, id: string, invoiceId: string): Promise<void> {
   requireAccount(accountId, "setHireInvoice");
   await db().sql`UPDATE hire_bookings SET invoice_id = ${invoiceId}, updated_at = NOW() WHERE account_id = ${accountId} AND id = ${id}`;
+}
+
+/**
+ * The bond has been taken. From a card payment when `paymentIntent` is given
+ * (which is then what it is refunded from), by hand otherwise. Only a bond
+ * that is still due moves, so the same payment arriving twice changes nothing.
+ */
+export async function markHireBondHeld(accountId: string, id: string, paymentIntent = ""): Promise<boolean> {
+  requireAccount(accountId, "markHireBondHeld");
+  const rows = await db().sql`
+    UPDATE hire_bookings SET bond_status = 'held', bond_payment_intent = ${paymentIntent || null}, updated_at = NOW()
+    WHERE account_id = ${accountId} AND id = ${id} AND bond_status = 'due' RETURNING id`;
+  return rows.length > 0;
+}
+
+/**
+ * Claim a held bond for returning: it moves to returned in one step, so two
+ * clicks cannot both refund it. Answers with the card payment to refund from
+ * ("" for a bond taken by hand), or null when there was no held bond to return.
+ */
+export async function claimHireBondReturn(accountId: string, id: string, returned: number, note: string): Promise<{ paymentIntent: string } | null> {
+  requireAccount(accountId, "claimHireBondReturn");
+  const rows = await db().sql`
+    UPDATE hire_bookings SET bond_status = 'returned', bond_returned = ${returned}, bond_note = ${note}, updated_at = NOW()
+    WHERE account_id = ${accountId} AND id = ${id} AND bond_status = 'held' RETURNING bond_payment_intent`;
+  return rows[0] ? { paymentIntent: String(rows[0].bond_payment_intent ?? "") } : null;
+}
+
+/** The refund did not go through: the bond is still held. */
+export async function releaseHireBondReturn(accountId: string, id: string): Promise<void> {
+  requireAccount(accountId, "releaseHireBondReturn");
+  await db().sql`
+    UPDATE hire_bookings SET bond_status = 'held', bond_returned = NULL, bond_note = '', updated_at = NOW()
+    WHERE account_id = ${accountId} AND id = ${id} AND bond_status = 'returned'`;
+}
+
+export async function readHireBooking(accountId: string, id: string): Promise<HireBooking | null> {
+  requireAccount(accountId, "readHireBooking");
+  const rows = await db().sql`SELECT * FROM hire_bookings WHERE account_id = ${accountId} AND id = ${id}`;
+  return rows[0] ? rowToBooking(rows[0]) : null;
 }
