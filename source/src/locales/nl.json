@@ -5731,5 +5731,10 @@
   "Link copied": "Link gekopieerd",
   "Copy link to send": "Link kopiëren om te versturen",
   "The customer accepted this quote. Its invoice is in Billing.": "De klant heeft deze offerte geaccepteerd. De factuur staat in Facturatie.",
-  "This lead has no email address. Copy the link and text it to them instead.": "Deze lead heeft geen e-mailadres. Kopieer de link en stuur die per sms."
+  "This lead has no email address. Copy the link and text it to them instead.": "Deze lead heeft geen e-mailadres. Kopieer de link en stuur die per sms.",
+  "Booking for {name}. Pick a time on the calendar.": "Boeking voor {name}. Kies een tijd in de agenda.",
+  "Book again": "Opnieuw boeken",
+  "Book them in": "Inplannen",
+  "Ask for a review again": "Opnieuw om een review vragen",
+  "Ask for a review": "Om een review vragen"
 }

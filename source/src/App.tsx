@@ -2198,6 +2198,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     cancelTouchHold,
   } = calendarInteraction;
   const [toast, setToast] = useState<Toast | null>(null);
+  // "Book the job" on a lead: the calendar opens, and the next new booking is theirs.
+  const [bookingLead, setBookingLead] = useState<{ id: string; name: string; email: string; phone: string; address: string } | null>(null);
   // Every setToast in the app lands here and is rendered once, at the bottom of
   // App. Each new message replaces the previous one and clears itself; a message
   // with an undo gets longer on screen because there is something to act on.
@@ -15452,6 +15454,17 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     selectedId,
     terms,
     quickCreateServices,
+    bookingLead,
+    onLeadBooked: () => {
+      if (!bookingLead) return;
+      // Best effort: the booking is made either way, and the stage can be set by hand.
+      void fetch(`/api/leads/${encodeURIComponent(bookingLead.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage: "booked" }),
+      }).catch(() => undefined);
+      setBookingLead(null);
+    },
     toggleCalendarDayView,
   });
 
@@ -16823,6 +16836,14 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         </div>
         )}
 
+        {adminWorkspaceReady && activeView === "calendar" && bookingLead ? (
+          <p className="booking-lead-banner" role="status">
+            <span>{t("Booking for {name}. Pick a time on the calendar.", { name: bookingLead.name })}</span>
+            <button className="text-link-button" onClick={() => setBookingLead(null)} type="button">
+              {t("Cancel")}
+            </button>
+          </p>
+        ) : null}
         {adminWorkspaceReady && activeView === "calendar" && <CalendarView calendar={calendar} />}
 
         {adminWorkspaceReady && activeView === "calendar" && floatingDrag && floatingItem?.kind === "appointment" && (
@@ -17078,7 +17099,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         {adminWorkspaceReady && activeView === "leads" && (
           <section className="module-page">
             <Suspense fallback={<Loading size="panel" what={t("Leads")} />}>
-              <LeadsPage businessName={coachAccount.businessName} ownEmail={coachAccount.contactEmail ?? ""} quotesEnabled={billingWorkspaceEnabled && capabilities.billing} />
+              <LeadsPage businessName={coachAccount.businessName} ownEmail={coachAccount.contactEmail ?? ""} quotesEnabled={billingWorkspaceEnabled && capabilities.billing}
+                onBook={(lead) => {
+                  setBookingLead({ id: lead.id, name: lead.name, email: lead.email, phone: lead.phone, address: lead.address });
+                  setActiveView("calendar");
+                }}
+              />
             </Suspense>
           </section>
         )}

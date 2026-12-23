@@ -5731,5 +5731,10 @@
   "Link copied": "Link skopiowany",
   "Copy link to send": "Skopiuj link do wysłania",
   "The customer accepted this quote. Its invoice is in Billing.": "Klient zaakceptował tę wycenę. Faktura jest w Rozliczeniach.",
-  "This lead has no email address. Copy the link and text it to them instead.": "To zapytanie nie ma adresu e-mail. Skopiuj link i wyślij go SMS-em."
+  "This lead has no email address. Copy the link and text it to them instead.": "To zapytanie nie ma adresu e-mail. Skopiuj link i wyślij go SMS-em.",
+  "Booking for {name}. Pick a time on the calendar.": "Rezerwacja dla: {name}. Wybierz termin w kalendarzu.",
+  "Book again": "Zarezerwuj ponownie",
+  "Book them in": "Umów termin",
+  "Ask for a review again": "Poproś o opinię ponownie",
+  "Ask for a review": "Poproś o opinię"
 }

@@ -5731,5 +5731,10 @@
   "Link copied": "リンクをコピーしました",
   "Copy link to send": "送信用リンクをコピー",
   "The customer accepted this quote. Its invoice is in Billing.": "お客様がこの見積書を承諾しました。請求書は請求にあります。",
-  "This lead has no email address. Copy the link and text it to them instead.": "この見込み客にはメールアドレスがありません。リンクをコピーしてメッセージで送ってください。"
+  "This lead has no email address. Copy the link and text it to them instead.": "この見込み客にはメールアドレスがありません。リンクをコピーしてメッセージで送ってください。",
+  "Booking for {name}. Pick a time on the calendar.": "{name}様の予約です。カレンダーで時間を選んでください。",
+  "Book again": "もう一度予約",
+  "Book them in": "予約を入れる",
+  "Ask for a review again": "もう一度レビューを依頼",
+  "Ask for a review": "レビューを依頼"
 }

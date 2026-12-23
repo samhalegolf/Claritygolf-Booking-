@@ -5731,5 +5731,10 @@
   "Link copied": "Link kopieret",
   "Copy link to send": "Kopiér link til afsendelse",
   "The customer accepted this quote. Its invoice is in Billing.": "Kunden har accepteret tilbuddet. Fakturaen ligger under Fakturering.",
-  "This lead has no email address. Copy the link and text it to them instead.": "Dette kundeemne har ingen e-mailadresse. Kopiér linket, og send det som sms i stedet."
+  "This lead has no email address. Copy the link and text it to them instead.": "Dette kundeemne har ingen e-mailadresse. Kopiér linket, og send det som sms i stedet.",
+  "Booking for {name}. Pick a time on the calendar.": "Booking til {name}. Vælg et tidspunkt i kalenderen.",
+  "Book again": "Book igen",
+  "Book them in": "Book kunden ind",
+  "Ask for a review again": "Bed om en anmeldelse igen",
+  "Ask for a review": "Bed om en anmeldelse"
 }

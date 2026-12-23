@@ -5,7 +5,7 @@
 // replies, quotes and books. Replying is handed to the device's own apps:
 // its mail app, its phone, its messages app.
 
-import { Archive, ArchiveRestore, ClipboardPaste, FileText, Mail, MapPin, MessageSquare, Phone, Plus, Trash2, Upload, X } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarPlus, ClipboardPaste, FileText, Mail, Star, MapPin, MessageSquare, Phone, Plus, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { activeLocale } from "../../lib/activeCountry";
 import { t } from "../../lib/i18n";
@@ -38,9 +38,11 @@ type Props = {
   ownEmail: string;
   /** Quotes are part of billing: off for a plan or business type without it. */
   quotesEnabled: boolean;
+  /** Take this lead to the calendar to book its job. */
+  onBook: (lead: Lead) => void;
 };
 
-export default function LeadsPage({ businessName, ownEmail, quotesEnabled }: Props) {
+export default function LeadsPage({ businessName, ownEmail, quotesEnabled, onBook }: Props) {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
@@ -128,6 +130,22 @@ export default function LeadsPage({ businessName, ownEmail, quotesEnabled }: Pro
       setLeads((current) => current.map((entry) => (entry.id === lead.id ? result.lead : entry)));
     } catch (cause) {
       setLeads(previous);
+      setError(cause instanceof Error ? cause.message : "");
+    }
+  }
+
+  /** Ask for a review: emailed for them, or handed to the phone's own messages for a lead with no email. */
+  async function requestReview(lead: Lead) {
+    const via = lead.email ? "email" : "text";
+    setError("");
+    try {
+      const result = await request<{ lead: Lead; text: string }>(`/api/leads/${encodeURIComponent(lead.id)}/review-request`, {
+        method: "POST",
+        body: JSON.stringify({ via }),
+      });
+      setLeads((current) => current.map((entry) => (entry.id === lead.id ? result.lead : entry)));
+      if (via === "text") window.location.href = `${leadContactLinks(lead, businessName).text}?&body=${encodeURIComponent(result.text)}`;
+    } catch (cause) {
       setError(cause instanceof Error ? cause.message : "");
     }
   }
@@ -312,6 +330,20 @@ export default function LeadsPage({ businessName, ownEmail, quotesEnabled }: Pro
                         <MessageSquare size={16} />
                         <span>{t("Text")}</span>
                       </a>
+                    ) : null}
+                  </div>
+                  <div className="lead-contact">
+                    {lead.stage === "review_requested" ? null : (
+                      <button className={lead.stage === "accepted" ? "primary-button" : "outline-button"} onClick={() => onBook(lead)} type="button">
+                        <CalendarPlus size={16} />
+                        <span>{lead.stage === "booked" ? t("Book again") : t("Book them in")}</span>
+                      </button>
+                    )}
+                    {lead.stage === "booked" || lead.stage === "review_requested" ? (
+                      <button className={lead.stage === "booked" ? "primary-button" : "outline-button"} onClick={() => void requestReview(lead)} type="button">
+                        <Star size={16} />
+                        <span>{lead.stage === "review_requested" ? t("Ask for a review again") : t("Ask for a review")}</span>
+                      </button>
                     ) : null}
                   </div>
                   {quotesEnabled ? (

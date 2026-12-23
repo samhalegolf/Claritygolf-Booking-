@@ -5731,5 +5731,10 @@
   "Link copied": "Linkki kopioitu",
   "Copy link to send": "Kopioi lähetettävä linkki",
   "The customer accepted this quote. Its invoice is in Billing.": "Asiakas hyväksyi tämän tarjouksen. Sen lasku on Laskutuksessa.",
-  "This lead has no email address. Copy the link and text it to them instead.": "Tällä liidillä ei ole sähköpostiosoitetta. Kopioi linkki ja lähetä se tekstiviestillä."
+  "This lead has no email address. Copy the link and text it to them instead.": "Tällä liidillä ei ole sähköpostiosoitetta. Kopioi linkki ja lähetä se tekstiviestillä.",
+  "Booking for {name}. Pick a time on the calendar.": "Varaus asiakkaalle {name}. Valitse aika kalenterista.",
+  "Book again": "Varaa uudelleen",
+  "Book them in": "Varaa aika",
+  "Ask for a review again": "Pyydä arvostelua uudelleen",
+  "Ask for a review": "Pyydä arvostelua"
 }

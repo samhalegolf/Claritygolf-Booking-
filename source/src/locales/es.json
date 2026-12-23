@@ -5731,5 +5731,10 @@
   "Link copied": "Enlace copiado",
   "Copy link to send": "Copiar enlace para enviar",
   "The customer accepted this quote. Its invoice is in Billing.": "El cliente aceptó este presupuesto. Su factura está en Facturación.",
-  "This lead has no email address. Copy the link and text it to them instead.": "Este contacto no tiene correo electrónico. Copia el enlace y envíaselo por mensaje."
+  "This lead has no email address. Copy the link and text it to them instead.": "Este contacto no tiene correo electrónico. Copia el enlace y envíaselo por mensaje.",
+  "Booking for {name}. Pick a time on the calendar.": "Reserva para {name}. Elige una hora en el calendario.",
+  "Book again": "Reservar de nuevo",
+  "Book them in": "Agendar",
+  "Ask for a review again": "Pedir una reseña de nuevo",
+  "Ask for a review": "Pedir una reseña"
 }

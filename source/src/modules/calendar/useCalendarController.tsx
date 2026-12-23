@@ -156,6 +156,10 @@ export type CalendarControllerInputs = {
   selectedId: string;
   terms: BusinessTerminology;
   quickCreateServices: Service[];
+  /** The lead a job is being booked for: its details fill the next new booking. */
+  bookingLead: { name: string; email: string; phone: string; address: string } | null;
+  /** That lead's booking was made. */
+  onLeadBooked: () => void;
   /** The Week/Day switch: the week from a day, today from the week. */
   toggleCalendarDayView: () => void;
 };
@@ -225,6 +229,8 @@ export function useCalendarController(app: CalendarControllerInputs) {
     isValidBlockSlot,
     closeCalendarDetails,
     reconcileUndoByDelete,
+    bookingLead,
+    onLeadBooked,
   } = app;
   const {
     quickCreate,
@@ -1031,12 +1037,21 @@ export function useCalendarController(app: CalendarControllerInputs) {
     };
     const { fixedCoachId, fixedLocationId } = calendarBookingChoices(service);
     const choice = { coachId: fixedCoachId, locationId: fixedLocationId };
+    // Booking a lead's job: the form opens with who it is for already in it.
+    if (bookingLead) setQuickClientSearch(bookingLead.name);
     setQuickCreate((current) =>
       current
         ? {
             ...current,
             serviceId,
             ...choice,
+            ...(bookingLead
+              ? {
+                  phone: current.phone || bookingLead.phone,
+                  email: current.email || bookingLead.email,
+                  address: current.address || bookingLead.address,
+                }
+              : {}),
             attendees: [],
             attendeeName: "",
             attendeeEmail: "",
@@ -1155,6 +1170,7 @@ export function useCalendarController(app: CalendarControllerInputs) {
     }
     setQuickCreate(null);
     setQuickClientSearch("");
+    if (bookingLead) onLeadBooked();
     return item;
   }
 

@@ -19629,3 +19629,17 @@ button.paid-tag.is-large {
   color: var(--booking-text, var(--c-text));
   font: inherit;
 }
+
+/* "Book the job" from a lead: says whose booking the next one is. */
+.booking-lead-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  background: var(--c-surface);
+  font-weight: 600;
+}
