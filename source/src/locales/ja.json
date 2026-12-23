@@ -5788,5 +5788,21 @@
   "3. Your details": "3. お客様情報",
   "Phone *": "電話番号 *",
   "Anything we should know? (optional)": "事前にお知らせいただくことはありますか？（任意）",
-  "Book and pay {amount}": "予約して{amount}を支払う"
+  "Book and pay {amount}": "予約して{amount}を支払う",
+  "{amount} per hire": "1回のレンタルにつき{amount}",
+  "Extras": "オプション",
+  "None left for these days": "この日程では空きがありません",
+  "How many: {name}": "数量：{name}",
+  "Add an extra": "オプションを追加",
+  "Change an extra": "オプションを変更",
+  "Charger cable": "充電ケーブル",
+  "Charged": "料金のかかり方",
+  "Once per hire": "レンタル1回につき1度",
+  "Per day": "1日ごと",
+  "How many you have": "保有数",
+  "Offered online": "オンラインで提供",
+  "{count} in stock": "在庫{count}個",
+  "Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services.": "電気工事とバンのレンタルのサンプルを読み込みますか？このサンドボックスの業種、名前、営業時間、場所、サービスが置き換えられます。",
+  "Load example: electrician with van hire": "サンプルを読み込む：電気工事とバンのレンタル",
+  "Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.": "このサンドボックスを、バンのレンタルも行う一人親方の電気工事店として設定します。お客様の住所での出張作業、平日の営業時間、オプション付きのバン3台、設置込みのEV充電器（ショップ）、サンプルの問い合わせ2件が入ります。"
 }

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { hireDatesLabel, hireDayRange, hireIsFree, hireOn, type HireBooking } from "./hireModel";
 
-const taken = [{ itemId: "van-1", startDate: "2026-12-24", endDate: "2026-12-26" }];
+const taken = [{ itemId: "van-1", startDate: "2026-12-24", endDate: "2026-12-26", extras: [] }];
 
 test("an item is free only when none of the days are taken", () => {
   assert.equal(hireIsFree(taken, "van-1", "2026-12-27", "2026-12-28"), true);

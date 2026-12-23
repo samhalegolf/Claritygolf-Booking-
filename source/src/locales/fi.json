@@ -5788,5 +5788,21 @@
   "3. Your details": "3. Tietosi",
   "Phone *": "Puhelin *",
   "Anything we should know? (optional)": "Onko jotain, mitä meidän pitäisi tietää? (valinnainen)",
-  "Book and pay {amount}": "Varaa ja maksa {amount}"
+  "Book and pay {amount}": "Varaa ja maksa {amount}",
+  "{amount} per hire": "{amount} / vuokraus",
+  "Extras": "Lisävarusteet",
+  "None left for these days": "Ei vapaana näinä päivinä",
+  "How many: {name}": "Määrä: {name}",
+  "Add an extra": "Lisää lisävaruste",
+  "Change an extra": "Muokkaa lisävarustetta",
+  "Charger cable": "Latauskaapeli",
+  "Charged": "Veloitus",
+  "Once per hire": "Kerran vuokrausta kohti",
+  "Per day": "Päivää kohti",
+  "How many you have": "Kuinka monta sinulla on",
+  "Offered online": "Tarjolla verkossa",
+  "{count} in stock": "{count} varastossa",
+  "Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services.": "Ladataanko esimerkki sähköasentajasta ja pakettiautovuokrauksesta? Se korvaa tämän hiekkalaatikon toimialan, nimen, aukioloajat, paikat ja palvelut.",
+  "Load example: electrician with van hire": "Lataa esimerkki: sähköasentaja ja pakettiautovuokraus",
+  "Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.": "Tekee tästä hiekkalaatikosta yhden hengen sähköliikkeen, joka myös vuokraa pakettiautoja: käynnit asiakkaan osoitteessa, aukiolo arkisin, kolme pakettiautoa lisävarusteineen, kaupassa sähköauton laturi asennuksineen ja kaksi esimerkkiyhteydenottoa."
 }

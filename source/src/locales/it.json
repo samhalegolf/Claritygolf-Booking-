@@ -5788,5 +5788,21 @@
   "3. Your details": "3. I tuoi dati",
   "Phone *": "Telefono *",
   "Anything we should know? (optional)": "C'è qualcosa che dovremmo sapere? (facoltativo)",
-  "Book and pay {amount}": "Prenota e paga {amount}"
+  "Book and pay {amount}": "Prenota e paga {amount}",
+  "{amount} per hire": "{amount} a noleggio",
+  "Extras": "Extra",
+  "None left for these days": "Nessuno disponibile in questi giorni",
+  "How many: {name}": "Quantità: {name}",
+  "Add an extra": "Aggiungi un extra",
+  "Change an extra": "Modifica un extra",
+  "Charger cable": "Cavo di ricarica",
+  "Charged": "Addebito",
+  "Once per hire": "Una volta per noleggio",
+  "Per day": "Al giorno",
+  "How many you have": "Quanti ne hai",
+  "Offered online": "Offerto online",
+  "{count} in stock": "{count} disponibili",
+  "Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services.": "Caricare l’esempio elettricista con noleggio furgoni? Sostituisce tipo di attività, nome, orari, luoghi e servizi di questa sandbox.",
+  "Load example: electrician with van hire": "Carica esempio: elettricista con noleggio furgoni",
+  "Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.": "Imposta questa sandbox come un elettricista in proprio che noleggia anche furgoni: interventi all’indirizzo del cliente, orari nei giorni feriali, tre furgoni con extra, una wallbox nel negozio con installazione inclusa e due richieste di esempio."
 }

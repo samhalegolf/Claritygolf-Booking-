@@ -10,7 +10,11 @@ import { randomBytes } from "node:crypto";
 import { db } from "./settings-store.mts";
 import { hireDays, hireTotal } from "./hire-dates.mts";
 
+import type { HireExtra, HireExtraLine } from "./hire-extras.mts";
+import { extrasTotal } from "./hire-extras.mts";
+
 export * from "./hire-dates.mts";
+export * from "./hire-extras.mts";
 
 export type HireItem = {
   id: string;
@@ -33,6 +37,9 @@ export type HireBooking = {
   customerPhone: string;
   note: string;
   dayPrice: number;
+  /** The extras that go out with it, as agreed at booking. */
+  extras: HireExtraLine[];
+  /** The hire and its extras together. */
   total: number;
   currency: string;
   source: "staff" | "online";
@@ -83,6 +90,7 @@ function rowToBooking(row: Record<string, unknown>): HireBooking {
     customerPhone: String(row.customer_phone ?? ""),
     note: String(row.note ?? ""),
     dayPrice: Number(row.day_price) || 0,
+    extras: Array.isArray(row.extras) ? (row.extras as HireExtraLine[]) : [],
     total: Number(row.total) || 0,
     currency: String(row.currency ?? ""),
     source: row.source === "online" ? "online" : "staff",
@@ -125,6 +133,48 @@ export async function deleteHireItem(accountId: string, id: string): Promise<"de
   return rows.length ? "deleted" : "not_found";
 }
 
+export type HireExtraInput = Pick<HireExtra, "name" | "description" | "price" | "priceMode" | "stock" | "active">;
+
+function rowToExtra(row: Record<string, unknown>): HireExtra {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? ""),
+    description: String(row.description ?? ""),
+    price: Number(row.price) || 0,
+    priceMode: row.price_mode === "day" ? "day" : "hire",
+    stock: row.stock === null || row.stock === undefined ? null : Number(row.stock),
+    active: row.active !== false,
+  };
+}
+
+export async function listHireExtras(accountId: string): Promise<HireExtra[]> {
+  requireAccount(accountId, "listHireExtras");
+  const rows = await db().sql`SELECT * FROM hire_extras WHERE account_id = ${accountId} ORDER BY name`;
+  return rows.map(rowToExtra);
+}
+
+export async function saveHireExtra(accountId: string, id: string, input: HireExtraInput): Promise<HireExtra | null> {
+  requireAccount(accountId, "saveHireExtra");
+  const rows = id
+    ? await db().sql`
+        UPDATE hire_extras SET name = ${input.name}, description = ${input.description}, price = ${input.price},
+          price_mode = ${input.priceMode}, stock = ${input.stock}, active = ${input.active}, updated_at = NOW()
+        WHERE account_id = ${accountId} AND id = ${id} RETURNING *`
+    : await db().sql`
+        INSERT INTO hire_extras (id, account_id, name, description, price, price_mode, stock, active)
+        VALUES (${`hirex-${randomBytes(8).toString("hex")}`}, ${accountId}, ${input.name}, ${input.description}, ${input.price},
+          ${input.priceMode}, ${input.stock}, ${input.active})
+        RETURNING *`;
+  return rows[0] ? rowToExtra(rows[0]) : null;
+}
+
+/** Bookings keep their own copy of an extra, so one can always be removed. */
+export async function deleteHireExtra(accountId: string, id: string): Promise<boolean> {
+  requireAccount(accountId, "deleteHireExtra");
+  const rows = await db().sql`DELETE FROM hire_extras WHERE account_id = ${accountId} AND id = ${id} RETURNING id`;
+  return rows.length > 0;
+}
+
 /** Bookings that end on or after `fromDate`, soonest first. */
 export async function listHireBookings(accountId: string, fromDate: string): Promise<HireBooking[]> {
   requireAccount(accountId, "listHireBookings");
@@ -150,18 +200,19 @@ export class HireUnavailableError extends Error {
  * booking that overlaps another (hire_bookings_no_overlap), so two people
  * booking the same day cannot both succeed.
  */
-export async function createHireBooking(accountId: string, item: HireItem, input: HireBookingInput): Promise<HireBooking> {
+export async function createHireBooking(accountId: string, item: HireItem, input: HireBookingInput, extras: HireExtraLine[] = []): Promise<HireBooking> {
   requireAccount(accountId, "createHireBooking");
   const days = hireDays(input.startDate, input.endDate);
+  const total = Math.round((hireTotal(item.dayPrice, days) + extrasTotal(extras)) * 100) / 100;
   try {
     const rows = await db().sql`
       INSERT INTO hire_bookings (
         id, account_id, item_id, item_name, start_date, end_date,
-        customer_name, customer_email, customer_phone, note, day_price, total, currency, source
+        customer_name, customer_email, customer_phone, note, day_price, extras, total, currency, source
       ) VALUES (
         ${`hirebk-${randomBytes(9).toString("hex")}`}, ${accountId}, ${item.id}, ${item.name}, ${input.startDate}, ${input.endDate},
         ${input.customerName}, ${input.customerEmail}, ${input.customerPhone}, ${input.note},
-        ${item.dayPrice}, ${hireTotal(item.dayPrice, days)}, ${input.currency}, ${input.source}
+        ${item.dayPrice}, ${JSON.stringify(extras)}::jsonb, ${total}, ${input.currency}, ${input.source}
       )
       RETURNING *`;
     return rowToBooking(rows[0]);

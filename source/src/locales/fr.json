@@ -5788,5 +5788,21 @@
   "3. Your details": "3. Vos informations",
   "Phone *": "Téléphone *",
   "Anything we should know? (optional)": "Quelque chose à nous signaler ? (facultatif)",
-  "Book and pay {amount}": "Réserver et payer {amount}"
+  "Book and pay {amount}": "Réserver et payer {amount}",
+  "{amount} per hire": "{amount} par location",
+  "Extras": "Options",
+  "None left for these days": "Plus aucun disponible ces jours-là",
+  "How many: {name}": "Quantité : {name}",
+  "Add an extra": "Ajouter une option",
+  "Change an extra": "Modifier une option",
+  "Charger cable": "Câble de recharge",
+  "Charged": "Facturation",
+  "Once per hire": "Une fois par location",
+  "Per day": "Par jour",
+  "How many you have": "Combien vous en avez",
+  "Offered online": "Proposé en ligne",
+  "{count} in stock": "{count} en stock",
+  "Load the electrician and van hire example? It replaces this sandbox's business type, name, hours, places and services.": "Charger l’exemple électricien avec location de fourgons ? Il remplace le type d’activité, le nom, les horaires, les lieux et les prestations de ce bac à sable.",
+  "Load example: electrician with van hire": "Charger l’exemple : électricien avec location de fourgons",
+  "Sets this sandbox up as a one-person electrician who also hires out vans: call-out jobs at the customer's address, weekday hours, three vans with extras, an EV charger in the shop that comes with its installation, and two sample leads.": "Configure ce bac à sable comme un électricien indépendant qui loue aussi des fourgons : interventions à l’adresse du client, horaires en semaine, trois fourgons avec options, une borne de recharge en boutique avec son installation incluse et deux demandes d’exemple."
 }

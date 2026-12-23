@@ -20,3 +20,14 @@
   color: var(--c-text-soft);
   font-size: var(--c-size-meta);
 }
+
+.public-booking .hire-extras {
+  margin-top: 14px;
+}
+
+.public-booking .hire-extra input {
+  min-height: 38px;
+  border: 1px solid var(--c-border);
+  padding: 0 10px;
+  font: inherit;
+}

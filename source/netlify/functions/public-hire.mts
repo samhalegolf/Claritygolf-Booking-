@@ -3,7 +3,7 @@ import type { Config, Context } from "@netlify/functions";
 import { bookHire, hireBusiness } from "./billing-api.mts";
 import { cleanReturnPath } from "./public-shop.mts";
 import { resolvePublicAccount } from "./_shared/coach-auth.mts";
-import { listHireBookings, listHireItems } from "./_shared/hire.mts";
+import { listHireBookings, listHireExtras, listHireItems } from "./_shared/hire.mts";
 import { json, visitorKey } from "./_shared/http.mts";
 import { checkRateLimit } from "./_shared/public-api/http.mts";
 import { cleanString } from "./_shared/values.mts";
@@ -27,8 +27,12 @@ export default async function handler(req: Request, context: Context) {
 
     if (req.method === "GET") {
       const business = await hireBusiness(account.id);
-      if (!business.enabled) return json({ open: false, businessName: business.businessName, items: [], taken: [] });
-      const [items, bookings] = await Promise.all([listHireItems(account.id), listHireBookings(account.id, business.today)]);
+      if (!business.enabled) return json({ open: false, businessName: business.businessName, items: [], extras: [], taken: [] });
+      const [items, extras, bookings] = await Promise.all([
+        listHireItems(account.id),
+        listHireExtras(account.id),
+        listHireBookings(account.id, business.today),
+      ]);
       return json({
         open: true,
         businessName: business.businessName,
@@ -39,10 +43,16 @@ export default async function handler(req: Request, context: Context) {
         taxInclusive: business.taxInclusive,
         cardPayments: business.cardPayments,
         items: items.filter((item) => item.active).map(({ id, name, description, dayPrice }) => ({ id, name, description, dayPrice })),
-        // Only which days are gone. Nothing about who has them.
+        extras: extras.filter((extra) => extra.active).map(({ id, name, description, price, priceMode, stock }) => ({ id, name, description, price, priceMode, stock, active: true })),
+        // Only which days and extras are gone. Nothing about who has them.
         taken: bookings
           .filter((booking) => booking.status === "booked")
-          .map(({ itemId, startDate, endDate }) => ({ itemId, startDate, endDate })),
+          .map(({ itemId, startDate, endDate, extras: lines }) => ({
+            itemId,
+            startDate,
+            endDate,
+            extras: lines.map(({ extraId, quantity }) => ({ extraId, quantity })),
+          })),
       });
     }
 

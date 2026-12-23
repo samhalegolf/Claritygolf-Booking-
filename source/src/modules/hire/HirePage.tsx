@@ -11,11 +11,14 @@ import { t, tn } from "../../lib/i18n";
 import { activeLocale } from "../../lib/activeCountry";
 import { addHireDays, hireDays, hireTotal } from "../../../netlify/functions/_shared/hire-dates.mts";
 import { hireDatesLabel, hireDayRange, hireIsFree, hireOn, type HireBooking, type HireItem } from "./hireModel";
+import HireExtrasPicker, { extraPriceLabel } from "./HireExtrasPicker";
+import { extrasTotal, hireExtraLines, type HireExtra, type HireExtraChoice } from "../../../netlify/functions/_shared/hire-extras.mts";
 import "./hire.css";
 
 type ItemDraft = { id: string; name: string; description: string; dayPrice: string; active: boolean };
-type BookingDraft = { itemId: string; startDate: string; endDate: string; customerName: string; customerPhone: string; customerEmail: string; note: string; invoice: boolean };
-type HireData = { items: HireItem[]; bookings: HireBooking[]; today: string; currency: string; pageUrl: string };
+type ExtraDraft = { id: string; name: string; description: string; price: string; priceMode: "day" | "hire"; stock: string; active: boolean };
+type BookingDraft = { itemId: string; startDate: string; endDate: string; customerName: string; customerPhone: string; customerEmail: string; note: string; invoice: boolean; extras: HireExtraChoice[] };
+type HireData = { items: HireItem[]; extras: HireExtra[]; bookings: HireBooking[]; today: string; currency: string; pageUrl: string };
 
 const PLANNER_DAYS = 14;
 
@@ -36,6 +39,7 @@ export default function HirePage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [itemDraft, setItemDraft] = useState<ItemDraft | null>(null);
+  const [extraDraft, setExtraDraft] = useState<ExtraDraft | null>(null);
   const [bookingDraft, setBookingDraft] = useState<BookingDraft | null>(null);
   const [plannerFrom, setPlannerFrom] = useState("");
   const [saving, setSaving] = useState(false);
@@ -56,6 +60,7 @@ export default function HirePage() {
   }, [load]);
 
   const items = data?.items ?? [];
+  const extras = data?.extras ?? [];
   const bookings = data?.bookings ?? [];
   const today = data?.today ?? "";
   const currency = data?.currency;
@@ -93,6 +98,28 @@ export default function HirePage() {
     void run(() => request(`/api/hire/items/${item.id}`, { method: "DELETE" }));
   };
 
+  const saveExtra = (draft: ExtraDraft) =>
+    run(
+      () =>
+        request(draft.id ? `/api/hire/extras/${draft.id}` : "/api/hire/extras", {
+          method: draft.id ? "PUT" : "POST",
+          body: JSON.stringify({
+            name: draft.name.trim(),
+            description: draft.description.trim(),
+            price: Number(draft.price) || 0,
+            priceMode: draft.priceMode,
+            stock: draft.stock.trim() === "" ? null : Number(draft.stock),
+            active: draft.active,
+          }),
+        }),
+      () => setExtraDraft(null),
+    );
+
+  const deleteExtra = (extra: HireExtra) => {
+    if (!window.confirm(t("Delete {name}?", { name: extra.name }))) return;
+    void run(() => request(`/api/hire/extras/${extra.id}`, { method: "DELETE" }));
+  };
+
   const saveBooking = (draft: BookingDraft) =>
     run(
       () => request("/api/hire/bookings", { method: "POST", body: JSON.stringify(draft) }),
@@ -118,10 +145,13 @@ export default function HirePage() {
   }
 
   const startBooking = (itemId = "", startDate = "") =>
-    setBookingDraft({ itemId: itemId || items.find((item) => item.active)?.id || "", startDate, endDate: startDate, customerName: "", customerPhone: "", customerEmail: "", note: "", invoice: true });
+    setBookingDraft({ itemId: itemId || items.find((item) => item.active)?.id || "", startDate, endDate: startDate, customerName: "", customerPhone: "", customerEmail: "", note: "", invoice: true, extras: [] });
 
   const draftItem = bookingDraft ? items.find((item) => item.id === bookingDraft.itemId) : undefined;
   const draftDays = bookingDraft ? hireDays(bookingDraft.startDate, bookingDraft.endDate) : 0;
+  const draftTotal = bookingDraft && draftItem
+    ? hireTotal(draftItem.dayPrice, draftDays) + extrasTotal(hireExtraLines(extras, bookingDraft.extras, draftDays, false))
+    : 0;
   const draftFree = bookingDraft ? hireIsFree(live, bookingDraft.itemId, bookingDraft.startDate, bookingDraft.endDate) : false;
 
   return (
@@ -134,6 +164,10 @@ export default function HirePage() {
         <button className="outline-button" onClick={() => setItemDraft({ id: "", name: "", description: "", dayPrice: "", active: true })} type="button">
           <Plus size={16} aria-hidden="true" />
           {t("Add something to hire")}
+        </button>
+        <button className="outline-button" onClick={() => setExtraDraft({ id: "", name: "", description: "", price: "", priceMode: "hire", stock: "", active: true })} type="button">
+          <Plus size={16} aria-hidden="true" />
+          {t("Add an extra")}
         </button>
         {data?.pageUrl ? (
           <button className="outline-button" onClick={() => void copyPageLink()} type="button">
@@ -180,6 +214,47 @@ export default function HirePage() {
         </article>
       ) : null}
 
+      {extraDraft ? (
+        <article className="data-card hire-form">
+          <div className="data-card-header compact">
+            <h2>{extraDraft.id ? t("Change an extra") : t("Add an extra")}</h2>
+            <button aria-label={t("Close")} className="icon-button" onClick={() => setExtraDraft(null)} type="button"><X size={16} /></button>
+          </div>
+          <div className="service-form-grid">
+            <label className="settings-field">
+              <span>{t("Name")}</span>
+              <input className="w-name" onChange={(event) => setExtraDraft({ ...extraDraft, name: event.target.value })} placeholder={t("Charger cable")} value={extraDraft.name} />
+            </label>
+            <label className="settings-field">
+              <span>{t("Price")}</span>
+              <input className="w-price" inputMode="decimal" min="0" onChange={(event) => setExtraDraft({ ...extraDraft, price: event.target.value })} step="0.01" type="number" value={extraDraft.price} />
+            </label>
+            <label className="settings-field">
+              <span>{t("Charged")}</span>
+              <select className="w-name" onChange={(event) => setExtraDraft({ ...extraDraft, priceMode: event.target.value === "day" ? "day" : "hire" })} value={extraDraft.priceMode}>
+                <option value="hire">{t("Once per hire")}</option>
+                <option value="day">{t("Per day")}</option>
+              </select>
+            </label>
+            <label className="settings-field">
+              <span>{t("How many you have")}</span>
+              <input className="w-price" inputMode="numeric" min="0" onChange={(event) => setExtraDraft({ ...extraDraft, stock: event.target.value })} placeholder={t("No limit")} type="number" value={extraDraft.stock} />
+            </label>
+          </div>
+          <label className="settings-field">
+            <span>{t("Description")}</span>
+            <textarea onChange={(event) => setExtraDraft({ ...extraDraft, description: event.target.value })} value={extraDraft.description} />
+          </label>
+          <label className="hire-check">
+            <input checked={extraDraft.active} onChange={(event) => setExtraDraft({ ...extraDraft, active: event.target.checked })} type="checkbox" />
+            {t("Offered online")}
+          </label>
+          <button className="primary-button" disabled={saving || !extraDraft.name.trim()} onClick={() => void saveExtra(extraDraft)} type="button">
+            {saving ? t("Saving…") : t("Save")}
+          </button>
+        </article>
+      ) : null}
+
       {bookingDraft ? (
         <article className="data-card hire-form">
           <div className="data-card-header compact">
@@ -212,9 +287,21 @@ export default function HirePage() {
           {draftDays && draftItem ? (
             <p className={draftFree ? "hire-summary" : "email-status failed"}>
               {draftFree
-                ? `${daysLabel(draftDays)} · ${formatMoney(hireTotal(draftItem.dayPrice, draftDays), currency)}`
+                ? `${daysLabel(draftDays)} · ${formatMoney(draftTotal, currency)}`
                 : t("{item} is already out on some of those days.", { item: draftItem.name })}
             </p>
+          ) : null}
+          {draftDays && draftFree ? (
+            <HireExtrasPicker
+              choices={bookingDraft.extras}
+              days={draftDays}
+              endDate={bookingDraft.endDate}
+              extras={extras}
+              holders={live}
+              money={(amount) => formatMoney(amount, currency)}
+              onChange={(choices) => setBookingDraft({ ...bookingDraft, extras: choices })}
+              startDate={bookingDraft.startDate}
+            />
           ) : null}
           <div className="service-form-grid">
             <label className="settings-field">
@@ -299,6 +386,7 @@ export default function HirePage() {
                     <strong>{booking.itemName}</strong>
                     <span>{hireDatesLabel(booking.startDate, booking.endDate)} · {daysLabel(booking.days)} · {formatMoney(booking.total, booking.currency || currency)}</span>
                     <span>{[booking.customerName, booking.customerPhone, booking.customerEmail].filter(Boolean).join(" · ")}</span>
+                    {booking.extras.length ? <span>{booking.extras.map((line) => `${line.quantity} × ${line.name}`).join(", ")}</span> : null}
                     {booking.note ? <span className="hire-note">{booking.note}</span> : null}
                   </div>
                   <div className="hire-list-side">
@@ -330,6 +418,30 @@ export default function HirePage() {
                   {item.active ? null : <span className="hire-tag">{t("Not online")}</span>}
                   <button aria-label={t("Edit {name}", { name: item.name })} className="icon-button" onClick={() => setItemDraft({ id: item.id, name: item.name, description: item.description, dayPrice: String(item.dayPrice), active: item.active })} type="button"><Pencil size={16} /></button>
                   <button aria-label={t("Delete {name}", { name: item.name })} className="icon-button" disabled={saving} onClick={() => deleteItem(item)} type="button"><Trash2 size={16} /></button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </article>
+      ) : null}
+      {extras.length ? (
+        <article className="data-card">
+          <div className="data-card-header compact"><h2>{t("Extras")}</h2></div>
+          <ul className="hire-list">
+            {extras.map((extra) => (
+              <li key={extra.id}>
+                <div>
+                  <strong>{extra.name}</strong>
+                  <span>
+                    {extraPriceLabel(extra, (amount) => formatMoney(amount, currency))}
+                    {extra.stock !== null ? ` · ${t("{count} in stock", { count: extra.stock })}` : ""}
+                  </span>
+                  {extra.description ? <span>{extra.description}</span> : null}
+                </div>
+                <div className="hire-list-side">
+                  {extra.active ? null : <span className="hire-tag">{t("Not online")}</span>}
+                  <button aria-label={t("Edit {name}", { name: extra.name })} className="icon-button" onClick={() => setExtraDraft({ id: extra.id, name: extra.name, description: extra.description, price: String(extra.price), priceMode: extra.priceMode, stock: extra.stock === null ? "" : String(extra.stock), active: extra.active })} type="button"><Pencil size={16} /></button>
+                  <button aria-label={t("Delete {name}", { name: extra.name })} className="icon-button" disabled={saving} onClick={() => deleteExtra(extra)} type="button"><Trash2 size={16} /></button>
                 </div>
               </li>
             ))}
