@@ -2,7 +2,16 @@ import type { Config } from "@netlify/functions";
 
 import { bookHire, cancelHire, hireBusiness, hirePageUrl } from "./billing-api.mts";
 import { requireCoachActor } from "./_shared/coach-auth.mts";
-import { addHireDays, deleteHireItem, listHireBookings, listHireItems, saveHireItem } from "./_shared/hire.mts";
+import {
+  addHireDays,
+  deleteHireExtra,
+  deleteHireItem,
+  listHireBookings,
+  listHireExtras,
+  listHireItems,
+  saveHireExtra,
+  saveHireItem,
+} from "./_shared/hire.mts";
 import { json } from "./_shared/http.mts";
 import { cleanString } from "./_shared/values.mts";
 
@@ -13,16 +22,35 @@ import { cleanString } from "./_shared/values.mts";
  *   POST   /api/hire/items                  add something to hire
  *   PUT    /api/hire/items/:id              change it
  *   DELETE /api/hire/items/:id              remove it (only if it was never hired)
+ *   POST   /api/hire/extras                 add an extra that can go out with a hire
+ *   PUT    /api/hire/extras/:id             change it
+ *   DELETE /api/hire/extras/:id             remove it
  *   POST   /api/hire/bookings               book it out
  *   POST   /api/hire/bookings/:id/cancel    cancel a booking and free its days
  */
 
 function itemFromBody(body: Record<string, unknown>) {
-  const price = Number(body?.dayPrice);
   return {
     name: cleanString(body?.name, "", 120),
     description: cleanString(body?.description, "", 500),
-    dayPrice: Number.isFinite(price) ? Math.min(100_000, Math.max(0, Math.round(price * 100) / 100)) : 0,
+    dayPrice: money(body?.dayPrice),
+    active: body?.active !== false,
+  };
+}
+
+function money(value: unknown) {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? Math.min(100_000, Math.max(0, Math.round(amount * 100) / 100)) : 0;
+}
+
+function extraFromBody(body: Record<string, unknown>) {
+  const stock = body?.stock === null || body?.stock === undefined || body?.stock === "" ? null : Math.floor(Number(body.stock));
+  return {
+    name: cleanString(body?.name, "", 120),
+    description: cleanString(body?.description, "", 500),
+    price: money(body?.price),
+    priceMode: body?.priceMode === "day" ? ("day" as const) : ("hire" as const),
+    stock: stock === null || !Number.isFinite(stock) ? null : Math.min(10_000, Math.max(0, stock)),
     active: body?.active !== false,
   };
 }
@@ -37,11 +65,12 @@ export default async function handler(req: Request) {
 
     if (req.method === "GET" && !section) {
       const business = await hireBusiness(accountId);
-      const [items, bookings] = await Promise.all([
+      const [items, extras, bookings] = await Promise.all([
         listHireItems(accountId),
+        listHireExtras(accountId),
         listHireBookings(accountId, addHireDays(business.today, -30)),
       ]);
-      return json({ items, bookings, today: business.today, currency: business.currency, pageUrl: await hirePageUrl(accountId) });
+      return json({ items, extras, bookings, today: business.today, currency: business.currency, pageUrl: await hirePageUrl(accountId) });
     }
 
     if (section === "items") {
@@ -57,6 +86,18 @@ export default async function handler(req: Request) {
         if (!input.name) return json({ error: "invalid", message: "Give it a name." }, 400);
         const item = await saveHireItem(accountId, id, input);
         return item ? json({ item }) : json({ error: "not_found" }, 404);
+      }
+    }
+
+    if (section === "extras") {
+      if (req.method === "DELETE" && id) {
+        return (await deleteHireExtra(accountId, id)) ? json({ ok: true }) : json({ error: "not_found" }, 404);
+      }
+      if ((req.method === "POST" && !id) || (req.method === "PUT" && id)) {
+        const input = extraFromBody(body);
+        if (!input.name) return json({ error: "invalid", message: "Give it a name." }, 400);
+        const extra = await saveHireExtra(accountId, id, input);
+        return extra ? json({ extra }) : json({ error: "not_found" }, 404);
       }
     }
 

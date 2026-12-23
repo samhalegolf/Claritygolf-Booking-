@@ -6996,6 +6996,124 @@ async function setSandboxPlanKey(sandboxId: string, sandboxName: string, planKey
   });
 }
 
+// --- Sandbox examples --------------------------------------------------------
+//
+// A sandbox starts empty on purpose. An example fills it in for one kind of
+// business, so there is something to click through without an hour of set-up.
+// Each one writes ordinary settings and rows through the same code the real
+// screens use; nothing about the account is special afterwards.
+
+const TRADES_HIRE_EXAMPLE = {
+  businessName: "Demo Electrical & Van Hire (Sandbox)",
+  staffName: "Demo Electrician",
+  location: { id: "customer-address", name: "At your address", shortName: "Your address", kind: "customer", travelMinutes: 30 },
+  services: [
+    { id: "quote-visit", name: "Free quote visit", duration: 30, price: 0, description: "We come out, look at the job and give you a fixed price." },
+    { id: "callout", name: "Call-out and fault finding", duration: 60, price: 120, description: "Something not working? We find the fault and tell you what it takes to fix." },
+    { id: "ev-charger-install", name: "EV charger installation", duration: 180, price: 450, description: "Fitting and testing a home EV charger." },
+    { id: "switchboard-upgrade", name: "Switchboard upgrade", duration: 240, price: 950, description: "Replacing an old fuse board with a modern switchboard." },
+  ],
+  // The working week: Monday to Friday, 8 to 5.
+  hours: { start: 8 * 60, end: 17 * 60, days: [0, 1, 2, 3, 4] },
+  vans: [
+    { name: "Short-wheelbase van", description: "Easy to drive and park. Good for a flat move or a few appliances.", dayPrice: 95 },
+    { name: "Long-wheelbase van", description: "Room for a three-bedroom move in a couple of trips.", dayPrice: 120 },
+    { name: "Luton box van", description: "The big one, with a tail lift.", dayPrice: 150 },
+  ],
+  extras: [
+    { name: "EV charging cable", description: "Type 2, 5 metres.", price: 10, priceMode: "day", stock: 3 },
+    { name: "Hand trolley", description: "", price: 15, priceMode: "hire", stock: 2 },
+    { name: "Moving blankets (set of 10)", description: "", price: 12, priceMode: "hire", stock: null },
+  ],
+  product: { sku: "DEMO-EV7", name: "7kW home EV charger", description: "Includes installation: book your visit after you buy.", price: 899, includes: "ev-charger-install", stockLevel: 5 },
+  leads: [
+    { name: "Jordan Example", email: "jordan@example.test", phone: "021 555 0101", address: "12 Sample Street", message: "Lights flicker in the kitchen whenever the oven is on. Can someone take a look this week?" },
+    { name: "Priya Example", email: "priya@example.test", phone: "021 555 0102", address: "4 Test Lane", message: "Looking for a price to install an EV charger in the garage. Switchboard is on the other side of the house." },
+  ],
+} as const;
+
+/**
+ * Turn this sandbox into a one-person electrician who also hires out vans.
+ *
+ * The business type, name, hours, the place work happens and the list of jobs
+ * are replaced: they are one-of-each, and a half-golf half-electrician sandbox
+ * shows nothing. Vans, extras, the shop product and the leads are only added
+ * when there are none, so loading it twice never doubles them up.
+ */
+async function loadTradesHireExample(sandboxId: string) {
+  const example = TRADES_HIRE_EXAMPLE;
+  const settings = await readSettingsMap(sandboxId);
+  const staff = parseSettingJson(settings, "coachProfilesJson", []);
+  const first = Array.isArray(staff) && staff[0] ? staff[0] : { id: "demo-electrician", accountId: sandboxId };
+  const staffId = cleanSlug(first.id, "demo-electrician");
+  const { config, terminology } = applyMarketProfile("trades-hire");
+
+  await db().sql`UPDATE accounts SET business_name = ${example.businessName} WHERE id = ${sandboxId} AND kind = 'sandbox'`;
+  await setSettingsBulk(sandboxId, {
+    ...marketConfigSettingsRows(config),
+    accountTerminologyJson: JSON.stringify(terminology),
+    accountBusinessName: example.businessName,
+    accountCoachName: example.staffName,
+    coachName: example.businessName,
+    coachProfilesJson: JSON.stringify([
+      { ...first, id: staffId, accountId: sandboxId, name: example.staffName, displayName: example.staffName, shortName: "DE" },
+      ...(Array.isArray(staff) ? staff.slice(1) : []),
+    ]),
+    locationsJson: JSON.stringify([{ ...example.location, accountId: sandboxId, active: true, isDefault: true }]),
+    servicesJson: JSON.stringify(
+      example.services.map((service) => ({
+        ...service,
+        accountId: sandboxId,
+        coachIds: [staffId],
+        locationIds: [example.location.id],
+        lessonFormat: "private",
+        visibility: "public",
+        active: true,
+      })),
+    ),
+    availabilityJson: JSON.stringify(
+      Array.from({ length: 7 }, (_, day) =>
+        (example.hours.days as readonly number[]).includes(day)
+          ? [{ start: example.hours.start, end: example.hours.end, coachId: staffId, accountId: sandboxId }]
+          : [],
+      ),
+    ),
+    googleReviewUrl: "https://example.test/leave-a-review",
+    updatedAt: nowIso(),
+  });
+  // Everything in this example needs invoicing and the shop.
+  await setSandboxPlanKey(sandboxId, example.businessName, "academy");
+
+  const hire = await import("./_shared/hire.mts");
+  if (!(await hire.listHireItems(sandboxId)).length) {
+    for (const van of example.vans) await hire.saveHireItem(sandboxId, "", { ...van, active: true });
+  }
+  if (!(await hire.listHireExtras(sandboxId)).length) {
+    for (const extra of example.extras) await hire.saveHireExtra(sandboxId, "", { ...extra, active: true });
+  }
+
+  const stocked = (await db().sql`
+    SELECT 1 FROM billing_products_services WHERE account_id = ${sandboxId} AND sku = ${example.product.sku} LIMIT 1
+  `) as unknown[];
+  if (!stocked.length) {
+    const { createProduct } = await import("./billing-api.mts");
+    await createProduct(sandboxId, {
+      name: example.product.name,
+      description: example.product.description,
+      price: example.product.price,
+      sku: example.product.sku,
+      stockLevel: example.product.stockLevel,
+      sellOnline: true,
+      includesItemId: `lesson:${example.product.includes}`,
+    });
+  }
+
+  const leads = await import("./_shared/leads.mts");
+  if (!(await leads.listLeads(sandboxId)).length) {
+    for (const lead of example.leads) await leads.createLead(sandboxId, { ...lead });
+  }
+}
+
 // One actor resolution per request, shared by every read on that request.
 //
 // requireCoachActor() costs a session lookup plus a membership lookup. A single
@@ -11230,6 +11348,24 @@ async function routeBookingApiRequest(
       }
       await setSandboxPlanKey(sandbox.id, sandbox.businessName, planKey);
       return json({ ok: true, planKey });
+    }
+
+    // Fill the sandbox in with an example business. Only ever from inside the
+    // sandbox, and only its own account: the request names an example, never
+    // an account, so a live business cannot be overwritten through here.
+    if (req.method === "POST" && pathname === "/api/sandbox/example") {
+      const state = await readSettingsState(await currentAccountId(req));
+      const requestContext = await resolveBackendRequestContext(req, state);
+      assertAccountAdminContext(requestContext, "You do not have permission to change the sandbox.");
+      if (!requestContext.actor?.sandboxOfAccountId) {
+        return json({ error: "sandbox_required", message: "Examples are loaded from inside the sandbox." }, 403);
+      }
+      const body = await parseBody(req);
+      if (body?.example !== "trades-hire") {
+        return json({ error: "unknown_example", message: "That is not an example." }, 400);
+      }
+      await loadTradesHireExample(requestContext.accountId);
+      return json({ ok: true });
     }
 
     // The business's market profile: which words it uses and which modules it

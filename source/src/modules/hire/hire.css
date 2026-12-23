@@ -138,3 +138,41 @@ button.hire-planner-cell:hover {
   border-color: var(--c-accent);
   color: var(--c-accent);
 }
+
+/* The extras picker: shared with the public hire page. */
+.hire-extras {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.hire-extras legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.hire-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hire-extra > span {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 2px;
+}
+
+.hire-extra small {
+  opacity: 0.75;
+  font-size: 12px;
+}
+
+.hire-extra em {
+  font-style: normal;
+  font-weight: 600;
+}

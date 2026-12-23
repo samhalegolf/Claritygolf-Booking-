@@ -4,6 +4,7 @@
 
 import { activeLocale } from "../../lib/activeCountry";
 import { addHireDays, hireDays, hireOverlaps } from "../../../netlify/functions/_shared/hire-dates.mts";
+import type { HireExtraChoice, HireExtraLine } from "../../../netlify/functions/_shared/hire-extras.mts";
 
 export type HireItem = { id: string; name: string; description: string; dayPrice: number; active: boolean };
 
@@ -19,6 +20,7 @@ export type HireBooking = {
   customerEmail: string;
   customerPhone: string;
   note: string;
+  extras: HireExtraLine[];
   total: number;
   currency: string;
   source: "staff" | "online";
@@ -26,8 +28,8 @@ export type HireBooking = {
   paid: boolean;
 };
 
-/** Days an item is already out. */
-export type TakenDays = { itemId: string; startDate: string; endDate: string };
+/** Days an item is already out, and the extras out with it. */
+export type TakenDays = { itemId: string; startDate: string; endDate: string; extras: HireExtraChoice[] };
 
 /** True when the item is free for every one of those days. */
 export function hireIsFree(taken: TakenDays[], itemId: string, startDate: string, endDate: string): boolean {
