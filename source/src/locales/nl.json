@@ -5788,5 +5788,18 @@
   "3. Your details": "3. Jouw gegevens",
   "Phone *": "Telefoon *",
   "Anything we should know? (optional)": "Is er iets dat we moeten weten? (optioneel)",
-  "Book and pay {amount}": "Boeken en {amount} betalen"
+  "Book and pay {amount}": "Boeken en {amount} betalen",
+  "{amount} per hire": "{amount} per verhuur",
+  "Extras": "Extra's",
+  "None left for these days": "Geen meer beschikbaar op deze dagen",
+  "How many: {name}": "Aantal: {name}",
+  "Add an extra": "Extra toevoegen",
+  "Change an extra": "Extra wijzigen",
+  "Charger cable": "Laadkabel",
+  "Charged": "Berekend",
+  "Once per hire": "Eenmalig per verhuur",
+  "Per day": "Per dag",
+  "How many you have": "Hoeveel je er hebt",
+  "Offered online": "Online aangeboden",
+  "{count} in stock": "{count} op voorraad"
 }

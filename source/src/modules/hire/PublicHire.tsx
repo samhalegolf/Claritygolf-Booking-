@@ -4,6 +4,7 @@
 // booking page's own frame and markup, so it wears the same brand.
 
 import "../../appStyles";
+import "./hire.css";
 import "./publicHire.css";
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
@@ -15,6 +16,8 @@ import { t, tn } from "../../lib/i18n";
 import { resolvedMarketFromWire } from "../../../netlify/functions/_shared/market-profile.mts";
 import { hireDays, hireTotal, MAX_HIRE_DAYS } from "../../../netlify/functions/_shared/hire-dates.mts";
 import { hireDatesLabel, hireIsFree, type TakenDays } from "./hireModel";
+import HireExtrasPicker from "./HireExtrasPicker";
+import { extrasTotal, hireExtraLines, type HireExtra, type HireExtraChoice } from "../../../netlify/functions/_shared/hire-extras.mts";
 
 type PublicItem = { id: string; name: string; description: string; dayPrice: number };
 type HirePageData = {
@@ -27,6 +30,7 @@ type HirePageData = {
   taxInclusive: boolean;
   cardPayments: boolean;
   items: PublicItem[];
+  extras: HireExtra[];
   taken: TakenDays[];
 };
 type Booked = { booking: { itemName: string; startDate: string; endDate: string; days: number }; amountDue: number; payUrl: string };
@@ -55,6 +59,7 @@ export default function PublicHire() {
   const [itemId, setItemId] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [extraChoices, setExtraChoices] = useState<HireExtraChoice[]>([]);
   const [details, setDetails] = useState<Details>({ name: "", email: "", phone: "", note: "" });
   const [booking, setBooking] = useState(false);
   const [error, setError] = useState("");
@@ -89,7 +94,8 @@ export default function PublicHire() {
   const free = Boolean(item && page) && hireIsFree(page?.taken ?? [], itemId, startDate, endDate);
   const tooLong = days > MAX_HIRE_DAYS;
   const datesReady = Boolean(item) && days > 0 && free && !tooLong;
-  const total = item ? hireTotal(item.dayPrice, days) : 0;
+  const extras = page?.extras ?? [];
+  const total = item ? hireTotal(item.dayPrice, days) + extrasTotal(hireExtraLines(extras, extraChoices, days, true)) : 0;
   const canBook = datesReady && details.name.trim() !== "" && VALID_EMAIL.test(details.email.trim()) && details.phone.trim() !== "" && !booking;
   const payNow = Boolean(page?.cardPayments) && total > 0;
   const theme = brand.bookingTheme === "dark" ? "dark" : "light";
@@ -114,6 +120,7 @@ export default function PublicHire() {
         customerEmail: details.email.trim(),
         customerPhone: details.phone.trim(),
         note: details.note.trim(),
+        extras: extraChoices,
         returnPath: window.location.pathname,
         embed: Boolean(embed),
       });
@@ -220,6 +227,18 @@ export default function PublicHire() {
                   </div>
                   {days > 0 && tooLong ? <p className="email-status failed" role="alert">{t("A hire can be up to {count} days.", { count: MAX_HIRE_DAYS })}</p> : null}
                   {days > 0 && !tooLong && !free ? <p className="email-status failed" role="alert">{t("{item} is already out on some of those days.", { item: item.name })}</p> : null}
+                  {datesReady ? (
+                    <HireExtrasPicker
+                      choices={extraChoices}
+                      days={days}
+                      endDate={endDate}
+                      extras={extras}
+                      holders={page?.taken ?? []}
+                      money={(amount) => quotedMoney(amount, account)}
+                      onChange={setExtraChoices}
+                      startDate={startDate}
+                    />
+                  ) : null}
                   {datesReady ? <p className="hire-total">{tn(days, "{count} day", "{count} days")} · <strong>{quotedMoney(total, account)}</strong></p> : null}
                   {upcoming.length ? (
                     <p className="hire-fine-print">

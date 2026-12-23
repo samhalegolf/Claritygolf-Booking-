@@ -5788,5 +5788,18 @@
   "3. Your details": "3. お客様情報",
   "Phone *": "電話番号 *",
   "Anything we should know? (optional)": "事前にお知らせいただくことはありますか？（任意）",
-  "Book and pay {amount}": "予約して{amount}を支払う"
+  "Book and pay {amount}": "予約して{amount}を支払う",
+  "{amount} per hire": "1回のレンタルにつき{amount}",
+  "Extras": "オプション",
+  "None left for these days": "この日程では空きがありません",
+  "How many: {name}": "数量：{name}",
+  "Add an extra": "オプションを追加",
+  "Change an extra": "オプションを変更",
+  "Charger cable": "充電ケーブル",
+  "Charged": "料金のかかり方",
+  "Once per hire": "レンタル1回につき1度",
+  "Per day": "1日ごと",
+  "How many you have": "保有数",
+  "Offered online": "オンラインで提供",
+  "{count} in stock": "在庫{count}個"
 }

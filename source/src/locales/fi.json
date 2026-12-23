@@ -5788,5 +5788,18 @@
   "3. Your details": "3. Tietosi",
   "Phone *": "Puhelin *",
   "Anything we should know? (optional)": "Onko jotain, mitä meidän pitäisi tietää? (valinnainen)",
-  "Book and pay {amount}": "Varaa ja maksa {amount}"
+  "Book and pay {amount}": "Varaa ja maksa {amount}",
+  "{amount} per hire": "{amount} / vuokraus",
+  "Extras": "Lisävarusteet",
+  "None left for these days": "Ei vapaana näinä päivinä",
+  "How many: {name}": "Määrä: {name}",
+  "Add an extra": "Lisää lisävaruste",
+  "Change an extra": "Muokkaa lisävarustetta",
+  "Charger cable": "Latauskaapeli",
+  "Charged": "Veloitus",
+  "Once per hire": "Kerran vuokrausta kohti",
+  "Per day": "Päivää kohti",
+  "How many you have": "Kuinka monta sinulla on",
+  "Offered online": "Tarjolla verkossa",
+  "{count} in stock": "{count} varastossa"
 }

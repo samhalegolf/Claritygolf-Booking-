@@ -52,11 +52,17 @@ import {
   cancelHireBooking,
   cleanHireDate,
   createHireBooking,
+  extraShortfall,
   hireDatesProblem,
+  hireDays,
+  hireExtraLines,
+  listHireBookings,
+  listHireExtras,
   listHireItems,
   setHireInvoice,
   todayIn,
   type HireBooking,
+  type HireExtraChoice,
 } from "./_shared/hire.mts";
 import {
   claimQuoteAcceptance,
@@ -145,6 +151,7 @@ import { cleanPhoneCountry } from "./_shared/phone.mts";
 import { cleanEmail, cleanString, cleanText, cleanUrl, env, nowIso } from "./_shared/values.mts";
 import { marketConfigFromSettings, resolveMarket } from "./_shared/market-profile.mts";
 import { readSettingsMap } from "./_shared/settings-store.mts";
+import { withLock } from "./_shared/database.mts";
 import { json } from "./_shared/http.mts";
 import {
   computeDashboardMetric,
@@ -9992,7 +9999,7 @@ function hireDatesLabel(booking: Pick<HireBooking, "startDate" | "endDate">, lan
   return booking.startDate === booking.endDate ? start : `${start} - ${hireDateLabel(booking.endDate, language)}`;
 }
 
-/** Put a hire on an invoice: one line, a day's price times the days. Answers with the invoice's id and total. */
+/** Put a hire on an invoice: a day's price times the days, then a line for each extra. Answers with the invoice's id and total. */
 async function invoiceHire(accountId: string, booking: HireBooking, business: Awaited<ReturnType<typeof hireBusiness>>) {
   const created = (await createInvoice(accountId, {
     autoNumber: true,
@@ -10002,12 +10009,21 @@ async function invoiceHire(accountId: string, booking: HireBooking, business: Aw
     customerPhone: booking.customerPhone,
     currency: booking.currency,
     taxInclusive: business.taxInclusive,
-    items: [{
-      description: `${booking.itemName}, ${hireDatesLabel(booking, business.messageLanguage)}`,
-      quantity: booking.days,
-      unitPrice: booking.dayPrice,
-      taxRate: business.taxRate,
-    }],
+    items: [
+      {
+        description: `${booking.itemName}, ${hireDatesLabel(booking, business.messageLanguage)}`,
+        quantity: booking.days,
+        unitPrice: booking.dayPrice,
+        taxRate: business.taxRate,
+      },
+      // A per-day extra is billed for each day it is out.
+      ...booking.extras.map((line) => ({
+        description: line.name,
+        quantity: line.quantity * (line.priceMode === "day" ? booking.days : 1),
+        unitPrice: line.unitPrice,
+        taxRate: business.taxRate,
+      })),
+    ],
   })) as { id?: unknown; total?: unknown };
   const invoiceId = String(created?.id ?? "");
   await setHireInvoice(accountId, booking.id, invoiceId);
@@ -10043,16 +10059,29 @@ export async function bookHire(
     throw Object.assign(new Error("Add your email address and phone number."), { status: 400 });
   }
 
-  let booking = await createHireBooking(accountId, item, {
-    itemId: item.id,
-    startDate,
-    endDate,
-    customerName,
-    customerEmail,
-    customerPhone,
-    note: cleanString(body?.note, "", 1000),
-    currency: business.currency,
-    source: options.source,
+  // Extras have a stock to share between hires, so "are there enough left?"
+  // and the booking itself happen one at a time for a business.
+  let booking = await withLock(`hire:${accountId}`, async () => {
+    const extras = await listHireExtras(accountId);
+    const lines = hireExtraLines(extras, body?.extras as HireExtraChoice[], hireDays(startDate, endDate), online);
+    if (lines.length) {
+      const holders = (await listHireBookings(accountId, startDate)).filter((entry) => entry.status === "booked");
+      const short = extraShortfall(extras, lines, holders, startDate, endDate);
+      if (short) {
+        throw Object.assign(new Error(`Only ${short.left} of ${short.extra.name} are free on those days.`), { status: 409 });
+      }
+    }
+    return createHireBooking(accountId, item, {
+      itemId: item.id,
+      startDate,
+      endDate,
+      customerName,
+      customerEmail,
+      customerPhone,
+      note: cleanString(body?.note, "", 1000),
+      currency: business.currency,
+      source: options.source,
+    }, lines);
   });
 
   let amountDue = booking.total;
@@ -10091,6 +10120,7 @@ export async function bookHire(
           "",
           mt("Your hire is booked with {businessName}.", { businessName: business.businessName }),
           `${booking.itemName}, ${dates}`,
+          ...booking.extras.map((line) => `${line.quantity} x ${line.name}`),
           ...(amountDue > 0 ? [mt("Total: {amount}", { amount: formatMoney(amountDue, booking.currency) })] : []),
           ...(payUrl ? ["", mt("Pay online: {url}", { url: payUrl })] : []),
           "",

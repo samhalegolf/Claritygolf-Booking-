@@ -5788,5 +5788,18 @@
   "3. Your details": "3. Os seus dados",
   "Phone *": "Telefone *",
   "Anything we should know? (optional)": "Há algo que devamos saber? (opcional)",
-  "Book and pay {amount}": "Reservar e pagar {amount}"
+  "Book and pay {amount}": "Reservar e pagar {amount}",
+  "{amount} per hire": "{amount} por aluguer",
+  "Extras": "Extras",
+  "None left for these days": "Nenhum disponível nestes dias",
+  "How many: {name}": "Quantidade: {name}",
+  "Add an extra": "Adicionar um extra",
+  "Change an extra": "Alterar um extra",
+  "Charger cable": "Cabo de carregamento",
+  "Charged": "Cobrança",
+  "Once per hire": "Uma vez por aluguer",
+  "Per day": "Por dia",
+  "How many you have": "Quantos tem",
+  "Offered online": "Disponível online",
+  "{count} in stock": "{count} em stock"
 }

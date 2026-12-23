@@ -5788,5 +5788,18 @@
   "3. Your details": "3. Dine opplysninger",
   "Phone *": "Telefon *",
   "Anything we should know? (optional)": "Er det noe vi bør vite? (valgfritt)",
-  "Book and pay {amount}": "Book og betal {amount}"
+  "Book and pay {amount}": "Book og betal {amount}",
+  "{amount} per hire": "{amount} per leie",
+  "Extras": "Tillegg",
+  "None left for these days": "Ingen ledige disse dagene",
+  "How many: {name}": "Antall: {name}",
+  "Add an extra": "Legg til et tillegg",
+  "Change an extra": "Endre et tillegg",
+  "Charger cable": "Ladekabel",
+  "Charged": "Belastes",
+  "Once per hire": "Én gang per leie",
+  "Per day": "Per dag",
+  "How many you have": "Hvor mange du har",
+  "Offered online": "Tilbys på nett",
+  "{count} in stock": "{count} på lager"
 }

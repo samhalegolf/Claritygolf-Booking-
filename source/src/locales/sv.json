@@ -5788,5 +5788,18 @@
   "3. Your details": "3. Dina uppgifter",
   "Phone *": "Telefon *",
   "Anything we should know? (optional)": "Något vi bör veta? (valfritt)",
-  "Book and pay {amount}": "Boka och betala {amount}"
+  "Book and pay {amount}": "Boka och betala {amount}",
+  "{amount} per hire": "{amount} per hyra",
+  "Extras": "Tillval",
+  "None left for these days": "Inga lediga dessa dagar",
+  "How many: {name}": "Antal: {name}",
+  "Add an extra": "Lägg till ett tillval",
+  "Change an extra": "Ändra ett tillval",
+  "Charger cable": "Laddkabel",
+  "Charged": "Debiteras",
+  "Once per hire": "En gång per hyra",
+  "Per day": "Per dag",
+  "How many you have": "Hur många du har",
+  "Offered online": "Erbjuds online",
+  "{count} in stock": "{count} i lager"
 }

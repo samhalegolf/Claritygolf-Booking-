@@ -5788,5 +5788,18 @@
   "3. Your details": "3. Dine oplysninger",
   "Phone *": "Telefon *",
   "Anything we should know? (optional)": "Er der noget, vi bør vide? (valgfrit)",
-  "Book and pay {amount}": "Book og betal {amount}"
+  "Book and pay {amount}": "Book og betal {amount}",
+  "{amount} per hire": "{amount} pr. leje",
+  "Extras": "Tilvalg",
+  "None left for these days": "Ingen ledige disse dage",
+  "How many: {name}": "Antal: {name}",
+  "Add an extra": "Tilføj et tilvalg",
+  "Change an extra": "Ret et tilvalg",
+  "Charger cable": "Ladekabel",
+  "Charged": "Opkræves",
+  "Once per hire": "Én gang pr. leje",
+  "Per day": "Pr. dag",
+  "How many you have": "Hvor mange du har",
+  "Offered online": "Tilbydes online",
+  "{count} in stock": "{count} på lager"
 }
