@@ -42,6 +42,12 @@ export function publicShopBusiness(pathname = window.location.pathname) {
   return first && !SCREEN_SEGMENTS.has(first) && second === "shop" && !third ? first : "";
 }
 
+/** The business whose hire page this path is, or "": /<business>/hire, beside the shop. */
+export function publicHireBusiness(pathname = window.location.pathname) {
+  const [first = "", second = "", third = ""] = pathSegments(pathname);
+  return first && !SCREEN_SEGMENTS.has(first) && second === "hire" && !third ? first : "";
+}
+
 /**
  * The business website page this path names, or null. The site sits beside
  * the booking page and the shop on Clarity's own hosts: /<business>/site is
@@ -68,6 +74,11 @@ export function customDomainPageSlug(pathname = window.location.pathname): strin
 /** The shop's path, keeping whatever query the page was opened with (?embed=booking). */
 export function publicShopHref(business: string, search = typeof window === "undefined" ? "" : window.location.search) {
   return `/${business}/shop${search}`;
+}
+
+/** The hire page's path, keeping the query the page was opened with, as the shop's does. */
+export function publicHireHref(business: string, search = typeof window === "undefined" ? "" : window.location.search) {
+  return `/${business}/hire${search}`;
 }
 
 /** The path a business's booking screen lives at. */

@@ -14,6 +14,7 @@ import {
   ExternalLink,
   GripVertical,
   Inbox,
+  Truck,
   LogOut,
   Package,
   Phone,
@@ -636,6 +637,7 @@ const DrillLibrary = lazy(() =>
 const PuttingLabPage = lazy(() => import("./modules/putting-lab/PuttingLabPage"));
 import { sharedLeadText } from "./modules/leads/leadIntake";
 const LeadsPage = lazy(() => import("./modules/leads/LeadsPage"));
+const HirePage = lazy(() => import("./modules/hire/HirePage"));
 const ClarityVoiceTextPanel = lazy(() =>
   import("./modules/clarity-voice/ClarityVoiceTextPanel").then((module) => ({ default: module.ClarityVoiceTextPanel })),
 );
@@ -916,6 +918,8 @@ function sectionTitle(view: View, terms: BusinessTerminology = terminologyFor())
       return t("Putting Lab");
     case "leads":
       return t("Leads");
+    case "hire":
+      return t("Hire");
     case "profile":
       return t("Business Hub");
     case "today":
@@ -957,6 +961,8 @@ function getInitialView(): View {
   if (requestedView === "profile") return "profile";
   // Where a new-enquiry alert lands.
   if (requestedView === "leads") return "leads";
+  // Where a new-hire-booking alert lands.
+  if (requestedView === "hire") return "hire";
   // Something shared to Clarity from another app (the manifest's share_target).
   if (sharedLeadText(window.location.search)) return "leads";
   if (requestedView === "today") return "today";
@@ -15547,6 +15553,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       onSelect: () => switchView("players"),
     },
     { key: "leads", label: t("Leads"), Icon: Inbox, active: activeView === "leads", onSelect: () => switchView("leads") },
+    { key: "hire", label: t("Hire"), Icon: Truck, active: activeView === "hire", onSelect: () => switchView("hire"), show: capabilities.hire },
     { key: "putting-lab", label: t("Putting Lab"), Icon: ClarityAssessments, active: activeView === "putting-lab", onSelect: () => switchView("putting-lab"), show: capabilities.puttingLab },
     { key: "sell", label: t("Sell"), Icon: ClarityStore, active: activeView === "sell", onSelect: () => switchView("sell"), show: billingWorkspaceEnabled && capabilities.billing },
     { key: "billing", label: t("Billing"), Icon: ClarityInvoices, active: activeView === "billing", onSelect: () => switchView("billing"), show: billingWorkspaceEnabled && capabilities.billing },
@@ -17096,6 +17103,14 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               createNewPlayer={createNewPlayer}
             />
           </Suspense>
+        )}
+
+        {adminWorkspaceReady && activeView === "hire" && capabilities.hire && (
+          <section className="module-page">
+            <Suspense fallback={<Loading size="panel" what={t("Hire")} />}>
+              <HirePage />
+            </Suspense>
+          </section>
         )}
 
         {adminWorkspaceReady && activeView === "leads" && (

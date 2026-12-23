@@ -37,10 +37,13 @@ test("an account with no market rows resolves to today's golf behaviour", () => 
   assert.deepEqual(market.terminology, DEFAULT_BUSINESS_TERMINOLOGY);
   // Every module a golf business sees today stays on.
   for (const key of CAPABILITY_KEYS) {
-    if (key === "clinicalRecords") continue;
+    if (key === "clinicalRecords" || key === "hire") continue;
     assert.equal(market.capabilities[key], true, `${key} should stay on for golf`);
   }
   assert.equal(market.capabilities.clinicalRecords, false);
+  // Hire is opt-in: only a business type that rents things out has it.
+  assert.equal(market.capabilities.hire, false);
+  assert.equal(resolveMarket({ profileId: "trades-hire" }).capabilities.hire, true);
 });
 
 test("the original workspace's coach account keeps golf words and capabilities", () => {

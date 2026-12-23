@@ -65,6 +65,7 @@ export const CAPABILITY_KEYS = [
   "puttingLab",
   "caddy",
   "optix",
+  "hire",
   "clinicalRecords",
 ] as const;
 
@@ -83,6 +84,11 @@ export type CapabilityDefinition = {
    * system by accident.
    */
   reserved?: boolean;
+  /**
+   * Opt-in capabilities are real, but off unless a business type turns them
+   * on: only some kinds of business have anything to do with them.
+   */
+  optIn?: boolean;
   /**
    * Visible phrases that belong only to this module. When the module is off
    * and one of these is on screen, the sandbox leak detector reports a
@@ -178,6 +184,13 @@ export const CAPABILITY_DEFINITIONS: ReadonlyArray<CapabilityDefinition> = [
     signatures: ["Optix"],
   },
   {
+    key: "hire",
+    label: "Hire",
+    gates: "Hire in the sidebar and the public hire page (server-enforced)",
+    optIn: true,
+    signatures: [],
+  },
+  {
     key: "clinicalRecords",
     label: "Clinical records",
     gates: "Nothing yet -- reserved for future specialist work",
@@ -190,9 +203,13 @@ const RESERVED_CAPABILITIES = new Set<CapabilityKey>(
   CAPABILITY_DEFINITIONS.filter((definition) => definition.reserved).map((definition) => definition.key),
 );
 
-/** Every capability on except the reserved ones: what Clarity Golf has always shown. */
+const OPT_IN_CAPABILITIES = new Set<CapabilityKey>(
+  CAPABILITY_DEFINITIONS.filter((definition) => definition.optIn).map((definition) => definition.key),
+);
+
+/** Every capability on except the reserved and opt-in ones: what Clarity Golf has always shown. */
 const ALL_ON: MarketCapabilities = CAPABILITY_KEYS.reduce(
-  (all, key) => ({ ...all, [key]: !RESERVED_CAPABILITIES.has(key) }),
+  (all, key) => ({ ...all, [key]: !RESERVED_CAPABILITIES.has(key) && !OPT_IN_CAPABILITIES.has(key) }),
   {} as MarketCapabilities,
 );
 
@@ -385,8 +402,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     label: "Trades & Hire",
     product: "clarity-booking",
     terminology: terms("trades-hire"),
-    // Resources stay on: they are the vans.
-    capabilities: withOff("practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
+    capabilities: { ...withOff("practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"), hire: true },
     presentation: { videoLabel: "Video Review", assignmentDoseExample: "Once a week", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills"],

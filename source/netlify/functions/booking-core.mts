@@ -2976,6 +2976,11 @@ async function anythingOnWebsiteStore(accountId: string, settingsMap: Record<str
   return rows.length > 0;
 }
 
+async function anythingToHireOnline(accountId: string) {
+  const rows = (await db().sql`SELECT 1 FROM hire_items WHERE account_id = ${accountId} AND active LIMIT 1`) as unknown[];
+  return rows.length > 0;
+}
+
 export async function readPublicCatalogState(accountId: string) {
   const { settings: settingsMap, syncKey, updatedAt } = await readStateSettingsSnapshot(accountId);
   return {
@@ -2988,6 +2993,9 @@ export async function readPublicCatalogState(accountId: string) {
     shopLinked:
       stripeCredentialStatus(settingsMap[STRIPE_CONNECTION_SETTING]).features.portal &&
       (await anythingOnWebsiteStore(accountId, settingsMap)),
+    // Whether the booking page links to the hire page: the business type has
+    // hire, and something is on offer.
+    hireLinked: resolveMarket(marketConfigFromSettings(settingsMap)).capabilities.hire && (await anythingToHireOnline(accountId)),
     // Whether the confirmation screen can offer "Pay now". Any connected Stripe
     // will do: the booker pays an invoice's pay link, which every route takes.
     onlinePayments: stripeCredentialStatus(settingsMap[STRIPE_CONNECTION_SETTING]).configured,
@@ -4236,6 +4244,7 @@ export function publicBookingCatalog(state) {
     brand: state.brand,
     account: publicCoachAccount(state.account),
     shopLinked: state.shopLinked === true,
+    hireLinked: state.hireLinked === true,
     onlinePayments: state.onlinePayments === true,
   };
 }

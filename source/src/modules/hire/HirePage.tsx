@@ -1,0 +1,341 @@
+// Hire (its own item in the main menu, for a business that rents things out).
+//
+// What can be hired, a planner of who has what over the coming fortnight, and
+// the bookings. A hire is by the day and belongs to the thing hired, not to
+// anybody's diary, so none of this touches the calendar.
+
+import { ChevronLeft, ChevronRight, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { formatMoney } from "../../lib/money";
+import { t, tn } from "../../lib/i18n";
+import { activeLocale } from "../../lib/activeCountry";
+import { addHireDays, hireDays, hireTotal } from "../../../netlify/functions/_shared/hire-dates.mts";
+import { hireDatesLabel, hireDayRange, hireIsFree, hireOn, type HireBooking, type HireItem } from "./hireModel";
+import "./hire.css";
+
+type ItemDraft = { id: string; name: string; description: string; dayPrice: string; active: boolean };
+type BookingDraft = { itemId: string; startDate: string; endDate: string; customerName: string; customerPhone: string; customerEmail: string; note: string; invoice: boolean };
+type HireData = { items: HireItem[]; bookings: HireBooking[]; today: string; currency: string; pageUrl: string };
+
+const PLANNER_DAYS = 14;
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, { ...init, headers: { "Content-Type": "application/json" } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body?.message || t("Something went wrong. Please try again."));
+  return body as T;
+}
+
+function daysLabel(days: number) {
+  return tn(days, "{count} day", "{count} days");
+}
+
+export default function HirePage() {
+  const [data, setData] = useState<HireData | null>(null);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [itemDraft, setItemDraft] = useState<ItemDraft | null>(null);
+  const [bookingDraft, setBookingDraft] = useState<BookingDraft | null>(null);
+  const [plannerFrom, setPlannerFrom] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const result = await request<HireData>("/api/hire");
+      setData(result);
+      setPlannerFrom((current) => current || result.today);
+      setLoadState("ready");
+    } catch {
+      setLoadState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const items = data?.items ?? [];
+  const bookings = data?.bookings ?? [];
+  const today = data?.today ?? "";
+  const currency = data?.currency;
+  const live = useMemo(() => bookings.filter((booking) => booking.status === "booked" && booking.endDate >= today), [bookings, today]);
+  const plannerDays = useMemo(() => (plannerFrom ? hireDayRange(plannerFrom, PLANNER_DAYS) : []), [plannerFrom]);
+
+  // Save, then read everything again: the server is what knows which days are free.
+  async function run(action: () => Promise<unknown>, done?: () => void) {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await action();
+      done?.();
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const saveItem = (draft: ItemDraft) =>
+    run(
+      () =>
+        request(draft.id ? `/api/hire/items/${draft.id}` : "/api/hire/items", {
+          method: draft.id ? "PUT" : "POST",
+          body: JSON.stringify({ name: draft.name.trim(), description: draft.description.trim(), dayPrice: Number(draft.dayPrice) || 0, active: draft.active }),
+        }),
+      () => setItemDraft(null),
+    );
+
+  const deleteItem = (item: HireItem) => {
+    if (!window.confirm(t("Delete {name}?", { name: item.name }))) return;
+    void run(() => request(`/api/hire/items/${item.id}`, { method: "DELETE" }));
+  };
+
+  const saveBooking = (draft: BookingDraft) =>
+    run(
+      () => request("/api/hire/bookings", { method: "POST", body: JSON.stringify(draft) }),
+      () => setBookingDraft(null),
+    );
+
+  const cancelBooking = (booking: HireBooking) => {
+    if (!window.confirm(t("Cancel {name}'s hire of {item}?", { name: booking.customerName, item: booking.itemName }))) return;
+    void run(async () => {
+      const result = await request<{ refundDue: boolean }>(`/api/hire/bookings/${booking.id}/cancel`, { method: "POST" });
+      if (result.refundDue) setNotice(t("Cancelled. This hire was paid for, so refund it from Billing."));
+    });
+  };
+
+  async function copyPageLink() {
+    if (!data?.pageUrl) return;
+    try {
+      await navigator.clipboard.writeText(data.pageUrl);
+      setNotice(t("Hire page link copied."));
+    } catch {
+      setError(t("Could not copy the link."));
+    }
+  }
+
+  const startBooking = (itemId = "", startDate = "") =>
+    setBookingDraft({ itemId: itemId || items.find((item) => item.active)?.id || "", startDate, endDate: startDate, customerName: "", customerPhone: "", customerEmail: "", note: "", invoice: true });
+
+  const draftItem = bookingDraft ? items.find((item) => item.id === bookingDraft.itemId) : undefined;
+  const draftDays = bookingDraft ? hireDays(bookingDraft.startDate, bookingDraft.endDate) : 0;
+  const draftFree = bookingDraft ? hireIsFree(live, bookingDraft.itemId, bookingDraft.startDate, bookingDraft.endDate) : false;
+
+  return (
+    <div className="hire-page">
+      <div className="hire-header">
+        <button className="primary-button" disabled={!items.length} onClick={() => startBooking()} type="button">
+          <Plus size={16} aria-hidden="true" />
+          {t("New hire booking")}
+        </button>
+        <button className="outline-button" onClick={() => setItemDraft({ id: "", name: "", description: "", dayPrice: "", active: true })} type="button">
+          <Plus size={16} aria-hidden="true" />
+          {t("Add something to hire")}
+        </button>
+        {data?.pageUrl ? (
+          <button className="outline-button" onClick={() => void copyPageLink()} type="button">
+            <Link2 size={16} aria-hidden="true" />
+            {t("Copy hire page link")}
+          </button>
+        ) : null}
+      </div>
+
+      {error ? <p className="email-status failed" role="alert">{error}</p> : null}
+      {notice ? <p className="email-status" role="status">{notice}</p> : null}
+      {loadState === "loading" ? <p className="muted">{t("Loading hire…")}</p> : null}
+      {loadState === "error" ? (
+        <button className="outline-button" onClick={() => void load()} type="button">{t("Try again")}</button>
+      ) : null}
+
+      {itemDraft ? (
+        <article className="data-card hire-form">
+          <div className="data-card-header compact">
+            <h2>{itemDraft.id ? t("Change what's for hire") : t("Add something to hire")}</h2>
+            <button aria-label={t("Close")} className="icon-button" onClick={() => setItemDraft(null)} type="button"><X size={16} /></button>
+          </div>
+          <div className="service-form-grid">
+            <label className="settings-field">
+              <span>{t("Name")}</span>
+              <input className="w-name" onChange={(event) => setItemDraft({ ...itemDraft, name: event.target.value })} placeholder={t("Long-wheelbase van")} value={itemDraft.name} />
+            </label>
+            <label className="settings-field">
+              <span>{t("Price per day")}</span>
+              <input className="w-price" inputMode="decimal" min="0" onChange={(event) => setItemDraft({ ...itemDraft, dayPrice: event.target.value })} step="0.01" type="number" value={itemDraft.dayPrice} />
+            </label>
+          </div>
+          <label className="settings-field">
+            <span>{t("Description")}</span>
+            <textarea onChange={(event) => setItemDraft({ ...itemDraft, description: event.target.value })} value={itemDraft.description} />
+          </label>
+          <label className="hire-check">
+            <input checked={itemDraft.active} onChange={(event) => setItemDraft({ ...itemDraft, active: event.target.checked })} type="checkbox" />
+            {t("Available to hire online")}
+          </label>
+          <button className="primary-button" disabled={saving || !itemDraft.name.trim()} onClick={() => void saveItem(itemDraft)} type="button">
+            {saving ? t("Saving…") : t("Save")}
+          </button>
+        </article>
+      ) : null}
+
+      {bookingDraft ? (
+        <article className="data-card hire-form">
+          <div className="data-card-header compact">
+            <h2>{t("New hire booking")}</h2>
+            <button aria-label={t("Close")} className="icon-button" onClick={() => setBookingDraft(null)} type="button"><X size={16} /></button>
+          </div>
+          <div className="service-form-grid">
+            <label className="settings-field">
+              <span>{t("What")}</span>
+              <select className="w-name" onChange={(event) => setBookingDraft({ ...bookingDraft, itemId: event.target.value })} value={bookingDraft.itemId}>
+                {items.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="settings-field">
+              <span>{t("First day")}</span>
+              <input
+                className="w-date"
+                onChange={(event) => setBookingDraft({ ...bookingDraft, startDate: event.target.value, endDate: bookingDraft.endDate < event.target.value ? event.target.value : bookingDraft.endDate })}
+                type="date"
+                value={bookingDraft.startDate}
+              />
+            </label>
+            <label className="settings-field">
+              <span>{t("Last day")}</span>
+              <input className="w-date" min={bookingDraft.startDate} onChange={(event) => setBookingDraft({ ...bookingDraft, endDate: event.target.value })} type="date" value={bookingDraft.endDate} />
+            </label>
+          </div>
+          {draftDays && draftItem ? (
+            <p className={draftFree ? "hire-summary" : "email-status failed"}>
+              {draftFree
+                ? `${daysLabel(draftDays)} · ${formatMoney(hireTotal(draftItem.dayPrice, draftDays), currency)}`
+                : t("{item} is already out on some of those days.", { item: draftItem.name })}
+            </p>
+          ) : null}
+          <div className="service-form-grid">
+            <label className="settings-field">
+              <span>{t("Name")}</span>
+              <input autoComplete="off" className="w-name" onChange={(event) => setBookingDraft({ ...bookingDraft, customerName: event.target.value })} value={bookingDraft.customerName} />
+            </label>
+            <label className="settings-field">
+              <span>{t("Phone")}</span>
+              <input autoComplete="off" className="w-name" onChange={(event) => setBookingDraft({ ...bookingDraft, customerPhone: event.target.value })} type="tel" value={bookingDraft.customerPhone} />
+            </label>
+            <label className="settings-field">
+              <span>{t("Email")}</span>
+              <input autoComplete="off" className="w-email" onChange={(event) => setBookingDraft({ ...bookingDraft, customerEmail: event.target.value })} type="email" value={bookingDraft.customerEmail} />
+            </label>
+          </div>
+          <label className="settings-field">
+            <span>{t("Note")}</span>
+            <textarea onChange={(event) => setBookingDraft({ ...bookingDraft, note: event.target.value })} value={bookingDraft.note} />
+          </label>
+          <label className="hire-check">
+            <input checked={bookingDraft.invoice} onChange={(event) => setBookingDraft({ ...bookingDraft, invoice: event.target.checked })} type="checkbox" />
+            {t("Create an invoice for it")}
+          </label>
+          <button className="primary-button" disabled={saving || !draftFree || !bookingDraft.customerName.trim()} onClick={() => void saveBooking(bookingDraft)} type="button">
+            {saving ? t("Saving…") : t("Book it")}
+          </button>
+        </article>
+      ) : null}
+
+      {loadState === "ready" && !items.length && !itemDraft ? (
+        <p className="hire-empty">{t("Nothing to hire yet. Add what you rent out, with its price per day, and it can be booked here and on your hire page.")}</p>
+      ) : null}
+
+      {items.length ? (
+        <article className="data-card hire-planner-card">
+          <div className="data-card-header compact">
+            <h2>{t("Planner")}</h2>
+            <div className="hire-planner-nav">
+              <button aria-label={t("Earlier")} className="icon-button" onClick={() => setPlannerFrom(addHireDays(plannerFrom, -PLANNER_DAYS))} type="button"><ChevronLeft size={16} /></button>
+              <button className="outline-button" onClick={() => setPlannerFrom(today)} type="button">{t("Today")}</button>
+              <button aria-label={t("Later")} className="icon-button" onClick={() => setPlannerFrom(addHireDays(plannerFrom, PLANNER_DAYS))} type="button"><ChevronRight size={16} /></button>
+            </div>
+          </div>
+          <div className="hire-planner" style={{ gridTemplateColumns: `minmax(120px, 1.6fr) repeat(${PLANNER_DAYS}, minmax(34px, 1fr))` }}>
+            <span />
+            {plannerDays.map((date) => {
+              const day = new Date(`${date}T00:00:00Z`);
+              return (
+                <span className={`hire-planner-day ${date === today ? "is-today" : ""}`} key={date}>
+                  <small>{day.toLocaleDateString(activeLocale(), { weekday: "narrow", timeZone: "UTC" })}</small>
+                  {day.getUTCDate()}
+                </span>
+              );
+            })}
+            {items.map((item) => (
+              <div className="hire-planner-row" key={item.id}>
+                <strong className={item.active ? "" : "is-off"}>{item.name}</strong>
+                {plannerDays.map((date) => {
+                  const booking = hireOn(bookings, item.id, date);
+                  return booking ? (
+                    <span className={`hire-planner-cell is-out ${booking.paid ? "is-paid" : ""}`} key={date} title={`${booking.customerName} · ${hireDatesLabel(booking.startDate, booking.endDate)}`}>
+                      {booking.startDate === date || date === plannerDays[0] ? booking.customerName.slice(0, 1).toUpperCase() : ""}
+                    </span>
+                  ) : (
+                    <button aria-label={t("Book {item} on {date}", { item: item.name, date })} className="hire-planner-cell" key={date} onClick={() => startBooking(item.id, date)} type="button" />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </article>
+      ) : null}
+
+      {items.length ? (
+        <article className="data-card">
+          <div className="data-card-header compact"><h2>{t("Bookings")}</h2></div>
+          {live.length ? (
+            <ul className="hire-list">
+              {live.map((booking) => (
+                <li key={booking.id}>
+                  <div>
+                    <strong>{booking.itemName}</strong>
+                    <span>{hireDatesLabel(booking.startDate, booking.endDate)} · {daysLabel(booking.days)} · {formatMoney(booking.total, booking.currency || currency)}</span>
+                    <span>{[booking.customerName, booking.customerPhone, booking.customerEmail].filter(Boolean).join(" · ")}</span>
+                    {booking.note ? <span className="hire-note">{booking.note}</span> : null}
+                  </div>
+                  <div className="hire-list-side">
+                    {booking.source === "online" ? <span className="hire-tag">{t("Booked online")}</span> : null}
+                    <span className={`hire-tag ${booking.paid ? "is-paid" : ""}`}>{booking.paid ? t("Paid") : booking.invoiceId ? t("Invoiced") : t("Not invoiced")}</span>
+                    <button className="outline-button" disabled={saving} onClick={() => cancelBooking(booking)} type="button">{t("Cancel")}</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="hire-empty">{t("No hires booked.")}</p>
+          )}
+        </article>
+      ) : null}
+
+      {items.length ? (
+        <article className="data-card">
+          <div className="data-card-header compact"><h2>{t("For hire")}</h2></div>
+          <ul className="hire-list">
+            {items.map((item) => (
+              <li key={item.id}>
+                <div>
+                  <strong>{item.name}</strong>
+                  <span>{t("{amount} per day", { amount: formatMoney(item.dayPrice, currency) })}</span>
+                  {item.description ? <span>{item.description}</span> : null}
+                </div>
+                <div className="hire-list-side">
+                  {item.active ? null : <span className="hire-tag">{t("Not online")}</span>}
+                  <button aria-label={t("Edit {name}", { name: item.name })} className="icon-button" onClick={() => setItemDraft({ id: item.id, name: item.name, description: item.description, dayPrice: String(item.dayPrice), active: item.active })} type="button"><Pencil size={16} /></button>
+                  <button aria-label={t("Delete {name}", { name: item.name })} className="icon-button" disabled={saving} onClick={() => deleteItem(item)} type="button"><Trash2 size={16} /></button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </article>
+      ) : null}
+    </div>
+  );
+}

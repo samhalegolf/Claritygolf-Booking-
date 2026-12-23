@@ -1,0 +1,72 @@
+import type { Config, Context } from "@netlify/functions";
+
+import { bookHire, hireBusiness } from "./billing-api.mts";
+import { cleanReturnPath } from "./public-shop.mts";
+import { resolvePublicAccount } from "./_shared/coach-auth.mts";
+import { listHireBookings, listHireItems } from "./_shared/hire.mts";
+import { json, visitorKey } from "./_shared/http.mts";
+import { checkRateLimit } from "./_shared/public-api/http.mts";
+import { cleanString } from "./_shared/values.mts";
+
+/**
+ * The public hire page's two calls. Nobody signs in, so the business always
+ * comes from the page's own address (?business=<slug>), as the shop's does.
+ *
+ *   GET  /api/public-hire    what can be hired, and the days each is already out
+ *   POST /api/public-hire    book it; answers with a card link when the business takes cards
+ */
+
+const HIRE_BOOKINGS_PER_MINUTE = 6;
+
+export default async function handler(req: Request, context: Context) {
+  const url = new URL(req.url);
+  try {
+    const slug = cleanString(url.searchParams.get("business"), "", 120);
+    const account = slug ? await resolvePublicAccount(slug) : null;
+    if (!account) return json({ error: "unknown_business", message: "This page was not found." }, 404);
+
+    if (req.method === "GET") {
+      const business = await hireBusiness(account.id);
+      if (!business.enabled) return json({ open: false, businessName: business.businessName, items: [], taken: [] });
+      const [items, bookings] = await Promise.all([listHireItems(account.id), listHireBookings(account.id, business.today)]);
+      return json({
+        open: true,
+        businessName: business.businessName,
+        today: business.today,
+        currency: business.currency,
+        taxName: business.taxName,
+        taxRate: business.taxRate,
+        taxInclusive: business.taxInclusive,
+        cardPayments: business.cardPayments,
+        items: items.filter((item) => item.active).map(({ id, name, description, dayPrice }) => ({ id, name, description, dayPrice })),
+        // Only which days are gone. Nothing about who has them.
+        taken: bookings
+          .filter((booking) => booking.status === "booked")
+          .map(({ itemId, startDate, endDate }) => ({ itemId, startDate, endDate })),
+      });
+    }
+
+    if (req.method === "POST") {
+      const limit = await checkRateLimit(`public-hire:${visitorKey(req, context)}`, HIRE_BOOKINGS_PER_MINUTE);
+      if (!limit.allowed) return json({ error: "rate_limited", message: "Too many tries. Please wait a minute." }, 429);
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const returnPath = cleanReturnPath(body?.returnPath);
+      const result = await bookHire(account.id, body, {
+        source: "online",
+        returnUrl: returnPath ? `${url.origin}${returnPath}?paid=1${body?.embed === true ? "&embed=booking" : ""}` : "",
+      });
+      const { itemName, startDate, endDate, days } = result.booking;
+      return json({ booking: { itemName, startDate, endDate, days }, amountDue: result.amountDue, payUrl: result.payUrl });
+    }
+    return json({ error: "not_found" }, 404);
+  } catch (error) {
+    const status = Number((error as { status?: number })?.status) || 500;
+    if (status >= 500) console.error("public_hire:failed", error);
+    return json(
+      { error: "failed", message: status >= 500 ? "Something went wrong. Please try again." : (error as Error).message },
+      status,
+    );
+  }
+}
+
+export const config: Config = { path: ["/api/public-hire"] };

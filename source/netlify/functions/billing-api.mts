@@ -49,6 +49,16 @@ import { deliverEmail, type EmailAttachment } from "./_shared/email-delivery.mts
 import { sendCoachPush } from "./_shared/push-notify.mts";
 import { listLeads, updateLead } from "./_shared/leads.mts";
 import {
+  cancelHireBooking,
+  cleanHireDate,
+  createHireBooking,
+  hireDatesProblem,
+  listHireItems,
+  setHireInvoice,
+  todayIn,
+  type HireBooking,
+} from "./_shared/hire.mts";
+import {
   claimQuoteAcceptance,
   createQuote,
   deleteQuote,
@@ -132,7 +142,9 @@ import {
   type TerminalIntent,
 } from "./_shared/terminal.mts";
 import { cleanPhoneCountry } from "./_shared/phone.mts";
-import { cleanString, cleanText, cleanUrl, env, nowIso } from "./_shared/values.mts";
+import { cleanEmail, cleanString, cleanText, cleanUrl, env, nowIso } from "./_shared/values.mts";
+import { marketConfigFromSettings, resolveMarket } from "./_shared/market-profile.mts";
+import { readSettingsMap } from "./_shared/settings-store.mts";
 import { json } from "./_shared/http.mts";
 import {
   computeDashboardMetric,
@@ -9926,6 +9938,205 @@ export async function acceptPublicQuote(token: string, origin: string) {
     }
   }
   return { quote: body, payUrl };
+}
+
+// --- Hire --------------------------------------------------------------------
+//
+// Booking something out by the day (see _shared/hire.mts). The booking lives
+// in its own table; the money is an ordinary invoice, so paying, receipts and
+// reports need nothing of their own.
+
+/** What a hire page needs to know about the business and its money. */
+export async function hireBusiness(accountId: string) {
+  const [branding, tax, settings] = await Promise.all([
+    resolveInvoiceBranding(accountId),
+    resolveReportTaxConfig(accountId),
+    readSettingsMap(accountId),
+  ]);
+  let cardPayments = true;
+  try {
+    await stripeFor(accountId);
+  } catch {
+    cardPayments = false;
+  }
+  return {
+    enabled: resolveMarket(marketConfigFromSettings(settings)).capabilities.hire,
+    businessName: branding.businessName,
+    contactEmail: branding.contactEmail,
+    messageLanguage: branding.messageLanguage,
+    currency: tax.currency,
+    taxName: tax.taxName,
+    taxRate: tax.taxRate,
+    taxInclusive: tax.taxInclusive,
+    cardPayments,
+    today: todayIn(cleanString(settings.accountTimezone, "", 80) || "UTC"),
+  };
+}
+
+/** The public hire page's address, or "" when the business has no booking address. */
+export async function hirePageUrl(accountId: string) {
+  const base = await bookingPageUrl(accountId);
+  return base ? `${base.replace(/\/+$/, "")}/hire` : "";
+}
+
+function hireDateLabel(date: string, language: string) {
+  try {
+    return new Intl.DateTimeFormat(language || "en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+  } catch {
+    return date;
+  }
+}
+
+function hireDatesLabel(booking: Pick<HireBooking, "startDate" | "endDate">, language: string) {
+  const start = hireDateLabel(booking.startDate, language);
+  return booking.startDate === booking.endDate ? start : `${start} - ${hireDateLabel(booking.endDate, language)}`;
+}
+
+/** Put a hire on an invoice: one line, a day's price times the days. Answers with the invoice's id and total. */
+async function invoiceHire(accountId: string, booking: HireBooking, business: Awaited<ReturnType<typeof hireBusiness>>) {
+  const created = (await createInvoice(accountId, {
+    autoNumber: true,
+    status: "sent",
+    customerName: booking.customerName,
+    customerEmail: booking.customerEmail,
+    customerPhone: booking.customerPhone,
+    currency: booking.currency,
+    taxInclusive: business.taxInclusive,
+    items: [{
+      description: `${booking.itemName}, ${hireDatesLabel(booking, business.messageLanguage)}`,
+      quantity: booking.days,
+      unitPrice: booking.dayPrice,
+      taxRate: business.taxRate,
+    }],
+  })) as { id?: unknown; total?: unknown };
+  const invoiceId = String(created?.id ?? "");
+  await setHireInvoice(accountId, booking.id, invoiceId);
+  return { id: invoiceId, total: Number(created?.total) || booking.total };
+}
+
+/**
+ * Book a hire. Online bookings are always invoiced, and offered a card link
+ * when the business takes cards; a booking staff make is invoiced only when
+ * they ask. The booking stands whether or not the invoice, the link or the
+ * email then work: the days are held, and staff can see what is missing.
+ */
+export async function bookHire(
+  accountId: string,
+  body: Record<string, unknown>,
+  options: { source: "staff" | "online"; returnUrl?: string },
+) {
+  const business = await hireBusiness(accountId);
+  if (!business.enabled) throw Object.assign(new Error("Hire is not available."), { status: 404 });
+  const online = options.source === "online";
+
+  const item = (await listHireItems(accountId)).find((entry) => entry.id === cleanString(body?.itemId, "", 80));
+  if (!item || (online && !item.active)) throw Object.assign(new Error("That is not available to hire."), { status: 404 });
+  const startDate = cleanHireDate(body?.startDate);
+  const endDate = cleanHireDate(body?.endDate);
+  const problem = hireDatesProblem(startDate, endDate, online ? business.today : "");
+  if (problem) throw Object.assign(new Error(problem), { status: 400 });
+  const customerName = cleanString(body?.customerName, "", 140);
+  const customerEmail = cleanEmail(body?.customerEmail, "");
+  const customerPhone = cleanString(body?.customerPhone, "", 40);
+  if (!customerName) throw Object.assign(new Error("Add the customer's name."), { status: 400 });
+  if (online && (!customerEmail || !customerPhone)) {
+    throw Object.assign(new Error("Add your email address and phone number."), { status: 400 });
+  }
+
+  let booking = await createHireBooking(accountId, item, {
+    itemId: item.id,
+    startDate,
+    endDate,
+    customerName,
+    customerEmail,
+    customerPhone,
+    note: cleanString(body?.note, "", 1000),
+    currency: business.currency,
+    source: options.source,
+  });
+
+  let amountDue = booking.total;
+  let payUrl = "";
+  const mt = messageText(business.messageLanguage);
+  const dates = hireDatesLabel(booking, business.messageLanguage);
+  if (booking.total > 0 && (online || body?.invoice === true)) {
+    try {
+      const invoice = await invoiceHire(accountId, booking, business);
+      booking = { ...booking, invoiceId: invoice.id };
+      amountDue = invoice.total;
+      if (online && business.cardPayments && options.returnUrl) {
+        const link = await createStripePaymentLink({
+          amount: invoice.total,
+          currency: booking.currency,
+          productName: mt("{item} hire - {businessName}", { item: booking.itemName, businessName: business.businessName }),
+          productDescription: dates,
+          metadata: { invoice_id: invoice.id, account_id: accountId, hire_booking_id: booking.id },
+          redirectUrl: options.returnUrl,
+        }, accountId);
+        payUrl = link.url;
+      }
+    } catch (error) {
+      console.error("billing_api:hire_invoice_failed", accountId, booking.id, error);
+    }
+  }
+
+  try {
+    if (booking.customerEmail) {
+      await deliverEmail({
+        accountId,
+        to: booking.customerEmail,
+        subject: mt("Your hire is booked - {businessName}", { businessName: business.businessName }),
+        text: [
+          mt("Hi {name},", { name: booking.customerName }),
+          "",
+          mt("Your hire is booked with {businessName}.", { businessName: business.businessName }),
+          `${booking.itemName}, ${dates}`,
+          ...(amountDue > 0 ? [mt("Total: {amount}", { amount: formatMoney(amountDue, booking.currency) })] : []),
+          ...(payUrl ? ["", mt("Pay online: {url}", { url: payUrl })] : []),
+          "",
+          mt("Thanks,"),
+          business.businessName,
+        ].join("\n"),
+        replyTo: business.contactEmail || undefined,
+        idempotencyKey: `hire-booked-${booking.id}`,
+      });
+    }
+    if (online) {
+      await sendCoachPush(
+        accountId,
+        (language) => {
+          const mt = messageText(language);
+          return {
+            title: mt("New hire booking"),
+            body: mt("{name} booked {item}: {dates}.", { name: booking.customerName, item: booking.itemName, dates: hireDatesLabel(booking, language) }),
+            url: "/?view=hire",
+            tag: `hire-booked-${booking.id}`,
+          };
+        },
+        business.messageLanguage,
+      );
+    }
+  } catch (error) {
+    console.error("billing_api:hire_notice_failed", accountId, booking.id, error);
+  }
+  return { booking, amountDue, payUrl };
+}
+
+/**
+ * Cancel a hire and free its days. An invoice nobody has paid anything
+ * towards is voided with it; one with money on it is left for the business
+ * to refund, and `refundDue` says so.
+ */
+export async function cancelHire(accountId: string, id: string) {
+  const booking = await cancelHireBooking(accountId, id);
+  if (!booking) return null;
+  let refundDue = false;
+  if (booking.invoiceId) {
+    const invoice = await getInvoiceWithItems(accountId, booking.invoiceId);
+    if (invoice && (Number(invoice.amountPaid) > 0 || invoice.status === "paid")) refundDue = true;
+    else if (invoice && invoice.status !== "void") await updateInvoiceStatus(accountId, booking.invoiceId, { status: "void" });
+  }
+  return { booking, refundDue };
 }
 
 // --- Router ------------------------------------------------------------------

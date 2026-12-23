@@ -24,7 +24,8 @@ export type View =
   // The overhead-camera putting gate.
   | "putting-lab"
   // Enquiries that have not become bookings yet.
-  | "leads";
+  | "leads"
+  | "hire";
 
 // What an overlay is currently showing. A settings overlay carries the tab so
 // the section's own tab CSS still applies and the group to focus; a billing
