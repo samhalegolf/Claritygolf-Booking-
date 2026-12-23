@@ -173,3 +173,52 @@
 .leads-intake-actions label {
   cursor: pointer;
 }
+
+/* Preparing a quote, inside an open lead. */
+.quote-editor {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+}
+
+.quote-editor-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.quote-line {
+  display: grid;
+  grid-template-columns: 1fr 64px 96px auto;
+  gap: 6px;
+}
+
+.quote-line input {
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+}
+
+.quote-line-number {
+  text-align: right;
+}
+
+.quote-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.quote-total span {
+  color: var(--c-muted);
+  font-size: 13px;
+}

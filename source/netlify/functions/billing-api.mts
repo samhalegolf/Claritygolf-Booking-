@@ -46,6 +46,8 @@ import {
 import type { ReservedPassPayment } from "./_shared/passes.mts";
 import type { PassSource, PassTemplate } from "./_shared/passes.mts";
 import { deliverEmail, type EmailAttachment } from "./_shared/email-delivery.mts";
+import { listLeads, updateLead } from "./_shared/leads.mts";
+import { createQuote, deleteQuote, listQuotes, markQuoteSent, readQuote, updateQuote, type Quote, type QuoteContent } from "./_shared/quotes.mts";
 import {
   ALL_REPORT_SECTIONS,
   REPORT_FORMATS,
@@ -2875,6 +2877,8 @@ async function resolveReportTaxConfig(accountId: string) {
     currency: currencyForAccountSettings(parsed?.currency, country),
     taxRate: Number.isFinite(rate) ? Math.max(0, Math.min(100, rate)) : fallback.taxRate,
     taxName: cleanText(parsed?.taxName, fallback.taxName, 40),
+    // Whether the business's prices already include tax (Settings > Invoices).
+    taxInclusive: parsed?.taxInclusive === true,
   };
 }
 
@@ -3522,7 +3526,13 @@ async function embedLogo(pdf: PDFDocument, dataUrl: string) {
   }
 }
 
-export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBranding): Promise<Uint8Array> {
+/**
+ * The invoice PDF. With `doc` "quote" the same page is headed Quote, shows
+ * what it is valid until in place of a due date, and leaves out how to pay:
+ * nothing is owed on a quote.
+ */
+export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBranding, doc: "invoice" | "quote" = "invoice"): Promise<Uint8Array> {
+  const isQuote = doc === "quote";
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -3548,6 +3558,8 @@ export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBra
     paid: mt("Paid"),
     overdue: mt("Overdue"),
     void: mt("Void"),
+    accepted: mt("Accepted"),
+    declined: mt("Declined"),
   };
 
   const pageWidth = 595.28; // A4 portrait, points
@@ -3603,7 +3615,7 @@ export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBra
   const nameX = logo ? margin + logoW + 12 : margin;
   const nameY = logo ? headerTop - logoH / 2 - 6 : headerTop - 4;
   text(branding.businessName, nameX, nameY, { size: 16, bold: true });
-  textRight(mt("Invoice").toUpperCase(), contentRight, headerTop - 4, { size: 18, bold: true, color: brand });
+  textRight((isQuote ? mt("Quote") : mt("Invoice")).toUpperCase(), contentRight, headerTop - 4, { size: 18, bold: true, color: brand });
   y = headerTop - Math.max(logoH, 22) - 8;
   const brandLines = [
     branding.businessAddress,
@@ -3612,9 +3624,9 @@ export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBra
   ].filter(Boolean);
   const status = String(invoice.status || "");
   const metaLines = [
-    mt("Invoice #: {number}", { number: invoice.invoiceNumber }),
+    isQuote ? mt("Quote #: {number}", { number: invoice.invoiceNumber }) : mt("Invoice #: {number}", { number: invoice.invoiceNumber }),
     mt("Issued: {date}", { date: invoice.issueDate || "" }),
-    invoice.dueDate ? mt("Due: {date}", { date: invoice.dueDate }) : "",
+    invoice.dueDate ? (isQuote ? mt("Valid until: {date}", { date: invoice.dueDate }) : mt("Due: {date}", { date: invoice.dueDate })) : "",
     mt("Status: {status}", { status: (statusLabels[status] || status).toUpperCase() }),
   ].filter(Boolean);
   const headerRows = Math.max(brandLines.length, metaLines.length);
@@ -3628,7 +3640,7 @@ export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBra
   y -= 22;
 
   // Bill to.
-  text(mt("Bill to").toUpperCase(), margin, y, { size: 8, bold: true, color: muted });
+  text((isQuote ? mt("Quote for") : mt("Bill to")).toUpperCase(), margin, y, { size: 8, bold: true, color: muted });
   y -= 14;
   text(invoice.customerName || "-", margin, y, { size: 11, bold: true });
   y -= 14;
@@ -3715,7 +3727,7 @@ export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBra
     branding.paymentInstructions,
     branding.bankAccount ? mt("Bank account: {account}", { account: branding.bankAccount }) : "",
   ].filter(Boolean).join("\n");
-  if (paymentBody) noteBlocks.push({ heading: mt("Payment"), body: paymentBody });
+  if (paymentBody && !isQuote) noteBlocks.push({ heading: mt("Payment"), body: paymentBody });
   if (branding.footerText) noteBlocks.push({ heading: "", body: branding.footerText });
 
   if (noteBlocks.length) {
@@ -9440,6 +9452,151 @@ async function emailGiftVouchers(
   if (!result.sent) console.error("billing_api:gift_voucher_email_not_sent", accountId, id, result.reason);
 }
 
+// --- Quotes -------------------------------------------------------------------
+// A priced offer to a lead (see _shared/quotes.mts). Priced with the invoice's
+// own line maths and drawn with the invoice's own PDF, so an accepted quote
+// and the invoice raised from it cannot disagree.
+
+/** The request's lines and details, priced. Throws a 400 when there is nothing to quote. */
+async function quoteContentFromBody(accountId: string, body: Record<string, unknown>): Promise<QuoteContent> {
+  const tax = await resolveReportTaxConfig(accountId);
+  const taxInclusive = typeof body?.taxInclusive === "boolean" ? body.taxInclusive : tax.taxInclusive;
+  const lines = (Array.isArray(body?.items) ? (body.items as InvoiceItemInput[]) : [])
+    // A line prices at the business's tax rate unless it says otherwise.
+    .map((item) => cleanInvoiceItem({ ...item, taxRate: item?.taxRate ?? tax.taxRate, sourceType: "manual" }, taxInclusive))
+    .filter((item) => item.description && item.quantity > 0);
+  if (!lines.length) throw Object.assign(new Error("Add at least one line to the quote."), { status: 400 });
+  const customerName = cleanString(body?.customerName, "", 140);
+  if (!customerName) throw Object.assign(new Error("A quote needs the customer's name."), { status: 400 });
+  const subtotal = round2(lines.reduce((sum, line) => sum + Math.max(0, round2(line.quantity * line.unit_price) - line.discount_amount), 0));
+  const taxTotal = round2(lines.reduce((sum, line) => sum + line.tax_amount, 0));
+  return {
+    leadId: cleanString(body?.leadId, "", 80),
+    customerName,
+    customerEmail: cleanString(body?.customerEmail, "", 180),
+    customerPhone: cleanString(body?.customerPhone, "", 40),
+    customerAddress: cleanString(body?.customerAddress, "", 240),
+    items: lines.map((line) => ({
+      description: line.description,
+      quantity: line.quantity,
+      unitPrice: line.unit_price,
+      taxRate: line.tax_rate,
+      taxAmount: line.tax_amount,
+      lineTotal: line.line_total,
+    })),
+    taxInclusive,
+    currency: tax.currency,
+    subtotal,
+    taxTotal,
+    total: round2(subtotal + (taxInclusive ? 0 : taxTotal)),
+    depositPercent: round2(cleanNumber(body?.depositPercent, 0, { min: 0, max: 100 })),
+    customerNote: cleanString(body?.customerNote, "", 2000),
+    validUntil: cleanIsoDate(body?.validUntil) || "",
+  };
+}
+
+/** A quote in the shape the invoice PDF draws. */
+function quoteAsPdfInvoice(quote: Quote): InvoiceApi {
+  return {
+    ...invoiceRowToApi({
+      id: quote.id,
+      invoice_number: quote.quoteNumber,
+      status: quote.status,
+      customer_name: quote.customerName,
+      customer_email: quote.customerEmail,
+      customer_phone: quote.customerPhone,
+      issue_date: (quote.sentAt || quote.createdAt).slice(0, 10),
+      due_date: quote.validUntil || null,
+      currency: quote.currency,
+      subtotal: quote.subtotal,
+      tax_total: quote.taxTotal,
+      tax_inclusive: quote.taxInclusive,
+      total: quote.total,
+      customer_note: [quote.customerAddress, quote.customerNote].filter(Boolean).join("\n\n"),
+    }),
+    items: quote.items.map((line, index) => ({
+      id: `${quote.id}-${index}`,
+      sourceType: "manual",
+      sourceId: null,
+      description: line.description,
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      taxRate: line.taxRate,
+      taxAmount: line.taxAmount,
+      discountAmount: 0,
+      lineTotal: line.lineTotal,
+      serviceDate: "",
+      tag: "",
+    })),
+  } as InvoiceApi;
+}
+
+async function saveQuote(accountId: string, id: string, body: Record<string, unknown>) {
+  const content = await quoteContentFromBody(accountId, body);
+  const quote = id ? await updateQuote(accountId, id, content) : await createQuote(accountId, content);
+  if (!quote) throw Object.assign(new Error("That quote can't be changed: it was not found, or it has been accepted."), { status: 409 });
+  return { quote };
+}
+
+async function quotePdfResponse(accountId: string, id: string) {
+  const quote = await readQuote(accountId, id);
+  if (!quote) return json({ error: "not_found", message: "Quote not found." }, 404);
+  const pdf = await renderInvoicePdf(quoteAsPdfInvoice(quote), await resolveInvoiceBranding(accountId), "quote");
+  return new Response(Buffer.from(pdf), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename="${quote.quoteNumber}.pdf"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+/** Email the quote as a PDF, then mark it sent and move its lead to Quoted. */
+async function sendQuote(accountId: string, id: string, body: Record<string, unknown>) {
+  const quote = await readQuote(accountId, id);
+  if (!quote) throw Object.assign(new Error("Quote not found."), { status: 404 });
+  const to = cleanString(body?.email, "", 180) || quote.customerEmail;
+  if (!to) throw Object.assign(new Error("This quote has no customer email to send to."), { status: 400, code: "MISSING_RECIPIENT" });
+
+  const branding = await resolveInvoiceBranding(accountId);
+  const pdf = await renderInvoicePdf(quoteAsPdfInvoice(quote), branding, "quote");
+  const mt = messageText(branding.messageLanguage);
+  const lines = [
+    mt("Hi {name},", { name: quote.customerName }),
+    "",
+    mt("Please find attached quote {number} for {amount}.", { number: quote.quoteNumber, amount: formatMoney(quote.total, quote.currency) }),
+    quote.validUntil ? mt("Valid until: {date}", { date: quote.validUntil }) : "",
+    mt("Reply to this email to go ahead, or with any questions."),
+    "",
+    mt("Thanks,"),
+    branding.businessName,
+  ];
+  await emailInvoicePdf({
+    accountId,
+    to,
+    subject: mt("Quote {number} from {businessName}", { number: quote.quoteNumber, businessName: branding.businessName }),
+    text: lines.filter(Boolean).join("\n"),
+    html:
+      `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1c1f">` +
+      lines.map((line) => (line === "" ? "<br/>" : `<p style="margin:0 0 8px">${escapeHtml(line)}</p>`)).join("") +
+      `</div>`,
+    replyTo: branding.contactEmail || undefined,
+    pdf,
+    filename: `${quote.quoteNumber}.pdf`,
+    idempotencyKey: `quote-send-${id}-${Date.now()}`,
+  });
+
+  const sent = await markQuoteSent(accountId, id);
+  // The lead only moves forward: sending a revised quote to someone who has
+  // already accepted does not put them back to Quoted.
+  if (quote.leadId) {
+    const lead = (await listLeads(accountId)).find((entry) => entry.id === quote.leadId);
+    if (lead && (lead.stage === "lead" || lead.stage === "contacted")) await updateLead(accountId, lead.id, { stage: "quoted" });
+  }
+  return { quote: sent ?? quote, emailed: true, recipient: to };
+}
+
 // --- Router ------------------------------------------------------------------
 
 export default async function handler(req: Request) {
@@ -9555,6 +9712,25 @@ export default async function handler(req: Request) {
       if (!step && req.method === "PUT") return json(await saveBusinessProfile(accountId, profileId, await parseBody(req)));
       if (!step && req.method === "PATCH") return json(await quickSetBusinessProfile(accountId, profileId, await parseBody(req)));
       if (!step && req.method === "DELETE") return json(await deleteBusinessProfile(accountId, profileId));
+    }
+
+    if (action === "quotes" && req.method === "GET") {
+      return json({ quotes: await listQuotes(accountId, cleanString(url.searchParams.get("leadId"), "", 80)) });
+    }
+    if (action === "quotes" && req.method === "POST") return json(await saveQuote(accountId, "", await parseBody(req)), 201);
+    if (action.startsWith("quotes/") && action.endsWith("/send") && req.method === "POST") {
+      return json(await sendQuote(accountId, action.slice("quotes/".length, -"/send".length), await parseBody(req)));
+    }
+    if (action.startsWith("quotes/") && action.endsWith("/pdf") && req.method === "GET") {
+      return await quotePdfResponse(accountId, action.slice("quotes/".length, -"/pdf".length));
+    }
+    if (action.startsWith("quotes/") && req.method === "PUT") {
+      return json(await saveQuote(accountId, action.slice("quotes/".length), await parseBody(req)));
+    }
+    if (action.startsWith("quotes/") && req.method === "DELETE") {
+      return (await deleteQuote(accountId, action.slice("quotes/".length)))
+        ? json({ ok: true })
+        : json({ error: "conflict", message: "That quote can't be deleted: it was not found, or it has been accepted." }, 409);
     }
 
     if (action === "invoices" && req.method === "GET") return json(await listInvoices(accountId, url));

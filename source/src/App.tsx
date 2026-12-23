@@ -17078,7 +17078,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         {adminWorkspaceReady && activeView === "leads" && (
           <section className="module-page">
             <Suspense fallback={<Loading size="panel" what={t("Leads")} />}>
-              <LeadsPage businessName={coachAccount.businessName} ownEmail={coachAccount.contactEmail ?? ""} />
+              <LeadsPage businessName={coachAccount.businessName} ownEmail={coachAccount.contactEmail ?? ""} quotesEnabled={billingWorkspaceEnabled && capabilities.billing} />
             </Suspense>
           </section>
         )}

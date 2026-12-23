@@ -5,12 +5,14 @@
 // replies, quotes and books. Replying is handed to the device's own apps:
 // its mail app, its phone, its messages app.
 
-import { Archive, ArchiveRestore, ClipboardPaste, Mail, MapPin, MessageSquare, Phone, Plus, Trash2, Upload, X } from "lucide-react";
+import { Archive, ArchiveRestore, ClipboardPaste, FileText, Mail, MapPin, MessageSquare, Phone, Plus, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { activeLocale } from "../../lib/activeCountry";
 import { t } from "../../lib/i18n";
 import { readLeadIntake, sharedLeadText } from "./leadIntake";
 import { LEAD_STAGES, leadContactLinks, leadSourceLabel, leadStageCounts, leadStageLabel, type Lead, type LeadStage } from "./leadsModel";
+import QuoteEditor from "./QuoteEditor";
+import { latestQuoteByLead, quoteStatusLabel, type Quote } from "./quoteModel";
 import "./leads.css";
 
 type Filter = LeadStage | "all" | "archived";
@@ -31,7 +33,14 @@ function receivedOn(iso: string) {
     : date.toLocaleDateString(activeLocale(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
-export default function LeadsPage({ businessName, ownEmail }: { businessName: string; ownEmail: string }) {
+type Props = {
+  businessName: string;
+  ownEmail: string;
+  /** Quotes are part of billing: off for a plan or business type without it. */
+  quotesEnabled: boolean;
+};
+
+export default function LeadsPage({ businessName, ownEmail, quotesEnabled }: Props) {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
@@ -39,6 +48,8 @@ export default function LeadsPage({ businessName, ownEmail }: { businessName: st
   const [openId, setOpenId] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [quotingId, setQuotingId] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -54,6 +65,14 @@ export default function LeadsPage({ businessName, ownEmail }: { businessName: st
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!quotesEnabled) return;
+    // The leads are the screen; a quote list that will not load only hides the quote buttons' state.
+    request<{ quotes: Quote[] }>("/api/billing/quotes")
+      .then((result) => setQuotes(Array.isArray(result.quotes) ? result.quotes : []))
+      .catch(() => setQuotes([]));
+  }, [quotesEnabled]);
 
   /**
    * The one way in for anything shared, pasted or dropped: read it, and put
@@ -92,6 +111,8 @@ export default function LeadsPage({ businessName, ownEmail }: { businessName: st
   }
 
   const counts = useMemo(() => leadStageCounts(leads), [leads]);
+  const quoteByLead = useMemo(() => latestQuoteByLead(quotes), [quotes]);
+  const keepQuote = (saved: Quote) => setQuotes((current) => [saved, ...current.filter((quote) => quote.id !== saved.id)]);
   const live = leads.filter((lead) => !lead.archived);
   const shown =
     filter === "archived" ? leads.filter((lead) => lead.archived) : filter === "all" ? live : live.filter((lead) => lead.stage === filter);
@@ -293,6 +314,38 @@ export default function LeadsPage({ businessName, ownEmail }: { businessName: st
                       </a>
                     ) : null}
                   </div>
+                  {quotesEnabled ? (
+                    quotingId === lead.id ? (
+                      <QuoteEditor
+                        lead={lead}
+                        onDeleted={(removed) => {
+                          setQuotes((current) => current.filter((quote) => quote.id !== removed.id));
+                          setQuotingId("");
+                        }}
+                        onSaved={keepQuote}
+                        onSent={(sent) => {
+                          keepQuote(sent);
+                          setQuotingId("");
+                          void load();
+                        }}
+                        quote={quoteByLead.get(lead.id) ?? null}
+                      />
+                    ) : (
+                      <div className="lead-contact">
+                        <button className="outline-button" onClick={() => setQuotingId(lead.id)} type="button">
+                          <FileText size={16} />
+                          <span>
+                            {quoteByLead.has(lead.id)
+                              ? t("Quote {number} · {status}", {
+                                  number: quoteByLead.get(lead.id)!.quoteNumber,
+                                  status: quoteStatusLabel(quoteByLead.get(lead.id)!.status),
+                                })
+                              : t("Prepare quote")}
+                          </span>
+                        </button>
+                      </div>
+                    )
+                  ) : null}
                   <div className="lead-details">
                     {lead.email ? <span>{lead.email}</span> : null}
                     {lead.phone ? <span>{lead.phone}</span> : null}
