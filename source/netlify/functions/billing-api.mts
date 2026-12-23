@@ -46,6 +46,35 @@ import {
 import type { ReservedPassPayment } from "./_shared/passes.mts";
 import type { PassSource, PassTemplate } from "./_shared/passes.mts";
 import { deliverEmail, type EmailAttachment } from "./_shared/email-delivery.mts";
+import { sendCoachPush } from "./_shared/push-notify.mts";
+import { listLeads, updateLead } from "./_shared/leads.mts";
+import {
+  cancelHireBooking,
+  cleanHireDate,
+  createHireBooking,
+  hireDatesProblem,
+  listHireItems,
+  setHireInvoice,
+  todayIn,
+  type HireBooking,
+} from "./_shared/hire.mts";
+import {
+  claimQuoteAcceptance,
+  createQuote,
+  deleteQuote,
+  listQuotes,
+  markQuoteSent,
+  quoteDepositAmount,
+  quoteExpired,
+  readQuote,
+  readQuoteByToken,
+  releaseQuoteAcceptance,
+  setQuoteDepositLink,
+  setQuoteInvoice,
+  updateQuote,
+  type Quote,
+  type QuoteContent,
+} from "./_shared/quotes.mts";
 import {
   ALL_REPORT_SECTIONS,
   REPORT_FORMATS,
@@ -113,7 +142,9 @@ import {
   type TerminalIntent,
 } from "./_shared/terminal.mts";
 import { cleanPhoneCountry } from "./_shared/phone.mts";
-import { cleanString, cleanText, cleanUrl, env, nowIso } from "./_shared/values.mts";
+import { cleanEmail, cleanString, cleanText, cleanUrl, env, nowIso } from "./_shared/values.mts";
+import { marketConfigFromSettings, resolveMarket } from "./_shared/market-profile.mts";
+import { readSettingsMap } from "./_shared/settings-store.mts";
 import { json } from "./_shared/http.mts";
 import {
   computeDashboardMetric,
@@ -361,6 +392,13 @@ function cleanProductPayload(raw: Record<string, unknown>, accountId: string) {
     // What its vouchers are for: an amount (null), or a lesson type or product
     // by its till id. See the vouchers_for_items migration.
     voucher_item_id: raw?.isVoucher === true ? cleanString(raw?.voucherItemId, "", 160) || null : null,
+    // The visit that comes with it (an installation), by the service's till
+    // id. Each one sold issues a voucher for that service. Not on a gift
+    // voucher, which is already a voucher for something.
+    includes_item_id: (() => {
+      const itemId = cleanString(raw?.includesItemId, "", 160);
+      return raw?.isVoucher !== true && itemId.startsWith(LESSON_ITEM_PREFIX) ? itemId : null;
+    })(),
     voucher_shows_value: raw?.voucherShowsValue !== false,
     voucher_expiry_months: (() => {
       const months = Math.round(cleanNumber(raw?.voucherExpiryMonths, 0, { min: 0, max: 120 }));
@@ -422,6 +460,7 @@ function productRowToApi(row: Record<string, unknown>) {
     lowStock: trackStock && (stockLevel <= 0 || (lowStockThreshold > 0 && stockLevel <= lowStockThreshold)),
     isVoucher: row.is_voucher === true,
     voucherItemId: String(row.voucher_item_id ?? ""),
+    includesItemId: String(row.includes_item_id ?? ""),
     voucherShowsValue: row.voucher_shows_value !== false,
     voucherExpiryMonths: Number(row.voucher_expiry_months) || 0,
     sellOnline: row.sell_online === true,
@@ -2875,6 +2914,8 @@ async function resolveReportTaxConfig(accountId: string) {
     currency: currencyForAccountSettings(parsed?.currency, country),
     taxRate: Number.isFinite(rate) ? Math.max(0, Math.min(100, rate)) : fallback.taxRate,
     taxName: cleanText(parsed?.taxName, fallback.taxName, 40),
+    // Whether the business's prices already include tax (Settings > Invoices).
+    taxInclusive: parsed?.taxInclusive === true,
   };
 }
 
@@ -3522,7 +3563,13 @@ async function embedLogo(pdf: PDFDocument, dataUrl: string) {
   }
 }
 
-export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBranding): Promise<Uint8Array> {
+/**
+ * The invoice PDF. With `doc` "quote" the same page is headed Quote, shows
+ * what it is valid until in place of a due date, and leaves out how to pay:
+ * nothing is owed on a quote.
+ */
+export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBranding, doc: "invoice" | "quote" = "invoice"): Promise<Uint8Array> {
+  const isQuote = doc === "quote";
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -3548,6 +3595,8 @@ export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBra
     paid: mt("Paid"),
     overdue: mt("Overdue"),
     void: mt("Void"),
+    accepted: mt("Accepted"),
+    declined: mt("Declined"),
   };
 
   const pageWidth = 595.28; // A4 portrait, points
@@ -3603,7 +3652,7 @@ export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBra
   const nameX = logo ? margin + logoW + 12 : margin;
   const nameY = logo ? headerTop - logoH / 2 - 6 : headerTop - 4;
   text(branding.businessName, nameX, nameY, { size: 16, bold: true });
-  textRight(mt("Invoice").toUpperCase(), contentRight, headerTop - 4, { size: 18, bold: true, color: brand });
+  textRight((isQuote ? mt("Quote") : mt("Invoice")).toUpperCase(), contentRight, headerTop - 4, { size: 18, bold: true, color: brand });
   y = headerTop - Math.max(logoH, 22) - 8;
   const brandLines = [
     branding.businessAddress,
@@ -3612,9 +3661,9 @@ export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBra
   ].filter(Boolean);
   const status = String(invoice.status || "");
   const metaLines = [
-    mt("Invoice #: {number}", { number: invoice.invoiceNumber }),
+    isQuote ? mt("Quote #: {number}", { number: invoice.invoiceNumber }) : mt("Invoice #: {number}", { number: invoice.invoiceNumber }),
     mt("Issued: {date}", { date: invoice.issueDate || "" }),
-    invoice.dueDate ? mt("Due: {date}", { date: invoice.dueDate }) : "",
+    invoice.dueDate ? (isQuote ? mt("Valid until: {date}", { date: invoice.dueDate }) : mt("Due: {date}", { date: invoice.dueDate })) : "",
     mt("Status: {status}", { status: (statusLabels[status] || status).toUpperCase() }),
   ].filter(Boolean);
   const headerRows = Math.max(brandLines.length, metaLines.length);
@@ -3628,7 +3677,7 @@ export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBra
   y -= 22;
 
   // Bill to.
-  text(mt("Bill to").toUpperCase(), margin, y, { size: 8, bold: true, color: muted });
+  text((isQuote ? mt("Quote for") : mt("Bill to")).toUpperCase(), margin, y, { size: 8, bold: true, color: muted });
   y -= 14;
   text(invoice.customerName || "-", margin, y, { size: 11, bold: true });
   y -= 14;
@@ -3715,7 +3764,7 @@ export async function renderInvoicePdf(invoice: InvoiceApi, branding: InvoiceBra
     branding.paymentInstructions,
     branding.bankAccount ? mt("Bank account: {account}", { account: branding.bankAccount }) : "",
   ].filter(Boolean).join("\n");
-  if (paymentBody) noteBlocks.push({ heading: mt("Payment"), body: paymentBody });
+  if (paymentBody && !isQuote) noteBlocks.push({ heading: mt("Payment"), body: paymentBody });
   if (branding.footerText) noteBlocks.push({ heading: "", body: branding.footerText });
 
   if (noteBlocks.length) {
@@ -4514,7 +4563,7 @@ const LESSON_ON_COACH_INVOICE = "This lesson is already on an invoice from your 
 /** Whether this booking is already paid. Throws where a voucher cannot be used on it at all. */
 async function bookerVoucherAlreadyPaid(accountId: string, payment: BookerVoucherPayment) {
   if (payment.share) {
-    throw Object.assign(new Error("A gift voucher can't pay a share of a split lesson online. Bring it on the day."), { status: 400, code: "VOUCHER_NOT_FOR_SHARE" });
+    throw Object.assign(new Error("A gift voucher can't pay a share of a split booking online. Bring it on the day."), { status: 400, code: "VOUCHER_NOT_FOR_SHARE" });
   }
   if (await bookerPaymentPaid(accountId, payment)) return true;
   if (await bookerInvoice(accountId, payment)) throw Object.assign(new Error(LESSON_ON_COACH_INVOICE), { status: 409 });
@@ -4548,7 +4597,7 @@ async function readBookerVoucher(accountId: string, payment: BookerVoucherPaymen
   const redemption = voucherRedemption(coupon, voucherSaleLines([], { serviceId: payment.serviceId, saleTotal: total }), total, {
     hasClient: canHoldCredit(payment.personId),
   });
-  if (redemption.pays <= 0) throw Object.assign(new Error("That voucher can't be used for this lesson."), { status: 409, code: "VOUCHER_UNAVAILABLE" });
+  if (redemption.pays <= 0) throw Object.assign(new Error("That voucher can't be used for this booking."), { status: 409, code: "VOUCHER_UNAVAILABLE" });
   return { coupon, total, redemption };
 }
 
@@ -4595,7 +4644,7 @@ export async function payBookingWithVoucher(accountId: string, payment: BookerVo
     throw Object.assign(
       new Error(covered
         ? "Vouchers can't be used online for this business right now. Bring it on the day."
-        : "This voucher doesn't cover the whole lesson, and the rest can't be paid by card here. Bring it on the day."),
+        : "This voucher doesn't cover the whole booking, and the rest can't be paid by card here. Bring it on the day."),
       { status: 409, code: "VOUCHER_NEEDS_CARD" },
     );
   }
@@ -4705,17 +4754,39 @@ export async function settleInvoiceCheckoutFromWebhook(accountId: string, sessio
   if (!id || metadata.account_id !== accountId) return null;
   if (session.payment_status !== "paid") return { ignored: "not_paid", invoice: id };
   const [row] = (await supabase("billing_invoices", {
-    query: `select=id,status,total,amount_paid&id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
+    query: `select=id,status,total,amount_paid,stripe_payment_intent_id&id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}&limit=1`,
   })) as Array<Record<string, unknown>>;
   if (!row) return { ignored: "unknown_invoice", invoice: id };
+  const paymentIntent = String(session.payment_intent || "");
+  // Stripe delivers at least once, and a part payment leaves the invoice
+  // open: the same payment arriving again must not be counted twice.
+  if (paymentIntent && row.stripe_payment_intent_id === paymentIntent) return { invoice: id, alreadySettled: String(row.status) };
   // Stripe delivers at least once: an invoice already settled stays as it is.
   if (row.status === "paid" || row.status === "void") return { invoice: id, alreadySettled: row.status };
   const paid = round2((Number(row.amount_paid) || 0) + (Number(session.amount_total) || 0) / 100);
+  // A payment for less than the invoice -- a quote's deposit -- is recorded
+  // and the invoice stays open for the rest. Its stored pay link was for an
+  // amount that is no longer what is owed, so the next send mints a new one.
+  if (paid < (Number(row.total) || 0) - 0.005) {
+    await supabase("billing_invoices", {
+      method: "PATCH",
+      query: `id=eq.${encodeFilter(id)}&account_id=eq.${encodeFilter(accountId)}`,
+      body: {
+        amount_paid: paid,
+        payment_link_url: null,
+        payment_link_id: null,
+        ...(/^pi_[A-Za-z0-9]+$/.test(paymentIntent) ? { stripe_payment_intent_id: paymentIntent } : {}),
+        updated_at: nowIso(),
+      },
+      prefer: "return=minimal",
+    });
+    return { invoice: id, paid, partial: true };
+  }
   await updateInvoiceStatus(
     accountId,
     id,
     { status: "paid", amountPaid: Math.min(paid, Number(row.total) || paid) },
-    String(session.payment_intent || ""),
+    paymentIntent,
   );
   await tellBookerAShareIsPaid(accountId, id);
   return { invoice: id, paid };
@@ -5650,6 +5721,9 @@ async function getPosTransaction(accountId: string, id: string) {
 // (account_id, source_line_id) holds to one code. Counted per product rather
 // than per line, so the reference does not depend on the order lines are read
 // back in.
+/** Ends the reference of a voucher issued for the visit a product comes with. */
+const INCLUDED_VISIT_REF = ":visit";
+
 function saleCouponRef(transactionId: string, productId = "", unit = 0) {
   return productId ? `pos:${transactionId}:${productId}:${unit}` : `pos:${transactionId}:`;
 }
@@ -5693,6 +5767,52 @@ async function issueCouponsForSale(
         // The money is already taken; a failed coupon write must not undo the
         // sale. It shows up as a sale with no voucher, which is fixable by hand.
         console.error("billing_api:coupon_issue_failed", row.id, item.productId, error);
+      }
+    }
+  }
+  await issueIncludedVisits(accountId, row, items.filter((item) => !item.isVoucher));
+}
+
+/**
+ * The visits that come with what was just sold: one voucher per unit of a
+ * product that includes a service, good for that service whatever it costs on
+ * the day. A service that is free needs no voucher and gets none.
+ */
+async function issueIncludedVisits(accountId: string, row: Record<string, unknown>, items: StockLine[]) {
+  const ids = [...new Set(items.map((item) => item.productId).filter((id) => id && !id.startsWith(LESSON_ITEM_PREFIX)))];
+  if (!ids.length) return;
+  const list = ids.map((id) => `"${id.replace(/"/g, "")}"`).join(",");
+  const products = (await supabase("billing_products_services", {
+    query: `select=id,name,includes_item_id&account_id=eq.${encodeFilter(accountId)}&includes_item_id=not.is.null&id=in.(${encodeURIComponent(list)})`,
+  })) as Array<Record<string, unknown>>;
+  if (!products.length) return;
+  const services = await readServiceList(accountId);
+  const transactionId = String(row.id ?? "");
+  const units = new Map<string, number>();
+  for (const item of items) {
+    const product = products.find((entry) => String(entry.id) === item.productId);
+    const itemId = cleanString(product?.includes_item_id, "", 160);
+    const service = services.find((entry) => `${LESSON_ITEM_PREFIX}${String(entry?.id || "")}` === itemId);
+    const value = service && service.priceMode !== "free" ? round2(Number(service.price) || 0) : 0;
+    if (!service || value <= 0) continue;
+    for (let copy = 0; copy < item.quantity; copy += 1) {
+      const unit = units.get(item.productId) || 0;
+      units.set(item.productId, unit + 1);
+      try {
+        await issueCoupon(accountId, {
+          value,
+          currency: String(row.currency ?? ""),
+          issuedToName: String(row.customer_name ?? ""),
+          issuedToEmail: String(row.customer_email ?? ""),
+          customerId: String(row.customer_id ?? ""),
+          source: row.source === "online" ? "online" : "pos",
+          sourceLineId: `${saleCouponRef(transactionId, item.productId, unit)}${INCLUDED_VISIT_REF}`,
+          covers: { itemId, itemName: cleanString(service.name, "", 180) },
+          note: `Included with ${cleanString(product?.name, "a product", 140)} on ${row.receipt_number}`,
+        });
+      } catch (error) {
+        // As for a gift voucher: the sale stands, and the visit can be booked by hand.
+        console.error("billing_api:included_visit_issue_failed", row.id, item.productId, error);
       }
     }
   }
@@ -7524,6 +7644,8 @@ function couponRowToApi(row: Record<string, unknown>) {
     customerId: String(row.customer_id ?? ""),
     // 'credit': the client's account credit rather than a voucher.
     kind: row.kind === "credit" ? ("credit" as const) : ("voucher" as const),
+    // The visit that came with a product, not a gift: booked with, never handed on.
+    includedVisit: String(row.source_line_id ?? "").endsWith(INCLUDED_VISIT_REF),
     // What a voucher is for, when it is for a lesson or product rather than an amount.
     coversItemId: String(row.covers_item_id ?? ""),
     coversItemName: String(row.covers_item_name ?? ""),
@@ -7642,13 +7764,19 @@ async function issueCoupon(
     expiresAt?: string | null;
     note?: string;
     giftMessage?: string;
+    /** What it is for, when that is not the product's own voucher setup: the visit a product comes with. */
+    covers?: { itemId: string; itemName: string };
   },
 ) {
   const value = round2(cleanNumber(input.value, 0, { min: 0 }));
   if (value <= 0) throw Object.assign(new Error("A coupon needs a value greater than zero."), { status: 400 });
   // Sold from a voucher product: what that product says its vouchers are for,
   // whether the card shows the value, and how long they last.
-  const terms = input.productId ? await voucherProductTerms(accountId, input.productId) : null;
+  const terms = input.covers
+    ? { ...input.covers, showsValue: false, expiryMonths: 0 }
+    : input.productId
+      ? await voucherProductTerms(accountId, input.productId)
+      : null;
 
   const row: Record<string, unknown> = {
     id: randomUUID(),
@@ -8939,7 +9067,11 @@ async function onlineOrderSummary(accountId: string, row: Record<string, unknown
     currency: String(row.currency ?? ""),
     email: String(row.customer_email ?? ""),
     recipientName: String(row.gift_recipient_name ?? ""),
-    vouchers: coupons.map((coupon) => ({ code: coupon.code, value: coupon.originalValue, currency: coupon.currency })),
+    vouchers: coupons
+      .filter((coupon) => !coupon.includedVisit)
+      .map((coupon) => ({ code: coupon.code, value: coupon.originalValue, currency: coupon.currency })),
+    // The visits that came with what was bought, each booked with its own code.
+    visits: coupons.filter((coupon) => coupon.includedVisit).map((coupon) => ({ code: coupon.code, name: coupon.coversItemName })),
     downloads: downloads.map((download) => ({ name: download.name, url: download.url })),
     shippingAddress: String(row.shipping_address ?? ""),
   };
@@ -9234,7 +9366,7 @@ async function giftVoucherEmail(
   };
   const wording = (field: GiftEmailField) =>
     fillMergeFields(
-      ownEmail?.[field].trim() ? ownEmail[field] : notificationTemplateText(templates, "giftVoucher", field, branding.messageLanguage),
+      ownEmail?.[field].trim() ? ownEmail[field] : notificationTemplateText(templates, "giftVoucher", field, branding.messageLanguage, "general"),
       variables,
     ).trim();
 
@@ -9325,10 +9457,17 @@ async function emailOnlineOrder(accountId: string, id: string) {
   const row = await posTransactionRow(accountId, id);
   const to = cleanString(row?.customer_email, "", 180);
   if (!row || !to) return;
-  const coupons = await couponsForSale(accountId, id);
+  const issued = await couponsForSale(accountId, id);
+  const coupons = issued.filter((coupon) => !coupon.includedVisit);
   if (coupons.length) {
     await emailGiftVouchers(accountId, row, coupons, to).catch((error) =>
       console.error("billing_api:gift_voucher_email_failed", accountId, id, error),
+    );
+  }
+  const visits = issued.filter((coupon) => coupon.includedVisit);
+  if (visits.length) {
+    await emailIncludedVisits(accountId, row, visits, to).catch((error) =>
+      console.error("billing_api:included_visit_email_failed", accountId, id, error),
     );
   }
   const { result } = await sendPosReceipt(accountId, id, to, `online-order-${id}`);
@@ -9359,6 +9498,49 @@ function voucherBookingUrl(bookingUrl: string, code: string) {
   const url = new URL(bookingUrl);
   url.searchParams.set("voucher", code);
   return url.toString();
+}
+
+/** "Book your installation": the link that books each visit a purchase came with, already paid for. */
+async function emailIncludedVisits(
+  accountId: string,
+  row: Record<string, unknown>,
+  visits: Array<ReturnType<typeof couponRowToApi>>,
+  to: string,
+) {
+  const branding = await resolveInvoiceBranding(accountId);
+  const mt = messageText(branding.messageLanguage);
+  const bookingUrl = await bookingPageUrl(accountId);
+  const name = cleanString(row.customer_name, "", 140);
+  const intro = mt("Your order includes a visit from us. It is already paid for: pick a time that suits you.");
+  const lines = visits.map((visit) => ({
+    label: mt("Book your {item}", { item: visit.coversItemName }),
+    url: voucherBookingUrl(bookingUrl, visit.code),
+    code: mt("Booking code: {code}", { code: visit.code }),
+  }));
+  const result = await deliverEmail({
+    accountId,
+    to,
+    subject: mt("Book your {item} - {businessName}", { item: visits[0].coversItemName, businessName: branding.businessName }),
+    text: [name ? mt("Hi {name},", { name }) : "", intro, "", ...lines.flatMap((line) => [`${line.label}: ${line.url}`, line.code, ""]), mt("Thanks,"), branding.businessName]
+      .filter((line, index, all) => line !== "" || all[index - 1] !== "")
+      .join("\n"),
+    html:
+      `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1c1f">` +
+      (name ? `<p style="margin:0 0 8px">${escapeHtml(mt("Hi {name},", { name }))}</p>` : "") +
+      `<p style="margin:0 0 8px">${escapeHtml(intro)}</p>` +
+      lines
+        .map(
+          (line) =>
+            `<p style="margin:12px 0 4px"><a href="${escapeHtml(line.url)}" style="display:inline-block;background:#07100a;color:#ffffff;` +
+            `padding:9px 16px;text-decoration:none;border-radius:7px;font-weight:700">${escapeHtml(line.label)}</a></p>` +
+            `<p style="margin:0 0 8px;color:#6a6d72">${escapeHtml(line.code)}</p>`,
+        )
+        .join("") +
+      `<p style="margin:12px 0 0">${escapeHtml(mt("Thanks,"))}<br/>${escapeHtml(branding.businessName)}</p></div>`,
+    replyTo: branding.contactEmail || undefined,
+    idempotencyKey: `included-visit-${String(row.id ?? "")}`,
+  });
+  if (!result.sent) console.error("billing_api:included_visit_email_not_sent", accountId, row.id, result.reason);
 }
 
 /**
@@ -9438,6 +9620,523 @@ async function emailGiftVouchers(
     attachments: gift.attachments.length ? gift.attachments : undefined,
   });
   if (!result.sent) console.error("billing_api:gift_voucher_email_not_sent", accountId, id, result.reason);
+}
+
+// --- Quotes -------------------------------------------------------------------
+// A priced offer to a lead (see _shared/quotes.mts). Priced with the invoice's
+// own line maths and drawn with the invoice's own PDF, so an accepted quote
+// and the invoice raised from it cannot disagree.
+
+/** The request's lines and details, priced. Throws a 400 when there is nothing to quote. */
+async function quoteContentFromBody(accountId: string, body: Record<string, unknown>): Promise<QuoteContent> {
+  const tax = await resolveReportTaxConfig(accountId);
+  const taxInclusive = typeof body?.taxInclusive === "boolean" ? body.taxInclusive : tax.taxInclusive;
+  const lines = (Array.isArray(body?.items) ? (body.items as InvoiceItemInput[]) : [])
+    // A line prices at the business's tax rate unless it says otherwise.
+    .map((item) => cleanInvoiceItem({ ...item, taxRate: item?.taxRate ?? tax.taxRate, sourceType: "manual" }, taxInclusive))
+    .filter((item) => item.description && item.quantity > 0);
+  if (!lines.length) throw Object.assign(new Error("Add at least one line to the quote."), { status: 400 });
+  const customerName = cleanString(body?.customerName, "", 140);
+  if (!customerName) throw Object.assign(new Error("A quote needs the customer's name."), { status: 400 });
+  const subtotal = round2(lines.reduce((sum, line) => sum + Math.max(0, round2(line.quantity * line.unit_price) - line.discount_amount), 0));
+  const taxTotal = round2(lines.reduce((sum, line) => sum + line.tax_amount, 0));
+  return {
+    leadId: cleanString(body?.leadId, "", 80),
+    customerName,
+    customerEmail: cleanString(body?.customerEmail, "", 180),
+    customerPhone: cleanString(body?.customerPhone, "", 40),
+    customerAddress: cleanString(body?.customerAddress, "", 240),
+    items: lines.map((line) => ({
+      description: line.description,
+      quantity: line.quantity,
+      unitPrice: line.unit_price,
+      taxRate: line.tax_rate,
+      taxAmount: line.tax_amount,
+      lineTotal: line.line_total,
+    })),
+    taxInclusive,
+    currency: tax.currency,
+    subtotal,
+    taxTotal,
+    total: round2(subtotal + (taxInclusive ? 0 : taxTotal)),
+    depositPercent: round2(cleanNumber(body?.depositPercent, 0, { min: 0, max: 100 })),
+    customerNote: cleanString(body?.customerNote, "", 2000),
+    validUntil: cleanIsoDate(body?.validUntil) || "",
+  };
+}
+
+/** A quote in the shape the invoice PDF draws. */
+function quoteAsPdfInvoice(quote: Quote): InvoiceApi {
+  return {
+    ...invoiceRowToApi({
+      id: quote.id,
+      invoice_number: quote.quoteNumber,
+      status: quote.status,
+      customer_name: quote.customerName,
+      customer_email: quote.customerEmail,
+      customer_phone: quote.customerPhone,
+      issue_date: (quote.sentAt || quote.createdAt).slice(0, 10),
+      due_date: quote.validUntil || null,
+      currency: quote.currency,
+      subtotal: quote.subtotal,
+      tax_total: quote.taxTotal,
+      tax_inclusive: quote.taxInclusive,
+      total: quote.total,
+      customer_note: [quote.customerAddress, quote.customerNote].filter(Boolean).join("\n\n"),
+    }),
+    items: quote.items.map((line, index) => ({
+      id: `${quote.id}-${index}`,
+      sourceType: "manual",
+      sourceId: null,
+      description: line.description,
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      taxRate: line.taxRate,
+      taxAmount: line.taxAmount,
+      discountAmount: 0,
+      lineTotal: line.lineTotal,
+      serviceDate: "",
+      tag: "",
+    })),
+  } as InvoiceApi;
+}
+
+async function saveQuote(accountId: string, id: string, body: Record<string, unknown>) {
+  const content = await quoteContentFromBody(accountId, body);
+  const quote = id ? await updateQuote(accountId, id, content) : await createQuote(accountId, content);
+  if (!quote) throw Object.assign(new Error("That quote can't be changed: it was not found, or it has been accepted."), { status: 409 });
+  return { quote };
+}
+
+async function quotePdfResponse(accountId: string, id: string) {
+  const quote = await readQuote(accountId, id);
+  if (!quote) return json({ error: "not_found", message: "Quote not found." }, 404);
+  const pdf = await renderInvoicePdf(quoteAsPdfInvoice(quote), await resolveInvoiceBranding(accountId), "quote");
+  return new Response(Buffer.from(pdf), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename="${quote.quoteNumber}.pdf"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+/** Sent, and its lead moved on to Quoted. The lead only moves forward. */
+async function quoteWentOut(accountId: string, quote: Quote) {
+  const sent = await markQuoteSent(accountId, quote.id);
+  if (quote.leadId) {
+    const lead = (await listLeads(accountId)).find((entry) => entry.id === quote.leadId);
+    if (lead && (lead.stage === "lead" || lead.stage === "contacted")) await updateLead(accountId, lead.id, { stage: "quoted" });
+  }
+  return sent ?? quote;
+}
+
+/**
+ * Email the quote as a PDF with its link, then mark it sent. With
+ * `linkOnly` nothing is emailed: the business is about to text the link
+ * itself, and the quote has to be open to the customer before they tap it.
+ */
+async function sendQuote(accountId: string, id: string, body: Record<string, unknown>, origin: string) {
+  const quote = await readQuote(accountId, id);
+  if (!quote) throw Object.assign(new Error("Quote not found."), { status: 404 });
+  const quoteUrl = `${origin}/quote/${quote.token}`;
+  if (body?.linkOnly === true) return { quote: await quoteWentOut(accountId, quote), emailed: false, quoteUrl };
+  const to = cleanString(body?.email, "", 180) || quote.customerEmail;
+  if (!to) throw Object.assign(new Error("This quote has no customer email to send to."), { status: 400, code: "MISSING_RECIPIENT" });
+
+  const branding = await resolveInvoiceBranding(accountId);
+  const pdf = await renderInvoicePdf(quoteAsPdfInvoice(quote), branding, "quote");
+  const mt = messageText(branding.messageLanguage);
+  const lines = [
+    mt("Hi {name},", { name: quote.customerName }),
+    "",
+    mt("Please find attached quote {number} for {amount}.", { number: quote.quoteNumber, amount: formatMoney(quote.total, quote.currency) }),
+    quote.validUntil ? mt("Valid until: {date}", { date: quote.validUntil }) : "",
+    "",
+    mt("View and accept your quote online: {url}", { url: quoteUrl }),
+    mt("Or reply to this email with any questions."),
+    "",
+    mt("Thanks,"),
+    branding.businessName,
+  ];
+  const linkLine = lines[5];
+  await emailInvoicePdf({
+    accountId,
+    to,
+    subject: mt("Quote {number} from {businessName}", { number: quote.quoteNumber, businessName: branding.businessName }),
+    text: lines.filter(Boolean).join("\n"),
+    html:
+      `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1c1f">` +
+      lines
+        .map((line) =>
+          line === ""
+            ? "<br/>"
+            : line === linkLine
+              ? `<p style="margin:8px 0 16px"><a href="${escapeHtml(quoteUrl)}" style="display:inline-block;background:#1a1c1f;color:#ffffff;` +
+                `text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:6px">${escapeHtml(mt("View quote"))}</a></p>`
+              : `<p style="margin:0 0 8px">${escapeHtml(line)}</p>`,
+        )
+        .join("") +
+      `</div>`,
+    replyTo: branding.contactEmail || undefined,
+    pdf,
+    filename: `${quote.quoteNumber}.pdf`,
+    idempotencyKey: `quote-send-${id}-${Date.now()}`,
+  });
+
+  return { quote: await quoteWentOut(accountId, quote), emailed: true, recipient: to, quoteUrl };
+}
+
+// The customer's side of a quote, at /quote/<token>. The token is the
+// credential: nobody signs in, and nothing here takes an account from the
+// request.
+
+/** What the customer's page shows. Nothing of the business's own notes or ids. */
+async function publicQuoteBody(accountId: string, quote: Quote) {
+  const branding = await resolveInvoiceBranding(accountId);
+  const invoice = quote.invoiceId ? await getInvoiceWithItems(accountId, quote.invoiceId) : null;
+  const depositAmount = quoteDepositAmount(quote);
+  const paid = Number(invoice?.amountPaid) || 0;
+  let cardPayments = true;
+  try {
+    await stripeFor(accountId);
+  } catch {
+    cardPayments = false;
+  }
+  return {
+    businessName: branding.businessName,
+    logoDataUrl: branding.logoDataUrl,
+    contactEmail: branding.contactEmail,
+    taxName: branding.taxName,
+    quoteNumber: quote.quoteNumber,
+    status: quote.status,
+    expired: quote.status === "sent" && quoteExpired(quote, nowIso().slice(0, 10)),
+    customerName: quote.customerName,
+    customerAddress: quote.customerAddress,
+    items: quote.items.map((line) => ({ description: line.description, quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: line.lineTotal })),
+    taxInclusive: quote.taxInclusive,
+    currency: quote.currency,
+    subtotal: quote.subtotal,
+    taxTotal: quote.taxTotal,
+    total: quote.total,
+    customerNote: quote.customerNote,
+    validUntil: quote.validUntil,
+    depositPercent: quote.depositPercent,
+    depositAmount,
+    depositPaid: depositAmount > 0 && (invoice?.status === "paid" || paid >= depositAmount),
+    cardPayments,
+    // How to pay the deposit when there is no card payment to send them to.
+    paymentInstructions: quote.status === "accepted" && !cardPayments
+      ? [branding.paymentInstructions, branding.bankAccount].filter(Boolean).join("\n")
+      : "",
+  };
+}
+
+export async function publicQuoteView(token: string) {
+  const found = await readQuoteByToken(token);
+  return found ? { quote: await publicQuoteBody(found.accountId, found.quote) } : null;
+}
+
+export async function publicQuotePdf(token: string): Promise<{ pdf: Uint8Array; filename: string } | null> {
+  const found = await readQuoteByToken(token);
+  if (!found) return null;
+  const pdf = await renderInvoicePdf(quoteAsPdfInvoice(found.quote), await resolveInvoiceBranding(found.accountId), "quote");
+  return { pdf, filename: `${found.quote.quoteNumber}.pdf` };
+}
+
+/**
+ * The customer accepts. The quote becomes a real invoice for the whole job,
+ * its lead moves to Accepted and the business is told. Where a deposit is
+ * asked for and cards are set up, the answer carries the link to pay it.
+ * Safe to call again: an accepted quote just gets its deposit link back.
+ */
+export async function acceptPublicQuote(token: string, origin: string) {
+  const found = await readQuoteByToken(token);
+  if (!found) return null;
+  const { accountId } = found;
+  let quote = found.quote;
+  if (quote.status === "declined") throw Object.assign(new Error("This quote is no longer open."), { status: 409 });
+
+  if (quote.status === "sent") {
+    if (quoteExpired(quote, nowIso().slice(0, 10))) {
+      throw Object.assign(new Error("This quote has run out. Ask for an updated one."), { status: 409 });
+    }
+    const claimed = await claimQuoteAcceptance(accountId, quote.id);
+    if (claimed) {
+      try {
+        const created = await createInvoice(accountId, {
+          autoNumber: true,
+          status: "sent",
+          customerName: quote.customerName,
+          customerEmail: quote.customerEmail,
+          customerPhone: quote.customerPhone,
+          currency: quote.currency,
+          taxInclusive: quote.taxInclusive,
+          reference: quote.quoteNumber,
+          customerNote: quote.customerNote,
+          items: quote.items.map((line) => ({ description: line.description, quantity: line.quantity, unitPrice: line.unitPrice, taxRate: line.taxRate })),
+        });
+        await setQuoteInvoice(accountId, quote.id, String((created as { id?: unknown })?.id ?? ""));
+      } catch (error) {
+        await releaseQuoteAcceptance(accountId, quote.id);
+        throw error;
+      }
+      // Telling people is not allowed to undo an acceptance that has happened.
+      try {
+        if (quote.leadId) {
+          const lead = (await listLeads(accountId)).find((entry) => entry.id === quote.leadId);
+          if (lead && ["lead", "contacted", "quoted"].includes(lead.stage)) await updateLead(accountId, lead.id, { stage: "accepted" });
+        }
+        const branding = await resolveInvoiceBranding(accountId);
+        await sendCoachPush(
+          accountId,
+          (language) => {
+            const mt = messageText(language);
+            return {
+              title: mt("Quote accepted"),
+              body: mt("{name} accepted quote {number} for {amount}.", {
+                name: quote.customerName,
+                number: quote.quoteNumber,
+                amount: formatMoney(quote.total, quote.currency),
+              }),
+              url: "/?view=leads",
+              tag: `quote-accepted-${quote.id}`,
+            };
+          },
+          branding.messageLanguage,
+        );
+      } catch (error) {
+        console.error("billing_api:quote_accepted_notice_failed", accountId, quote.id, error);
+      }
+    }
+    quote = (await readQuote(accountId, quote.id)) ?? quote;
+  }
+
+  // The deposit's card link: made once, offered again on every return.
+  let payUrl = "";
+  const body = await publicQuoteBody(accountId, quote);
+  if (quote.invoiceId && body.depositAmount > 0 && !body.depositPaid && body.cardPayments) {
+    payUrl = quote.depositLinkUrl;
+    if (!payUrl) {
+      // The quote is accepted whether or not Stripe answers. Without a link
+      // the page offers "Pay deposit" again, which comes back through here.
+      try {
+        const mt = messageText((await resolveInvoiceBranding(accountId)).messageLanguage);
+        const link = await createStripePaymentLink({
+          amount: body.depositAmount,
+          currency: quote.currency,
+          productName: mt("Deposit for quote {number} - {businessName}", { number: quote.quoteNumber, businessName: body.businessName }),
+          metadata: { invoice_id: quote.invoiceId, account_id: accountId, quote_number: quote.quoteNumber },
+          redirectUrl: `${origin}/quote/${quote.token}?paid=1`,
+        }, accountId);
+        payUrl = link.url;
+        await setQuoteDepositLink(accountId, quote.id, payUrl);
+      } catch (error) {
+        console.error("billing_api:quote_deposit_link_failed", accountId, quote.id, error);
+      }
+    }
+  }
+  return { quote: body, payUrl };
+}
+
+// --- Hire --------------------------------------------------------------------
+//
+// Booking something out by the day (see _shared/hire.mts). The booking lives
+// in its own table; the money is an ordinary invoice, so paying, receipts and
+// reports need nothing of their own.
+
+/** What a hire page needs to know about the business and its money. */
+export async function hireBusiness(accountId: string) {
+  const [branding, tax, settings] = await Promise.all([
+    resolveInvoiceBranding(accountId),
+    resolveReportTaxConfig(accountId),
+    readSettingsMap(accountId),
+  ]);
+  let cardPayments = true;
+  try {
+    await stripeFor(accountId);
+  } catch {
+    cardPayments = false;
+  }
+  return {
+    enabled: resolveMarket(marketConfigFromSettings(settings)).capabilities.hire,
+    businessName: branding.businessName,
+    contactEmail: branding.contactEmail,
+    messageLanguage: branding.messageLanguage,
+    currency: tax.currency,
+    taxName: tax.taxName,
+    taxRate: tax.taxRate,
+    taxInclusive: tax.taxInclusive,
+    cardPayments,
+    today: todayIn(cleanString(settings.accountTimezone, "", 80) || "UTC"),
+  };
+}
+
+/** The public hire page's address, or "" when the business has no booking address. */
+export async function hirePageUrl(accountId: string) {
+  const base = await bookingPageUrl(accountId);
+  return base ? `${base.replace(/\/+$/, "")}/hire` : "";
+}
+
+function hireDateLabel(date: string, language: string) {
+  try {
+    return new Intl.DateTimeFormat(language || "en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+  } catch {
+    return date;
+  }
+}
+
+function hireDatesLabel(booking: Pick<HireBooking, "startDate" | "endDate">, language: string) {
+  const start = hireDateLabel(booking.startDate, language);
+  return booking.startDate === booking.endDate ? start : `${start} - ${hireDateLabel(booking.endDate, language)}`;
+}
+
+/** Put a hire on an invoice: one line, a day's price times the days. Answers with the invoice's id and total. */
+async function invoiceHire(accountId: string, booking: HireBooking, business: Awaited<ReturnType<typeof hireBusiness>>) {
+  const created = (await createInvoice(accountId, {
+    autoNumber: true,
+    status: "sent",
+    customerName: booking.customerName,
+    customerEmail: booking.customerEmail,
+    customerPhone: booking.customerPhone,
+    currency: booking.currency,
+    taxInclusive: business.taxInclusive,
+    items: [{
+      description: `${booking.itemName}, ${hireDatesLabel(booking, business.messageLanguage)}`,
+      quantity: booking.days,
+      unitPrice: booking.dayPrice,
+      taxRate: business.taxRate,
+    }],
+  })) as { id?: unknown; total?: unknown };
+  const invoiceId = String(created?.id ?? "");
+  await setHireInvoice(accountId, booking.id, invoiceId);
+  return { id: invoiceId, total: Number(created?.total) || booking.total };
+}
+
+/**
+ * Book a hire. Online bookings are always invoiced, and offered a card link
+ * when the business takes cards; a booking staff make is invoiced only when
+ * they ask. The booking stands whether or not the invoice, the link or the
+ * email then work: the days are held, and staff can see what is missing.
+ */
+export async function bookHire(
+  accountId: string,
+  body: Record<string, unknown>,
+  options: { source: "staff" | "online"; returnUrl?: string },
+) {
+  const business = await hireBusiness(accountId);
+  if (!business.enabled) throw Object.assign(new Error("Hire is not available."), { status: 404 });
+  const online = options.source === "online";
+
+  const item = (await listHireItems(accountId)).find((entry) => entry.id === cleanString(body?.itemId, "", 80));
+  if (!item || (online && !item.active)) throw Object.assign(new Error("That is not available to hire."), { status: 404 });
+  const startDate = cleanHireDate(body?.startDate);
+  const endDate = cleanHireDate(body?.endDate);
+  const problem = hireDatesProblem(startDate, endDate, online ? business.today : "");
+  if (problem) throw Object.assign(new Error(problem), { status: 400 });
+  const customerName = cleanString(body?.customerName, "", 140);
+  const customerEmail = cleanEmail(body?.customerEmail, "");
+  const customerPhone = cleanString(body?.customerPhone, "", 40);
+  if (!customerName) throw Object.assign(new Error("Add the customer's name."), { status: 400 });
+  if (online && (!customerEmail || !customerPhone)) {
+    throw Object.assign(new Error("Add your email address and phone number."), { status: 400 });
+  }
+
+  let booking = await createHireBooking(accountId, item, {
+    itemId: item.id,
+    startDate,
+    endDate,
+    customerName,
+    customerEmail,
+    customerPhone,
+    note: cleanString(body?.note, "", 1000),
+    currency: business.currency,
+    source: options.source,
+  });
+
+  let amountDue = booking.total;
+  let payUrl = "";
+  const mt = messageText(business.messageLanguage);
+  const dates = hireDatesLabel(booking, business.messageLanguage);
+  if (booking.total > 0 && (online || body?.invoice === true)) {
+    try {
+      const invoice = await invoiceHire(accountId, booking, business);
+      booking = { ...booking, invoiceId: invoice.id };
+      amountDue = invoice.total;
+      if (online && business.cardPayments && options.returnUrl) {
+        const link = await createStripePaymentLink({
+          amount: invoice.total,
+          currency: booking.currency,
+          productName: mt("{item} hire - {businessName}", { item: booking.itemName, businessName: business.businessName }),
+          productDescription: dates,
+          metadata: { invoice_id: invoice.id, account_id: accountId, hire_booking_id: booking.id },
+          redirectUrl: options.returnUrl,
+        }, accountId);
+        payUrl = link.url;
+      }
+    } catch (error) {
+      console.error("billing_api:hire_invoice_failed", accountId, booking.id, error);
+    }
+  }
+
+  try {
+    if (booking.customerEmail) {
+      await deliverEmail({
+        accountId,
+        to: booking.customerEmail,
+        subject: mt("Your hire is booked - {businessName}", { businessName: business.businessName }),
+        text: [
+          mt("Hi {name},", { name: booking.customerName }),
+          "",
+          mt("Your hire is booked with {businessName}.", { businessName: business.businessName }),
+          `${booking.itemName}, ${dates}`,
+          ...(amountDue > 0 ? [mt("Total: {amount}", { amount: formatMoney(amountDue, booking.currency) })] : []),
+          ...(payUrl ? ["", mt("Pay online: {url}", { url: payUrl })] : []),
+          "",
+          mt("Thanks,"),
+          business.businessName,
+        ].join("\n"),
+        replyTo: business.contactEmail || undefined,
+        idempotencyKey: `hire-booked-${booking.id}`,
+      });
+    }
+    if (online) {
+      await sendCoachPush(
+        accountId,
+        (language) => {
+          const mt = messageText(language);
+          return {
+            title: mt("New hire booking"),
+            body: mt("{name} booked {item}: {dates}.", { name: booking.customerName, item: booking.itemName, dates: hireDatesLabel(booking, language) }),
+            url: "/?view=hire",
+            tag: `hire-booked-${booking.id}`,
+          };
+        },
+        business.messageLanguage,
+      );
+    }
+  } catch (error) {
+    console.error("billing_api:hire_notice_failed", accountId, booking.id, error);
+  }
+  return { booking, amountDue, payUrl };
+}
+
+/**
+ * Cancel a hire and free its days. An invoice nobody has paid anything
+ * towards is voided with it; one with money on it is left for the business
+ * to refund, and `refundDue` says so.
+ */
+export async function cancelHire(accountId: string, id: string) {
+  const booking = await cancelHireBooking(accountId, id);
+  if (!booking) return null;
+  let refundDue = false;
+  if (booking.invoiceId) {
+    const invoice = await getInvoiceWithItems(accountId, booking.invoiceId);
+    if (invoice && (Number(invoice.amountPaid) > 0 || invoice.status === "paid")) refundDue = true;
+    else if (invoice && invoice.status !== "void") await updateInvoiceStatus(accountId, booking.invoiceId, { status: "void" });
+  }
+  return { booking, refundDue };
 }
 
 // --- Router ------------------------------------------------------------------
@@ -9555,6 +10254,25 @@ export default async function handler(req: Request) {
       if (!step && req.method === "PUT") return json(await saveBusinessProfile(accountId, profileId, await parseBody(req)));
       if (!step && req.method === "PATCH") return json(await quickSetBusinessProfile(accountId, profileId, await parseBody(req)));
       if (!step && req.method === "DELETE") return json(await deleteBusinessProfile(accountId, profileId));
+    }
+
+    if (action === "quotes" && req.method === "GET") {
+      return json({ quotes: await listQuotes(accountId, cleanString(url.searchParams.get("leadId"), "", 80)) });
+    }
+    if (action === "quotes" && req.method === "POST") return json(await saveQuote(accountId, "", await parseBody(req)), 201);
+    if (action.startsWith("quotes/") && action.endsWith("/send") && req.method === "POST") {
+      return json(await sendQuote(accountId, action.slice("quotes/".length, -"/send".length), await parseBody(req), new URL(req.url).origin));
+    }
+    if (action.startsWith("quotes/") && action.endsWith("/pdf") && req.method === "GET") {
+      return await quotePdfResponse(accountId, action.slice("quotes/".length, -"/pdf".length));
+    }
+    if (action.startsWith("quotes/") && req.method === "PUT") {
+      return json(await saveQuote(accountId, action.slice("quotes/".length), await parseBody(req)));
+    }
+    if (action.startsWith("quotes/") && req.method === "DELETE") {
+      return (await deleteQuote(accountId, action.slice("quotes/".length)))
+        ? json({ ok: true })
+        : json({ error: "conflict", message: "That quote can't be deleted: it was not found, or it has been accepted." }, 409);
     }
 
     if (action === "invoices" && req.method === "GET") return json(await listInvoices(accountId, url));

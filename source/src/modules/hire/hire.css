@@ -1,0 +1,140 @@
+/* Hire: what is rented out, the planner, and its bookings. */
+.hire-page {
+  display: grid;
+  gap: 14px;
+  max-width: 980px;
+}
+
+.hire-header,
+.hire-planner-nav,
+.hire-list-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hire-form {
+  display: grid;
+  gap: 12px;
+}
+
+.hire-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hire-summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.hire-empty,
+.hire-note {
+  color: var(--c-muted);
+}
+
+.hire-planner-card {
+  overflow-x: auto;
+}
+
+.hire-planner {
+  display: grid;
+  gap: 3px;
+  min-width: 640px;
+  margin-top: 12px;
+  align-items: center;
+}
+
+.hire-planner-row {
+  display: contents;
+}
+
+.hire-planner-row strong {
+  overflow: hidden;
+  padding-right: 8px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hire-planner-row strong.is-off {
+  color: var(--c-muted);
+}
+
+.hire-planner-day {
+  display: grid;
+  justify-items: center;
+  font-size: 12px;
+}
+
+.hire-planner-day small {
+  color: var(--c-muted);
+}
+
+.hire-planner-day.is-today {
+  color: var(--c-accent);
+  font-weight: 700;
+}
+
+.hire-planner-cell {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  background: var(--c-surface);
+  font: inherit;
+  font-size: 12px;
+}
+
+button.hire-planner-cell:hover {
+  border-color: var(--c-accent);
+}
+
+.hire-planner-cell.is-out {
+  border-color: var(--c-accent);
+  background: var(--c-accent);
+  color: var(--c-accent-text);
+}
+
+.hire-planner-cell.is-out:not(.is-paid) {
+  opacity: 0.6;
+}
+
+.hire-list {
+  display: grid;
+  gap: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hire-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--c-border);
+}
+
+.hire-list li > div:first-child {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.hire-tag {
+  padding: 2px 8px;
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.hire-tag.is-paid {
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+}

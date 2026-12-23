@@ -10,6 +10,8 @@ export type Person = {
   email: string;
   phone: string;
   notes: string;
+  /** Where jobs at the customer's place are done. Empty for most businesses. */
+  address?: string;
   source: string;
   caddyProfileId: string;
   caddyProfileUrl: string;
@@ -51,6 +53,7 @@ function cleanPerson(person: Partial<Person> & { id?: unknown } = {}, fallbackAc
     email: text(person.email),
     phone: text(person.phone),
     notes: text(person.notes),
+    address: text(person.address),
     source: text(person.source),
     caddyProfileId: text(person.caddyProfileId),
     caddyProfileUrl: text(person.caddyProfileUrl),

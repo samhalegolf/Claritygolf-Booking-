@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   cleanNotificationTemplates,
   DEFAULT_NOTIFICATION_TEMPLATES,
+  NOTIFICATION_TEMPLATE_FIELDS,
+  defaultNotificationText,
   emptyNotificationTemplates,
   fillMergeFields,
   GIFT_VOUCHER_MERGE_FIELDS,
@@ -170,4 +172,17 @@ test("merge fields are filled, and one nobody supplied renders as empty", () => 
 test("the gift voucher email is email only and carries no button", () => {
   assert.equal(NOTIFICATION_VARIANTS.find((variant) => variant.id === "giftVoucher")?.emailOnly, true);
   assert.equal(DEFAULT_NOTIFICATION_TEMPLATES.giftVoucher.cta, "");
+});
+
+test("a business that is not a golf coach sends no golf wording, and a golf coach's is unchanged", () => {
+  for (const variant of NOTIFICATION_VARIANTS) {
+    for (const field of NOTIFICATION_TEMPLATE_FIELDS) {
+      const general = defaultNotificationText(variant.id, field, "general");
+      assert.doesNotMatch(general, /lesson|clubs|range|golf/i, `${variant.id}.${field}`);
+      // Nothing is lost: a field with golf wording has general wording in its place.
+      assert.equal(Boolean(general.trim()), Boolean(DEFAULT_NOTIFICATION_TEMPLATES[variant.id][field].trim()));
+      assert.equal(defaultNotificationText(variant.id, field, "golf"), DEFAULT_NOTIFICATION_TEMPLATES[variant.id][field]);
+    }
+  }
+  assert.equal(notificationTemplateText(undefined, "reminder", "heading", "de", "general"), "Dein Termin steht bevor");
 });

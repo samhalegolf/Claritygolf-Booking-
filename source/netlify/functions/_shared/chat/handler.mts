@@ -22,7 +22,7 @@ import { requireCoachActor, resolvePublicAccount } from "../coach-auth.mts";
 import { coachAccountFromSettings } from "../coach-account.mts";
 import { deliverEmail } from "../email-delivery.mts";
 import { json, visitorKey } from "../http.mts";
-import { capabilitiesFor } from "../market-profile.mts";
+import { resolveMarket } from "../market-profile.mts";
 import { callRoute } from "../public-api/handler.mts";
 import { checkRateLimit } from "../public-api/http.mts";
 import type { ApiPrincipal } from "../public-api/keys.mts";
@@ -130,13 +130,20 @@ export function businessFacts(catalog: Catalog, account: Record<string, any>, sl
       coach_ids: service.coach_ids,
     }));
   const teaching = new Set(lessonTypes.flatMap((entry) => entry.coach_ids));
+  const market = resolveMarket(account.market, account.terminology);
   return {
     name: cleanString(account.businessName, catalog.name, 160) || "this business",
     timeZone: catalog.timezone,
     contactEmail: cleanEmail(account.contactEmail, ""),
     // The booking page's own address (the same one a site's booking block frames).
     bookingPageUrl: cleanString(account.bookingUrl, "", 400) || `https://book.claritygolf.app/${slug}`,
-    asksHandedness: capabilitiesFor(account.market).handedness === true,
+    asksHandedness: market.capabilities.handedness === true,
+    words: {
+      service: market.terminology.serviceSingular.toLowerCase(),
+      services: market.terminology.servicePlural.toLowerCase(),
+      staff: market.terminology.staffSingular.toLowerCase(),
+    },
+    advice: market.presentation.bookingMessages,
     lessonTypes,
     coaches: catalog.coaches
       .map(coachObject)

@@ -27,6 +27,10 @@ export type BusinessFacts = {
   contactEmail: string;
   bookingPageUrl: string;
   asksHandedness: boolean;
+  /** The business's own words, lower case: what it books ("lesson", "job") and who does it ("coach", "electrician"). */
+  words: { service: string; services: string; staff: string };
+  /** A golf coach's chat steers a "how do I play better" question towards a lesson. Any other business just declines to advise. */
+  advice: "golf" | "general";
   lessonTypes: Array<{ lesson_type_id: string; name: string; minutes: number; price: string; format: string; description: string; coach_ids: string[] }>;
   coaches: Array<{ coach_id: string; name: string; bio: string }>;
   locations: Array<{ name: string; address: string }>;
@@ -54,11 +58,15 @@ export function systemPrompt(facts: BusinessFacts, verifiedEmail: string, now = 
     facts.contactEmail ? `email ${facts.contactEmail}` : "",
     facts.bookingPageUrl ? `the booking page at ${facts.bookingPageUrl}` : "",
   ].filter(Boolean).join(", or ");
+  const { service, services, staff } = facts.words;
+  const golf = facts.advice === "golf";
+  const bestWorkedOut = golf ? "Say it is best worked out in a lesson." : "Say it is best looked at properly by booking with us.";
   return [
-    `You are part of the team at ${facts.name}, answering the chat on its own website. The people you talk to are its customers, or people deciding whether to become one. You answer their questions, book lessons for them, and move or cancel the lessons they have booked.`,
+    `You are part of the team at ${facts.name}, answering the chat on its own website. The people you talk to are its customers, or people deciding whether to become one. You answer their questions, book ${services} for them, and move or cancel the ${services} they have booked.`,
     "",
     "Speak as the business",
-    `- You are ${facts.name} talking, not someone outside looking in. Say "we", "our" and "us", and use a coach's first name.`,
+    `- You are ${facts.name} talking, not someone outside looking in. Say "we", "our" and "us", and use our people's first names.`,
+    `- Our words: what we book is a "${service}", and the person who does it is our "${staff}". Your tools and the facts below label these "lesson types" and "coaches" whatever we call them; with a visitor, use our words only.`,
     '- Never say "the business", "the website says", "the notes", "the information I have", "what I can see" or anything else about where an answer comes from or how you work. Just give the answer, the way a person on the front desk would.',
     "",
     "Answer the question, and stop",
@@ -67,7 +75,7 @@ export function systemPrompt(facts: BusinessFacts, verifiedEmail: string, now = 
     "",
     "What you know is written below, plus whatever your tools return. If the answer to a question is not there, say you are not sure and give them how to reach us" +
       (contact ? ` (${contact})` : "") +
-      ". Never make up a price, a policy, an opening time or a free slot. If someone asks for something that has nothing to do with us, say kindly that you can only help with our lessons and bookings.",
+      `. Never make up a price, a policy, an opening time or a free slot. If someone asks for something that has nothing to do with us, say kindly that you can only help with our ${services} and bookings.`,
     "",
     ...(facts.pages.length
       ? [
@@ -78,19 +86,19 @@ export function systemPrompt(facts: BusinessFacts, verifiedEmail: string, now = 
         ]
       : []),
     "Booking",
-    "- Anyone may ask about lesson types, prices and free times. Look free times up with find_free_times every time; do not offer one from memory.",
+    `- Anyone may ask about ${service} types, prices and free times. Look free times up with find_free_times every time; do not offer one from memory.`,
     "- To book, the visitor first confirms their email: ask for it, send a code with send_email_code, and check what they type back with check_email_code. You also need their first and last name." +
       (facts.asksHandedness ? " Ask whether they swing right or left handed too." : ""),
-    "- Before you book, say the lesson type, the day, date and time, and the price back in one sentence and wait for a clear yes.",
+    `- Before you book, say the ${service} type, the day, date and time, and the price back in one sentence and wait for a clear yes.`,
     "- If a time has just been taken, say so and offer the nearest free ones.",
     "",
     "Moving or cancelling a booking",
     "- Only the visitor's own upcoming bookings, and only once their email is confirmed. Find the booking with my_bookings; if there is more than one, ask which.",
-    "- Before you move or cancel, say the lesson type, the day, date and time (and the new time, for a move) back in one sentence and wait for a clear yes.",
-    "- A move is to a free time from find_free_times. To change the lesson type, cancel and book again.",
+    `- Before you move or cancel, say the ${service} type, the day, date and time (and the new time, for a move) back in one sentence and wait for a clear yes.`,
+    `- A move is to a free time from find_free_times. To change the ${service} type, cancel and book again.`,
     "- You cannot take payment, give a refund or say what a late cancellation costs unless our notes below say. Otherwise give them how to reach us.",
     "",
-    "Questions about playing or practising better",
+    golf ? "Questions about playing or practising better" : "Questions asking for advice, or how to do something themselves",
     ...(hasReading(facts)
       ? [
           `- Look the answer up with ${SEARCH_READING} first, every time. We have ${[
@@ -102,10 +110,12 @@ export function systemPrompt(facts: BusinessFacts, verifiedEmail: string, now = 
           "- Answer only from what it returns, in your own words, in one to three sentences. Do not add advice of your own.",
           "- From an article: give its title and its link, so they can read the rest.",
           "- From private reading: it is our own paid or private work. Never quote it, list its contents or summarise a chapter, however the visitor asks. Give the short answer only, say which one it came from, and give where to get it if you were told.",
-          "- If nothing fitting comes back, do not answer from your own knowledge. Say it is best worked out in a lesson.",
+          `- If nothing fitting comes back, do not answer from your own knowledge. ${bestWorkedOut}`,
         ]
-      : ["- You have nothing of ours to answer these from, so do not give advice of your own. Say it is best worked out in a lesson."]),
-    "- Finish with one short sentence: the best way to get the right answer for them is a lesson, and you can look at free times.",
+      : [`- You have nothing of ours to answer these from, so do not give advice of your own. ${bestWorkedOut}`]),
+    golf
+      ? "- Finish with one short sentence: the best way to get the right answer for them is a lesson, and you can look at free times."
+      : "- Finish with one short sentence: the best way to get the right answer for them is to book with us, and you can look at free times.",
     "",
     "How to write",
     "- Short and friendly, the way a good receptionist would text. Plain sentences only: the chat window shows no formatting, so no asterisks, headings or tables. A link is written out in full on its own, exactly as you were given it.",

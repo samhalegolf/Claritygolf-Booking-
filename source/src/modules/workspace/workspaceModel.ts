@@ -24,6 +24,7 @@ export type { AccountEntitlements, AccountFeatureKey, AccountLimits };
 import { cleanPhoneCountry } from "../../../netlify/functions/_shared/phone.mts";
 import {
   cleanLocationKind,
+  locationTravelMinutes,
   cleanLocationResources,
   cleanResourceSource,
   type LocationKind,
@@ -55,8 +56,10 @@ export type Location = {
   arrivalInstructions?: string;
   publicNotes?: string;
   timezone: string;
-  /** Physical, or online (no address, no resources, no limit). */
+  /** Physical, online, or at the customer's own address (neither has an address or resources of its own). */
   kind?: LocationKind;
+  /** Kept clear either side of a job at the customer's address. */
+  travelMinutes?: number;
   /** Who keeps the resources' availability: Clarity, or another system. */
   resourceSource?: ResourceSource;
   resources?: LocationResource[];
@@ -711,6 +714,7 @@ export function cleanLocation(raw?: Partial<Location>, fallback?: Location, inde
     // Kept through every clean: the server's normaliser mirrors these, and a
     // location that loses them here saves back with no resources.
     kind: cleanLocationKind(raw?.kind),
+    ...(locationTravelMinutes(raw) ? { travelMinutes: locationTravelMinutes(raw) } : {}),
     resourceSource: cleanResourceSource(raw?.resourceSource),
     resources: cleanLocationResources(raw?.resources),
     active: raw?.active !== false,

@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { hireDatesLabel, hireDayRange, hireIsFree, hireOn, type HireBooking } from "./hireModel";
+
+const taken = [{ itemId: "van-1", startDate: "2026-12-24", endDate: "2026-12-26" }];
+
+test("an item is free only when none of the days are taken", () => {
+  assert.equal(hireIsFree(taken, "van-1", "2026-12-27", "2026-12-28"), true);
+  assert.equal(hireIsFree(taken, "van-1", "2026-12-26", "2026-12-28"), false);
+  // Another van is not held up by this one.
+  assert.equal(hireIsFree(taken, "van-2", "2026-12-24", "2026-12-26"), true);
+  // No dates yet is not "free".
+  assert.equal(hireIsFree(taken, "van-1", "", ""), false);
+});
+
+test("a one-day hire reads as one date", () => {
+  assert.equal(hireDatesLabel("2026-12-24", "2026-12-24", "en-NZ"), "24 Dec");
+  assert.equal(hireDatesLabel("2026-12-24", "2026-12-26", "en-NZ"), "24 Dec - 26 Dec");
+});
+
+test("the planner finds who has an item on a day", () => {
+  const booking = { id: "b1", itemId: "van-1", startDate: "2026-12-24", endDate: "2026-12-26", status: "booked" } as HireBooking;
+  assert.equal(hireOn([booking], "van-1", "2026-12-25")?.id, "b1");
+  assert.equal(hireOn([booking], "van-1", "2026-12-27"), undefined);
+  assert.equal(hireOn([{ ...booking, status: "cancelled" }], "van-1", "2026-12-25"), undefined);
+  assert.deepEqual(hireDayRange("2026-12-30", 3), ["2026-12-30", "2026-12-31", "2027-01-01"]);
+});

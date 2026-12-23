@@ -353,7 +353,7 @@ const cancelBooking: ChatTool = {
 export const SEARCH_READING = "search_reading";
 
 const NOTHING_READ =
-  "Nothing on this was found. Do not answer from your own knowledge. Say this is best worked out in a lesson, and offer to look at free times.";
+  "Nothing on this was found. Do not answer from your own knowledge. Say this is best worked out with us directly, and offer to look at free times.";
 
 const searchReading: ChatTool = {
   name: SEARCH_READING,

@@ -240,7 +240,7 @@ function generateInvite(appointment: any, settings: any) {
   const service = settings.services.find(
     (candidate: any) => candidate.id === appointment.service_id && candidate.accountId === settings.account.id,
   );
-  const serviceName = cleanText(service?.name, mt("Golf Lesson"), 160);
+  const serviceName = cleanText(service?.name, mt("Booking"), 160);
   const client = cleanText(appointment.client || appointment.title, mt("Client"), 160);
   const location = cleanBookingLocationSnapshot(appointment.location, {
     name: settings.venueName,

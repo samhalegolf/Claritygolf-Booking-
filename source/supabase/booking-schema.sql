@@ -45,6 +45,7 @@ create table if not exists public.people (
   email text,
   phone text,
   notes text,
+  address text,
   source text,
   caddy_profile_id text,
   caddy_profile_url text,

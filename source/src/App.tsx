@@ -14,6 +14,7 @@ import {
   ExternalLink,
   GripVertical,
   Inbox,
+  Truck,
   LogOut,
   Package,
   Phone,
@@ -98,9 +99,7 @@ import {
 import { cleanPhoneCountry } from "../netlify/functions/_shared/phone.mts";
 import {
   terminologyFor,
-  terminologyPreset,
   type BusinessTerminology,
-  type BusinessTerminologyPreset,
 } from "../netlify/functions/_shared/business-terminology.mts";
 import { type CapabilityKey } from "../netlify/functions/_shared/market-profile.mts";
 import { availabilityConflicts, type AvailabilityConflict } from "./availabilityConflicts";
@@ -321,6 +320,7 @@ import {
   bookingCoachSnapshotFor,
   bookingLocationDisplay,
   bookingLocationSnapshotFor,
+  withCustomerAddress,
   BookingStatus,
   buildWeekDays,
   businessNow,
@@ -635,6 +635,9 @@ const DrillLibrary = lazy(() =>
 // The overhead-camera putting gate. Camera, worker and engine load only when a
 // coach opens it.
 const PuttingLabPage = lazy(() => import("./modules/putting-lab/PuttingLabPage"));
+import { sharedLeadText } from "./modules/leads/leadIntake";
+const LeadsPage = lazy(() => import("./modules/leads/LeadsPage"));
+const HirePage = lazy(() => import("./modules/hire/HirePage"));
 const ClarityVoiceTextPanel = lazy(() =>
   import("./modules/clarity-voice/ClarityVoiceTextPanel").then((module) => ({ default: module.ClarityVoiceTextPanel })),
 );
@@ -913,6 +916,10 @@ function sectionTitle(view: View, terms: BusinessTerminology = terminologyFor())
       return t("{customerSingular} Profiles", { customerSingular: terms.customerSingular });
     case "putting-lab":
       return t("Putting Lab");
+    case "leads":
+      return t("Leads");
+    case "hire":
+      return t("Hire");
     case "profile":
       return t("Business Hub");
     case "today":
@@ -952,6 +959,12 @@ function getInitialView(): View {
   if (requestedView === "players") return "players";
   if (requestedView === "video") return "video";
   if (requestedView === "profile") return "profile";
+  // Where a new-enquiry alert lands.
+  if (requestedView === "leads") return "leads";
+  // Where a new-hire-booking alert lands.
+  if (requestedView === "hire") return "hire";
+  // Something shared to Clarity from another app (the manifest's share_target).
+  if (sharedLeadText(window.location.search)) return "leads";
   if (requestedView === "today") return "today";
   // A phone opens on Today; the calendar's week view is a desktop screen.
   return isPhoneLayout() ? "today" : "calendar";
@@ -2191,6 +2204,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     cancelTouchHold,
   } = calendarInteraction;
   const [toast, setToast] = useState<Toast | null>(null);
+  // "Book the job" on a lead: the calendar opens, and the next new booking is theirs.
+  const [bookingLead, setBookingLead] = useState<{ id: string; name: string; email: string; phone: string; address: string } | null>(null);
   // Every setToast in the app lands here and is rendered once, at the bottom of
   // App. Each new message replaces the previous one and clears itself; a message
   // with an undo gets longer on screen because there is something to act on.
@@ -2464,14 +2479,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     terminologyEditor.setDraftValue((current) => ({
       ...current,
       terminology: { ...current.terminology, [field]: value },
-    }));
-  }
-
-  function applyTerminologyPreset(preset: BusinessTerminologyPreset) {
-    if (preset === "custom") return;
-    terminologyEditor.setDraftValue((current) => ({
-      ...current,
-      terminology: terminologyPreset(preset),
     }));
   }
 
@@ -7386,10 +7393,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       return;
     }
     const clean = cleanLocation(
-      // An online location has nowhere to travel to: no address, no map, no bays.
+      // Only a physical place has its own address, map and bays. A job at the
+      // customer's address keeps its instructions ("someone must be home").
       locationEditor.kind === "online"
         ? { ...locationEditor, address: "", mapUrl: undefined, arrivalInstructions: undefined, resources: [] }
-        : locationEditor,
+        : locationEditor.kind === "customer"
+          ? { ...locationEditor, address: "", mapUrl: undefined, resources: [] }
+          : locationEditor,
       defaultLocationFromCoachAccount(coachAccount),
       locations.length,
     );
@@ -8345,7 +8355,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         const keepLocation = nextService.locationIds.includes(currentLocationId);
         const location = keepLocation ? locationById(locations, currentLocationId) : undefined;
         return location
-          ? { location: locationSnapshot(location), locationId: location.id }
+          ? { location: withCustomerAddress(locationSnapshot(location), targetItem.location?.address), locationId: location.id }
           : {
               location: bookingLocationSnapshotFor(nextService, locations, coachAccount),
               locationId: serviceLocation(nextService, locations, coachAccount).id,
@@ -8371,6 +8381,27 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       setToast({ message: error instanceof Error ? error.message : t("Could not change the lesson type.") });
     } finally {
       setLessonTypeChangeState("idle");
+    }
+  }
+
+  /** The address of a job at the customer's place, set or corrected by staff. */
+  async function changeSelectedVisitAddress() {
+    if (!selected || selected.kind !== "appointment" || selected.location?.kind !== "customer") return;
+    const answer = window.prompt(t("Address for the visit"), selected.location.address ?? "");
+    if (answer === null) return;
+    const previous = items;
+    const nextItem: CalendarItem = {
+      ...selected,
+      location: withCustomerAddress(selected.location, answer),
+      updatedAt: new Date().toISOString(),
+    };
+    const optimisticItems = items.map((item) => (item.id === selected.id ? nextItem : item));
+    setItems(optimisticItems);
+    try {
+      await persistUpsertItem(nextItem, previous, optimisticItems);
+    } catch (error) {
+      setItems(previous);
+      setToast({ message: error instanceof Error ? error.message : t("Could not save the address.") });
     }
   }
 
@@ -9017,6 +9048,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             trackStock: values.trackStock,
             isVoucher: values.isVoucher,
             voucherItemId: values.isVoucher ? values.voucherItemId : "",
+            includesItemId: values.isVoucher ? "" : values.includesItemId,
             voucherShowsValue: values.voucherShowsValue,
             voucherExpiryMonths: values.isVoucher ? values.voucherExpiryMonths : 0,
             sellOnline: values.sellOnline,
@@ -9073,6 +9105,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           // leaving these off used to wipe a voucher's setup, its place on the
           // website store, its picture and its options on Retire or Restore.
           voucherItemId: product.voucherItemId || "",
+          includesItemId: product.includesItemId || "",
           voucherShowsValue: product.voucherShowsValue !== false,
           voucherExpiryMonths: product.voucherExpiryMonths || 0,
           sellOnline: product.sellOnline === true,
@@ -13920,7 +13953,9 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         terminologyIsLocked={terminologyIsLocked}
         startEditableBlock={startEditableBlock}
         cancelEditableBlock={cancelEditableBlock}
-        applyTerminologyPreset={applyTerminologyPreset}
+        onBusinessTypeChange={(market, terminology) =>
+          setCoachAccount((current) => cleanCoachAccount({ ...current, market, terminology }))
+        }
         updateTerminologyDraft={updateTerminologyDraft}
         saveEditableBlock={saveEditableBlock}
       />
@@ -14377,6 +14412,23 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           <div>
             <ClarityBookingPages size={16} />
             <span>{selectedLocationSnapshot.arrivalInstructions}</span>
+          </div>
+        )}
+        {selectedLocationSnapshot?.kind === "customer" && selected.kind === "appointment" && (
+          <div>
+            <ExternalLink size={16} />
+            {selectedLocationSnapshot.address ? (
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedLocationSnapshot.address)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t("Map")}
+              </a>
+            ) : null}
+            <button className="text-link-button" onClick={() => void changeSelectedVisitAddress()} type="button">
+              {selectedLocationSnapshot.address ? t("Change address") : t("Add the address")}
+            </button>
           </div>
         )}
         {selectedLocationSnapshot?.mapUrl && (
@@ -15410,6 +15462,17 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     selectedId,
     terms,
     quickCreateServices,
+    bookingLead,
+    onLeadBooked: () => {
+      if (!bookingLead) return;
+      // Best effort: the booking is made either way, and the stage can be set by hand.
+      void fetch(`/api/leads/${encodeURIComponent(bookingLead.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage: "booked" }),
+      }).catch(() => undefined);
+      setBookingLead(null);
+    },
     toggleCalendarDayView,
   });
 
@@ -15489,6 +15552,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       active: activeView === "players",
       onSelect: () => switchView("players"),
     },
+    { key: "leads", label: t("Leads"), Icon: Inbox, active: activeView === "leads", onSelect: () => switchView("leads") },
+    { key: "hire", label: t("Hire"), Icon: Truck, active: activeView === "hire", onSelect: () => switchView("hire"), show: capabilities.hire },
     { key: "putting-lab", label: t("Putting Lab"), Icon: ClarityAssessments, active: activeView === "putting-lab", onSelect: () => switchView("putting-lab"), show: capabilities.puttingLab },
     { key: "sell", label: t("Sell"), Icon: ClarityStore, active: activeView === "sell", onSelect: () => switchView("sell"), show: billingWorkspaceEnabled && capabilities.billing },
     { key: "billing", label: t("Billing"), Icon: ClarityInvoices, active: activeView === "billing", onSelect: () => switchView("billing"), show: billingWorkspaceEnabled && capabilities.billing },
@@ -16307,6 +16372,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                 locked={giftVoucherTemplatesIsLocked}
                 businessName={coachAccount.businessName}
                 messageLanguage={coachAccount.messageLanguage}
+                messageStyle={market.presentation.bookingMessages}
                 logoUrl={brandSettings.showLogo ? brandSettings.logoPreview : ""}
                 venueName={coachAccount.venueShortName || coachAccount.venueName}
                 renderPreview={(template) => fillMergeFields(template, emailTemplateVariables)}
@@ -16779,6 +16845,14 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         </div>
         )}
 
+        {adminWorkspaceReady && activeView === "calendar" && bookingLead ? (
+          <p className="booking-lead-banner" role="status">
+            <span>{t("Booking for {name}. Pick a time on the calendar.", { name: bookingLead.name })}</span>
+            <button className="text-link-button" onClick={() => setBookingLead(null)} type="button">
+              {t("Cancel")}
+            </button>
+          </p>
+        ) : null}
         {adminWorkspaceReady && activeView === "calendar" && <CalendarView calendar={calendar} />}
 
         {adminWorkspaceReady && activeView === "calendar" && floatingDrag && floatingItem?.kind === "appointment" && (
@@ -17029,6 +17103,27 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               createNewPlayer={createNewPlayer}
             />
           </Suspense>
+        )}
+
+        {adminWorkspaceReady && activeView === "hire" && capabilities.hire && (
+          <section className="module-page">
+            <Suspense fallback={<Loading size="panel" what={t("Hire")} />}>
+              <HirePage />
+            </Suspense>
+          </section>
+        )}
+
+        {adminWorkspaceReady && activeView === "leads" && (
+          <section className="module-page">
+            <Suspense fallback={<Loading size="panel" what={t("Leads")} />}>
+              <LeadsPage businessName={coachAccount.businessName} ownEmail={coachAccount.contactEmail ?? ""} quotesEnabled={billingWorkspaceEnabled && capabilities.billing}
+                onBook={(lead) => {
+                  setBookingLead({ id: lead.id, name: lead.name, email: lead.email, phone: lead.phone, address: lead.address });
+                  setActiveView("calendar");
+                }}
+              />
+            </Suspense>
+          </section>
         )}
 
         {adminWorkspaceReady && activeView === "putting-lab" && (
@@ -18345,6 +18440,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                       locked={messageTemplatesIsLocked}
                       businessName={coachAccount.businessName}
                       messageLanguage={coachAccount.messageLanguage}
+                messageStyle={market.presentation.bookingMessages}
                       logoUrl={brandSettings.showLogo ? brandSettings.logoPreview : ""}
                       venueName={coachAccount.venueShortName || coachAccount.venueName}
                       renderPreview={(template) => fillMergeFields(template, emailTemplateVariables)}

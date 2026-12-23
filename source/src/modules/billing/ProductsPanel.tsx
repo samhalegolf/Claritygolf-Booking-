@@ -69,6 +69,8 @@ export type ProductFormValues = {
   // product's catalog id. Whether the gift card prints the value, and how
   // many months a voucher lasts (0: never expires).
   voucherItemId: string;
+  /** The service that comes with it (its installation), or "" for none. */
+  includesItemId: string;
   voucherShowsValue: boolean;
   voucherExpiryMonths: number;
   // The website's shop: on the shelf, how it reaches the buyer, its picture,
@@ -211,6 +213,7 @@ function emptyForm(taxRate: number, view: ProductsPanelView): ProductFormDraft {
     openingStock: "",
     isVoucher: voucher,
     voucherItemId: "",
+    includesItemId: "",
     voucherShowsValue: true,
     voucherExpiryMonths: "",
     sellOnline: false,
@@ -239,6 +242,7 @@ function toForm(product: BillingCatalogItem, fallbackTaxRate: number): ProductFo
     openingStock: "",
     isVoucher: product.isVoucher === true,
     voucherItemId: product.voucherItemId || "",
+    includesItemId: product.includesItemId || "",
     voucherShowsValue: product.voucherShowsValue !== false,
     voucherExpiryMonths: product.voucherExpiryMonths ? String(product.voucherExpiryMonths) : "",
     sellOnline: product.sellOnline === true,
@@ -382,6 +386,12 @@ export function ProductsPanel({
       items: choices.filter((product) => product.kind === group.kind),
     })).filter((group) => group.items.length);
   }, [products, form.id]);
+
+  // The services a product can come with: an installation, a fitting.
+  const includedVisitChoices = useMemo(
+    () => products.filter((product) => product.active !== false && product.kind === "service").sort((a, b) => a.name.localeCompare(b.name)),
+    [products],
+  );
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
@@ -667,6 +677,22 @@ export function ProductsPanel({
                 </label>
               </>
             )}
+            {!form.isVoucher && includedVisitChoices.length ? (
+              <label className="settings-field">
+                <span>{t("Comes with a visit")}</span>
+                <select value={form.includesItemId} onChange={(event) => updateForm("includesItemId", event.target.value)}>
+                  <option value="">{t("No")}</option>
+                  {includedVisitChoices.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+                <small className="field-help">
+                  {t("For something you also install. The buyer gets a link to book this service, already paid for by the product's price.")}
+                </small>
+              </label>
+            ) : null}
             <label className="settings-field pos-settles-toggle">
               <input
                 checked={form.sellOnline}

@@ -54,6 +54,56 @@ test("a paid pay-link checkout marks its invoice paid", async () => {
   }
 });
 
+test("a payment for less than the invoice is recorded and leaves it open", async () => {
+  const patches: Array<Record<string, unknown>> = [];
+  const stub = stubSupabase([
+    ["billing_invoices", "GET", () => [{ id: "inv-1", status: "sent", total: 200, amount_paid: 0, stripe_payment_intent_id: null }]],
+    ["billing_invoices", "PATCH", (call) => { patches.push(JSON.parse(call.body)); return null; }],
+  ]);
+  try {
+    const result = await settleInvoiceCheckoutFromWebhook("acct-1", paidSession({ payment_intent: "pi_deposit1" }));
+    assert.deepEqual(result, { invoice: "inv-1", paid: 40, partial: true });
+    assert.equal(patches.length, 1);
+    assert.equal(patches[0].amount_paid, 40);
+    assert.equal(patches[0].status, undefined);
+    // The link that was just used was for the deposit; the next one is for the rest.
+    assert.equal(patches[0].payment_link_url, null);
+    assert.equal(patches[0].stripe_payment_intent_id, "pi_deposit1");
+  } finally {
+    stub.restore();
+  }
+});
+
+test("the same part payment delivered twice is counted once", async () => {
+  const stub = stubSupabase([
+    ["billing_invoices", "GET", () => [{ id: "inv-1", status: "sent", total: 200, amount_paid: 40, stripe_payment_intent_id: "pi_deposit1" }]],
+  ]);
+  try {
+    const result = await settleInvoiceCheckoutFromWebhook("acct-1", paidSession({ payment_intent: "pi_deposit1" }));
+    assert.deepEqual(result, { invoice: "inv-1", alreadySettled: "sent" });
+    assert.equal(stub.calls.filter((call) => call.method === "PATCH").length, 0);
+  } finally {
+    stub.restore();
+  }
+});
+
+test("the balance paid after a deposit settles the invoice", async () => {
+  const patches: Array<Record<string, unknown>> = [];
+  const stub = stubSupabase([
+    ["billing_invoices", "GET", () => [{ id: "inv-1", status: "sent", total: 200, amount_paid: 40, stripe_payment_intent_id: "pi_deposit1", customer_name: "Jo" }]],
+    ["billing_invoices", "PATCH", (call) => { patches.push(JSON.parse(call.body)); return [{ id: "inv-1", total: 200 }]; }],
+    ["billing_invoice_items", "GET", () => []],
+  ]);
+  try {
+    const result = await settleInvoiceCheckoutFromWebhook("acct-1", paidSession({ amount_total: 16000, payment_intent: "pi_balance1" }));
+    assert.deepEqual(result, { invoice: "inv-1", paid: 200 });
+    assert.equal(patches[0].status, "paid");
+    assert.equal(patches[0].amount_paid, 200);
+  } finally {
+    stub.restore();
+  }
+});
+
 test("a redelivered webhook leaves a paid invoice alone", async () => {
   const stub = stubSupabase([["billing_invoices", "GET", () => [{ id: "inv-1", status: "paid", total: 40, amount_paid: 40 }]]]);
   try {

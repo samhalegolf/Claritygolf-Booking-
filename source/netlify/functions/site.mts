@@ -6,6 +6,9 @@ import { coachAccountFromSettings } from "./_shared/coach-account.mts";
 import { ChatDocumentError, addChatDocument, deleteChatDocument, listChatDocuments } from "./_shared/chat/documents.mts";
 import { CHAT_ASSISTANT_SETTING, chatAssistantFrom, cleanChatAssistant } from "./_shared/chat/settings.mts";
 import { json } from "./_shared/http.mts";
+import { createLead } from "./_shared/leads.mts";
+import { cleanMessageLanguage, messageText } from "./_shared/message-language.mts";
+import { sendCoachPush } from "./_shared/push-notify.mts";
 import { readSandboxAccount } from "./_shared/sandbox.mts";
 import { deliverEmail } from "./_shared/email-delivery.mts";
 import { db, readSettingsMap, setSetting } from "./_shared/settings-store.mts";
@@ -224,6 +227,23 @@ async function handlePublicForm(req: Request) {
   const id = await saveSiteFormMessage(accountId, { name, email, phone, message, pageSlug });
 
   const settings = await readSettingsMap(accountId);
+  // Into the leads inbox, with a pop-up on the business's devices. Neither is
+  // allowed to lose the message: the row above and the email below still happen.
+  try {
+    const lead = await createLead(accountId, { name, email, phone, message }, "website", id);
+    if (lead) {
+      await sendCoachPush(
+        accountId,
+        (language) => {
+          const mt = messageText(language);
+          return { title: mt("New enquiry from {name}", { name }), body: message.slice(0, 180), url: "/?view=leads", tag: `lead-${lead.id}` };
+        },
+        cleanMessageLanguage(settings.accountMessageLanguage),
+      );
+    }
+  } catch (error) {
+    console.error("site_form:lead_not_saved", accountId, error);
+  }
   const account = coachAccountFromSettings(settings, accountId) as { businessName?: string; contactEmail?: string };
   const to = cleanEmail(account.contactEmail, "") || cleanEmail(settings.notificationEmail, "") || cleanEmail(process.env.CLARITY_NOTIFICATION_EMAIL, "");
   if (to) {

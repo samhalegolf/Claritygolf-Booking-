@@ -10,7 +10,7 @@ import { Loading } from "./modules/shared/Loading";
 import { fetchSession, guestSession, type Session } from "./modules/auth/session";
 import { isBookingEmbedMode, isPlayerBookingMode, isReviewShareMode, isVideoShareMode } from "./modules/shared/bookingHandoff";
 import { isTerminalPath } from "./modules/clarity-terminal/terminalApi";
-import { customDomainPageSlug, publicShopBusiness, publicSiteRoute } from "./modules/public-booking/bookingScreen";
+import { customDomainPageSlug, publicHireBusiness, publicShopBusiness, publicSiteRoute } from "./modules/public-booking/bookingScreen";
 import { BOOKING_HOUSE_SITE, isClarityHost } from "../netlify/functions/_shared/site/document.mts";
 import { lastVisitorWasCoach } from "./modules/shared/workspaceStorage";
 import { prefetchCalendarState } from "./modules/workspace/calendarStatePrefetch";
@@ -42,6 +42,7 @@ const LoginScreen = lazy(loadLoginScreen);
 const PublicBookingApp = lazy(() => import("./modules/public-booking/PublicBookingApp"));
 const PublicBookingManage = lazy(() => import("./modules/public-booking/PublicBookingManage"));
 const PublicShop = lazy(() => import("./modules/public-booking/PublicShop"));
+const PublicHire = lazy(() => import("./modules/hire/PublicHire"));
 const PlayerPortal = lazy(() => import("./modules/player-portal/PlayerPortal"));
 const VideoSharePage = lazy(() => import("./modules/video-share/VideoSharePage"));
 const SwingReviewSharePage = lazy(() => import("./modules/review-share/SwingReviewSharePage"));
@@ -50,6 +51,7 @@ const ConfirmEmailScreen = lazy(() => import("./modules/auth/ConfirmEmailScreen"
 // "Allow this app to use Clarity?", when an AI assistant sends a coach here to connect.
 const ConnectAppScreen = lazy(() => import("./modules/connect-app/ConnectAppScreen"));
 const PaymentReturnPage = lazy(() => import("./modules/public-site/PaymentReturnPage"));
+const PublicQuotePage = lazy(() => import("./modules/leads/PublicQuotePage"));
 // A business's own public page (Settings › Website). Drawn at
 // /<business>/site on Clarity's hosts, and at every path of a domain a
 // business has pointed here. It never loads the app stylesheet.
@@ -84,6 +86,8 @@ const publicBookingOnly = bookingEmbed && !playerBooking;
 const publicReschedule = publicBookingOnly && new URLSearchParams(window.location.search).get("mode") === "reschedule";
 // The shop beside a business's booking page: /<business>/shop.
 const publicShop = publicBookingOnly && Boolean(publicShopBusiness());
+// And the hire page: /<business>/hire.
+const publicHire = publicBookingOnly && Boolean(publicHireBusiness());
 // The coach's emailed link to a video a guest sent them. Like the booking
 // embed it wins over everything below, including any session -- the token is
 // the credential, and asking a coach to log in to watch one video is exactly
@@ -133,6 +137,9 @@ const homeSkipsToWorkspace = publicPath === "/" && !authLinkAtRoot && (lastVisit
 // Clarity Studio frames this to edit Clarity's own websites with the same
 // builder coaches use. It signs in with a Studio pass, never a session.
 const studioSites = !customDomainHost && publicPath === "/studio-sites";
+// A customer's quote, opened from the link they were sent. The token is the
+// credential, so like the share pages it never asks who is looking.
+const quoteToken = !customDomainHost && publicPath.startsWith("/quote/") ? publicPath.slice("/quote/".length) : "";
 const paymentReturn: "paid" | "cancelled" | null =
   publicPath === "/pos-paid" ? "paid" : publicPath === "/pos-cancelled" ? "cancelled" : null;
 const publicPage: PublicPage | null =
@@ -151,7 +158,7 @@ const publicPage: PublicPage | null =
 // than after it. The lazy import above reuses the same promise. A player or a
 // stranger never trips this: the hint is removed on logout.
 const willCheckSession =
-  !publicSite && !publicPage && !studioSites && !paymentReturn && !publicBookingOnly && !videoShare && !reviewShare && !clarityTerminal && !emailChangeToken;
+  !publicSite && !publicPage && !studioSites && !paymentReturn && !quoteToken && !publicBookingOnly && !videoShare && !reviewShare && !clarityTerminal && !emailChangeToken;
 if (willCheckSession && lastVisitorWasCoach() && connectAppRequest === null) {
   void loadApp();
   // The client list too. It is the first thing Clients and Player Profiles
@@ -194,7 +201,7 @@ function Root() {
   useEffect(() => {
     // The share page never asks who is looking -- that is the whole point of
     // it -- so it must not make a session call either.
-    if (publicSite || publicPage || studioSites || paymentReturn || publicBookingOnly || videoShare || reviewShare || clarityTerminal || emailChangeToken) return;
+    if (publicSite || publicPage || studioSites || paymentReturn || quoteToken || publicBookingOnly || videoShare || reviewShare || clarityTerminal || emailChangeToken) return;
     let cancelled = false;
     void fetchSession().then((next) => {
       if (!cancelled) setSession(next);
@@ -236,6 +243,14 @@ function Root() {
     return (
       <Suspense fallback={<Loading size="screen" label="Clarity Studio" />}>
         <StudioSitesPage />
+      </Suspense>
+    );
+  }
+
+  if (quoteToken) {
+    return (
+      <Suspense fallback={<Loading size="screen" label="" />}>
+        <PublicQuotePage token={quoteToken} />
       </Suspense>
     );
   }
@@ -294,7 +309,7 @@ function Root() {
   if (publicBookingOnly) {
     return (
       <Suspense fallback={<Loading size="screen" what={t("booking")} />}>
-        {publicReschedule ? <PublicBookingManage /> : publicShop ? <PublicShop /> : <PublicBookingApp />}
+        {publicReschedule ? <PublicBookingManage /> : publicShop ? <PublicShop /> : publicHire ? <PublicHire /> : <PublicBookingApp />}
       </Suspense>
     );
   }

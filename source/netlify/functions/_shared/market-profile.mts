@@ -24,6 +24,7 @@
  * vocabulary of the database.
  */
 
+import type { BookingMessageStyle } from "./notification-templates.mts";
 import {
   BUSINESS_TERMINOLOGY_PRESETS,
   DEFAULT_BUSINESS_TERMINOLOGY,
@@ -64,6 +65,7 @@ export const CAPABILITY_KEYS = [
   "puttingLab",
   "caddy",
   "optix",
+  "hire",
   "clinicalRecords",
 ] as const;
 
@@ -82,6 +84,11 @@ export type CapabilityDefinition = {
    * system by accident.
    */
   reserved?: boolean;
+  /**
+   * Opt-in capabilities are real, but off unless a business type turns them
+   * on: only some kinds of business have anything to do with them.
+   */
+  optIn?: boolean;
   /**
    * Visible phrases that belong only to this module. When the module is off
    * and one of these is on screen, the sandbox leak detector reports a
@@ -177,6 +184,13 @@ export const CAPABILITY_DEFINITIONS: ReadonlyArray<CapabilityDefinition> = [
     signatures: ["Optix"],
   },
   {
+    key: "hire",
+    label: "Hire",
+    gates: "Hire in the sidebar and the public hire page (server-enforced)",
+    optIn: true,
+    signatures: [],
+  },
+  {
     key: "clinicalRecords",
     label: "Clinical records",
     gates: "Nothing yet -- reserved for future specialist work",
@@ -189,9 +203,13 @@ const RESERVED_CAPABILITIES = new Set<CapabilityKey>(
   CAPABILITY_DEFINITIONS.filter((definition) => definition.reserved).map((definition) => definition.key),
 );
 
-/** Every capability on except the reserved ones: what Clarity Golf has always shown. */
+const OPT_IN_CAPABILITIES = new Set<CapabilityKey>(
+  CAPABILITY_DEFINITIONS.filter((definition) => definition.optIn).map((definition) => definition.key),
+);
+
+/** Every capability on except the reserved and opt-in ones: what Clarity Golf has always shown. */
 const ALL_ON: MarketCapabilities = CAPABILITY_KEYS.reduce(
-  (all, key) => ({ ...all, [key]: !RESERVED_CAPABILITIES.has(key) }),
+  (all, key) => ({ ...all, [key]: !RESERVED_CAPABILITIES.has(key) && !OPT_IN_CAPABILITIES.has(key) }),
   {} as MarketCapabilities,
 );
 
@@ -275,6 +293,12 @@ export type MarketProfile = {
     videoLabel: string;
     /** An example dose for the assignment engine's placeholder text. */
     assignmentDoseExample: string;
+    /**
+     * Which of Clarity's default booking emails and texts a customer gets
+     * (notification-templates.mts). "golf" talks about lessons, clubs and the
+     * range; "general" talks about a booking and nothing else.
+     */
+    bookingMessages: BookingMessageStyle;
   };
   legalMode: LegalMode;
   /**
@@ -307,7 +331,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     // Exactly what every business saw before profiles existed. An account with
     // no profile saved resolves here, so nothing about it changes.
     capabilities: ALL_ON,
-    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 balls" },
+    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 balls", bookingMessages: "golf" },
     legalMode: "standard",
     forbiddenTerms: [],
   },
@@ -317,7 +341,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-golf",
     terminology: terms("golf-instructor"),
     capabilities: ALL_ON,
-    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 balls" },
+    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 balls", bookingMessages: "golf" },
     legalMode: "standard",
     forbiddenTerms: ["coach", "coaches"],
   },
@@ -327,7 +351,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("hair-beauty"),
     capabilities: withOff("practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Video Consultation", assignmentDoseExample: "Once a week" },
+    presentation: { videoLabel: "Video Consultation", assignmentDoseExample: "Once a week", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills"],
   },
@@ -337,7 +361,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("coaching"),
     capabilities: withOff("swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Session Review", assignmentDoseExample: "20 minutes" },
+    presentation: { videoLabel: "Session Review", assignmentDoseExample: "20 minutes", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, "player", "players", "lesson", "lessons"],
   },
@@ -347,7 +371,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("personal-training"),
     capabilities: withOff("swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Movement Review", assignmentDoseExample: "3 × 10 reps" },
+    presentation: { videoLabel: "Movement Review", assignmentDoseExample: "3 × 10 reps", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS],
   },
@@ -357,7 +381,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("massage"),
     capabilities: withOff("videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Video Review", assignmentDoseExample: "5 minutes" },
+    presentation: { videoLabel: "Video Review", assignmentDoseExample: "5 minutes", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills"],
   },
@@ -367,11 +391,21 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("physio"),
     capabilities: withOff("videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Movement Review", assignmentDoseExample: "3 × 10 reps" },
+    presentation: { videoLabel: "Movement Review", assignmentDoseExample: "3 × 10 reps", bookingMessages: "general" },
     // Clinical wording is future specialist work. Naming it here does not turn
     // it on: legalModeFor() answers "standard" until it exists.
     legalMode: "clinical",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills", "client", "clients"],
+  },
+  {
+    id: "trades-hire",
+    label: "Trades & Hire",
+    product: "clarity-booking",
+    terminology: terms("trades-hire"),
+    capabilities: { ...withOff("practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"), hire: true },
+    presentation: { videoLabel: "Video Review", assignmentDoseExample: "Once a week", bookingMessages: "general" },
+    legalMode: "standard",
+    forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills"],
   },
   {
     id: "generic-service",
@@ -379,7 +413,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("generic-service"),
     capabilities: withOff("practice", "videoAnalysis", "swingReview", "handedness", "golfBag", "puttingLab", "caddy", "optix"),
-    presentation: { videoLabel: "Video Review", assignmentDoseExample: "Once a week" },
+    presentation: { videoLabel: "Video Review", assignmentDoseExample: "Once a week", bookingMessages: "general" },
     legalMode: "standard",
     forbiddenTerms: [...GOLF_WORDS, ...GOLF_ROLE_WORDS, "drill", "drills"],
   },
@@ -392,7 +426,7 @@ export const MARKET_PROFILES: ReadonlyArray<MarketProfile> = [
     product: "clarity-booking",
     terminology: terms("custom"),
     capabilities: ALL_ON,
-    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 minutes" },
+    presentation: { videoLabel: "Video Analysis", assignmentDoseExample: "20 minutes", bookingMessages: "golf" },
     legalMode: "standard",
     forbiddenTerms: [],
   },

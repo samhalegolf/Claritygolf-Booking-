@@ -48,6 +48,8 @@ type OrderSummary = {
   email: string;
   recipientName: string;
   vouchers: Array<{ code: string; value: number }>;
+  /** The visits that came with what was bought (an installation), booked with their own code. */
+  visits?: Array<{ code: string; name: string }>;
   downloads: Array<{ name: string; url: string }>;
 };
 
@@ -210,6 +212,14 @@ export default function PublicShop() {
                     <a className="booking-login-trigger" href={`${bookingHref}${bookingHref.includes("?") ? "&" : "?"}voucher=${encodeURIComponent(voucher.code)}`}>{t("Book now")}</a>
                   </div>
                 ))}
+                {(order.visits ?? []).map((visit) => (
+                  <div className="shop-voucher" key={visit.code}>
+                    <span>{t("Included with your order")}</span>
+                    <strong>{visit.name}</strong>
+                    <small>{t("Already paid for. Pick a time that suits you.")}</small>
+                    <a className="booking-login-trigger" href={`${bookingHref}${bookingHref.includes("?") ? "&" : "?"}voucher=${encodeURIComponent(visit.code)}`}>{t("Book now")}</a>
+                  </div>
+                ))}
                 {order.downloads.length ? (
                   <ul className="shop-downloads">
                     {order.downloads.map((download) => (
@@ -217,7 +227,7 @@ export default function PublicShop() {
                     ))}
                   </ul>
                 ) : null}
-                {!order.vouchers.length && !order.downloads.length ? <p>{t("{item} is on your account.", { item: order.description })}</p> : null}
+                {!order.vouchers.length && !order.downloads.length && !order.visits?.length ? <p>{t("{item} is on your account.", { item: order.description })}</p> : null}
                 <p>{t("Your receipt is on its way to {email}.", { email: order.email })}</p>
               </>
             ) : null}

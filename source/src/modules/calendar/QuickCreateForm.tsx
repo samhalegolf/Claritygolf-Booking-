@@ -194,6 +194,18 @@ export function QuickCreateForm({
           {quickClientMatchButton("name")}
         </div>
       </label>
+      {locationById(locations, quickCreate.locationId ?? "")?.kind === "customer" ? (
+        <label>
+          <span>{t("Address")}</span>
+          <input
+            value={quickCreate.address ?? ""}
+            autoComplete="off"
+            maxLength={240}
+            onChange={(event) => updateQuickCreateField("address", event.target.value)}
+            placeholder={t("Where the job is")}
+          />
+        </label>
+      ) : null}
       <label>
         <span>{t("Phone")}</span>
         <div className="quick-match-anchor">

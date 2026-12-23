@@ -23,6 +23,7 @@ import {
 } from "../../../netlify/functions/_shared/notification-templates.mts";
 import { notificationTemplateText } from "../../../netlify/functions/_shared/notification-template-text.mts";
 import type {
+  BookingMessageStyle,
   NotificationTemplateField,
   NotificationTemplates,
   NotificationVariantId,
@@ -127,6 +128,8 @@ export type MessageTemplatesPanelProps = {
   businessName: string;
   /** The business's message language (account messageLanguage): what the client reads. */
   messageLanguage?: string;
+  /** Which of Clarity's default wordings this kind of business sends. */
+  messageStyle: BookingMessageStyle;
   logoUrl: string;
   /** The venue name shown on the "Where" row of the preview. */
   venueName: string;
@@ -147,6 +150,7 @@ export function MessageTemplatesPanel({
   locked,
   businessName,
   messageLanguage = "en",
+  messageStyle,
   logoUrl,
   venueName,
   renderPreview,
@@ -173,7 +177,7 @@ export function MessageTemplatesPanel({
 
   /** The effective wording: what the coach wrote, or Clarity's default in the language the client gets. */
   function text(field: NotificationTemplateField) {
-    return notificationTemplateText(templates, variant, field, messageLanguage);
+    return notificationTemplateText(templates, variant, field, messageLanguage, messageStyle);
   }
 
   function beginEdit(field: NotificationTemplateField | "mapLink") {

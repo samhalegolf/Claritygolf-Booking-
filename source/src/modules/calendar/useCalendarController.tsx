@@ -62,6 +62,7 @@ import {
   bookingCoachSnapshotFor,
   bookingLocationShortDisplay,
   bookingLocationSnapshotFor,
+  withCustomerAddress,
   type BookingStatus,
   CalendarItem,
   calendarItemCoachColumnId,
@@ -155,6 +156,10 @@ export type CalendarControllerInputs = {
   selectedId: string;
   terms: BusinessTerminology;
   quickCreateServices: Service[];
+  /** The lead a job is being booked for: its details fill the next new booking. */
+  bookingLead: { name: string; email: string; phone: string; address: string } | null;
+  /** That lead's booking was made. */
+  onLeadBooked: () => void;
   /** The Week/Day switch: the week from a day, today from the week. */
   toggleCalendarDayView: () => void;
 };
@@ -224,6 +229,8 @@ export function useCalendarController(app: CalendarControllerInputs) {
     isValidBlockSlot,
     closeCalendarDetails,
     reconcileUndoByDelete,
+    bookingLead,
+    onLeadBooked,
   } = app;
   const {
     quickCreate,
@@ -942,6 +949,7 @@ export function useCalendarController(app: CalendarControllerInputs) {
             ...current,
             phone: client.phone || current.phone,
             email: client.email || current.email,
+            address: client.address || current.address,
             error: "",
           }
         : current,
@@ -968,7 +976,7 @@ export function useCalendarController(app: CalendarControllerInputs) {
     );
   }
 
-  function updateQuickCreateField(field: "phone" | "email" | "note", value: string) {
+  function updateQuickCreateField(field: "phone" | "email" | "note" | "address", value: string) {
     setQuickCreate((current) => (current ? { ...current, [field]: value, error: "" } : current));
   }
 
@@ -1029,12 +1037,21 @@ export function useCalendarController(app: CalendarControllerInputs) {
     };
     const { fixedCoachId, fixedLocationId } = calendarBookingChoices(service);
     const choice = { coachId: fixedCoachId, locationId: fixedLocationId };
+    // Booking a lead's job: the form opens with who it is for already in it.
+    if (bookingLead) setQuickClientSearch(bookingLead.name);
     setQuickCreate((current) =>
       current
         ? {
             ...current,
             serviceId,
             ...choice,
+            ...(bookingLead
+              ? {
+                  phone: current.phone || bookingLead.phone,
+                  email: current.email || bookingLead.email,
+                  address: current.address || bookingLead.address,
+                }
+              : {}),
             attendees: [],
             attendeeName: "",
             attendeeEmail: "",
@@ -1111,9 +1128,10 @@ export function useCalendarController(app: CalendarControllerInputs) {
     }
     if (!confirmPastAdminLesson(candidate)) return null;
     const chosenLocation = locationById(locations, locationId);
-    const location = chosenLocation
-      ? locationSnapshot(chosenLocation)
-      : bookingLocationSnapshotFor(quickCreateService, locations, coachAccount);
+    const location = withCustomerAddress(
+      chosenLocation ? locationSnapshot(chosenLocation) : bookingLocationSnapshotFor(quickCreateService, locations, coachAccount),
+      quickCreate.address,
+    );
     const item: CalendarItem = {
       id: newCalendarItemId("appt"),
       kind: "appointment",
@@ -1152,6 +1170,7 @@ export function useCalendarController(app: CalendarControllerInputs) {
     }
     setQuickCreate(null);
     setQuickClientSearch("");
+    if (bookingLead) onLeadBooked();
     return item;
   }
 

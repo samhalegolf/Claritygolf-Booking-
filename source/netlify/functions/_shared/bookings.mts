@@ -6,7 +6,7 @@ import { cleanGroupPayment, cleanInviteMethod } from "./group-invite.mts";
 import { handednessFromNote } from "./handedness.mts";
 import { bayBookingMatchesSlot } from "./optix-reconcile.mts";
 import { hasPermission, missingAccountScope, permissionDenied } from "./permissions.mts";
-import { clarityResourcesApply, pickFreeResource, serviceResourceMode } from "./resources.mts";
+import { clarityResourcesApply, locationTravelMinutes, pickFreeResource, serviceResourceMode } from "./resources.mts";
 import { primaryServiceCoachId, primaryServiceLocationId, serviceIncludesCoach } from "./service-scope.mts";
 import {
   cleanReviewTurnaroundDays,
@@ -181,7 +181,19 @@ export function cleanBookingLocationSnapshot(raw, fallback) {
     arrivalInstructions: cleanString(source.arrivalInstructions, "", 500) || undefined,
     publicNotes: cleanString(source.publicNotes, "", 500) || undefined,
     timezone: cleanString(source.timezone, "", 80) || undefined,
+    ...(source.kind === "customer" ? { kind: "customer" } : {}),
   };
+}
+
+/**
+ * The location a booking keeps. For a job at the customer's address that is
+ * the place's name with the customer's own address in it, so the confirmation,
+ * the calendar invite and the map link all point at where the job is.
+ */
+export function bookingLocationWithAddress(location, customerAddress = "") {
+  const snapshot = locationSnapshot(location);
+  if (snapshot.kind !== "customer") return cleanBookingLocationSnapshot(snapshot);
+  return cleanBookingLocationSnapshot({ ...snapshot, address: cleanString(customerAddress, "", 240), mapUrl: undefined });
 }
 
 function bookingLocationSnapshotFor(service, locations, account) {
@@ -926,8 +938,32 @@ export function findCollision(items, candidate, service, state = {}) {
       candidate,
     ),
   );
+  // A job at the customer's address needs time to get there and away again.
+  // So the same person's other bookings that day must leave that location's
+  // travel gap clear -- the longer of the two when both are call-outs. Blocks
+  // are not travelled to: a lunch break can sit hard against a job.
+  const travelMinutesAt = (locationId) =>
+    locationTravelMinutes(locations.find((location) => location.id === locationId));
+  const travelClash = () => {
+    if (candidateItem.kind !== "appointment") return undefined;
+    const candidateGap = travelMinutesAt(candidateLocationId);
+    return conflictItems.find((item) => {
+      if (item.kind !== "appointment" || !isCoachConflict(item)) return false;
+      const gap = Math.max(
+        candidateGap,
+        travelMinutesAt(resolvedCalendarItemLocationId(item, existingService(item), locations, account)),
+      );
+      return (
+        gap > 0 &&
+        slotOverlaps(
+          { week: itemWeek(item), day: item.day, start: item.start - gap, duration: item.duration + gap * 2 },
+          candidate,
+        )
+      );
+    });
+  };
   if (!isScheduledGroupService(service)) {
-    const item = overlapping.find(isAppointmentConflict);
+    const item = overlapping.find(isAppointmentConflict) || travelClash();
     if (item) return { reason: "blocking_item", item, candidateCoachId, candidateLocationId };
     // Every bay or room this lesson must have is held for some of the time.
     const held = clarityResourceFor(conflictItems, { ...candidate, locationId: candidateLocationId }, service, state);

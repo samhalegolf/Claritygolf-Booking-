@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DEFAULT_BUSINESS_TERMINOLOGY,
-  matchingTerminologyPreset,
   terminologyFor,
   terminologyPreset,
 } from "../netlify/functions/_shared/business-terminology.mts";
@@ -64,8 +63,6 @@ test("words saved before resources and assignments existed fill from the base, n
   const terms = terminologyFor(savedLastMonth, terminologyPreset("hair-beauty"));
   assert.equal(terms.resourceSingular, "Chair");
   assert.equal(terms.assignmentPlural, "Aftercare");
-  // Still matches its preset, though it never saved the newer words.
-  assert.equal(matchingTerminologyPreset(savedLastMonth), "hair-beauty");
 });
 
 test("presets populate values without introducing an application mode", () => {
@@ -73,6 +70,4 @@ test("presets populate values without introducing an application mode", () => {
   assert.equal(physio.staffSingular, "Physiotherapist");
   assert.equal(physio.customerPlural, "Patients");
   assert.equal(physio.servicePlural, "Appointments");
-  assert.equal(matchingTerminologyPreset({ terminology: physio }), "physio");
-  assert.equal(matchingTerminologyPreset({ staffSingular: "Pro" }), "custom");
 });

@@ -1,0 +1,22 @@
+/* The hire page beside the booking page. It draws with the booking page's own
+   rules; these are the two things it has that the booking page does not. */
+.public-booking .hire-dates {
+  grid-template-columns: repeat(2, max-content);
+}
+
+.public-booking .hire-dates label {
+  display: grid;
+  gap: 4px;
+  color: var(--c-text-soft);
+  font-size: var(--c-size-meta);
+}
+
+.public-booking .hire-total {
+  margin: 12px 0 0;
+}
+
+.public-booking .hire-fine-print {
+  margin: 8px 0 0;
+  color: var(--c-text-soft);
+  font-size: var(--c-size-meta);
+}

@@ -317,7 +317,7 @@ test("the search says where each passage came from, and what to do with nothing"
   assert.match(found.note, /Never copy/);
   const nothing: any = await tool("search_reading").run({ query: "bunkers" }, ctx);
   assert.deepEqual(nothing.found, []);
-  assert.match(nothing.note, /best worked out in a lesson/);
+  assert.match(nothing.note, /best worked out with us directly/);
 });
 
 test("published articles are searched at the address a visitor reads them", () => {
@@ -457,4 +457,17 @@ test("a kept conversation the API refuses is asked again in plain words", async 
     { role: "assistant", content: "Thursday at 10 am is free." },
     { role: "user", content: "Book it" },
   ]);
+});
+
+test("a business that is not a golf coach is spoken for in its own words, and gives no advice", () => {
+  const account = { businessName: "Spark Electrical", market: { profileId: "trades-hire", capabilityOverrides: {} } };
+  const prompt = systemPrompt(businessFacts(CATALOG, account, "spark", ""), "");
+  assert.match(prompt, /book jobs for them/);
+  assert.match(prompt, /what we book is a "job", and the person who does it is our "electrician"/);
+  assert.match(prompt, /say the job type, the day, date and time/);
+  assert.match(prompt, /how to do something themselves/);
+  assert.doesNotMatch(prompt, /playing or practising|in a lesson|is a lesson/);
+  // A golf business reads as it always did.
+  assert.match(systemPrompt(FACTS, ""), /book lessons for them/);
+  assert.match(systemPrompt(FACTS, ""), /best worked out in a lesson/);
 });

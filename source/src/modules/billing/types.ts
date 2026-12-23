@@ -85,6 +85,8 @@ export type BillingCatalogItem = {
   // lesson type or product by its catalog id; whether the gift card shows the
   // value; and how many months they last (0: they don't expire).
   voucherItemId?: string;
+  // The service this product comes with (its installation), by catalog id, or "".
+  includesItemId?: string;
   voucherShowsValue?: boolean;
   voucherExpiryMonths?: number;
   // The website's shop: on the shelf, how it reaches the buyer, its picture,

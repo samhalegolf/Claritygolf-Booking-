@@ -23,7 +23,7 @@ import { fetchAssistant, saveAssistant, sendChatPreview, type AssistantDocument 
 import "./site-builder.css";
 import "./chat-assistant.css";
 
-const STOCK_GREETING = () => t("Hi! Ask me anything about lessons, or I can book one for you.");
+const STOCK_GREETING = () => t("Hi! Ask me anything, or I can make a booking for you.");
 
 function TryIt({ assistant }: { assistant: ChatAssistant }) {
   // The notes as they are on screen now, without restarting the conversation each time a letter is typed.

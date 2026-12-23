@@ -69,7 +69,7 @@ test("actions the coach caused, or does not need a pop-up for, produce nothing",
 
 test("a booking with no matching lesson type still has a readable body", () => {
   const message = composeCoachPushMessage({ action: "booking", appointment, serviceName: "" });
-  assert.match(message!.body, /^Golf Lesson\n/);
+  assert.match(message!.body, /^Booking\n/);
 });
 
 test("a pop-up is written in the language of the browser it goes to", () => {
@@ -81,5 +81,5 @@ test("a pop-up is written in the language of the browser it goes to", () => {
     language: "de",
   });
   assert.equal(message?.title, "Buchung verschoben · Jane Smith");
-  assert.match(message!.body, /^Golfstunde\nJetzt .+\nVorher /);
+  assert.match(message!.body, /^Buchung\nJetzt .+\nVorher /);
 });

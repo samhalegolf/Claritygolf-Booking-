@@ -8,7 +8,8 @@
 
 import { translateMessage } from "./message-language.mts";
 import {
-  DEFAULT_NOTIFICATION_TEMPLATES,
+  defaultNotificationText,
+  type BookingMessageStyle,
   type NotificationTemplateField,
   type NotificationTemplates,
   type NotificationVariantId,
@@ -16,7 +17,7 @@ import {
 
 /**
  * One field's effective wording: what the coach wrote, exactly as written, or
- * Clarity's default in the business's message language.
+ * Clarity's default for its kind of business (`style`), in its message language.
  *
  * A field the coach has deliberately emptied still falls back to the default -
  * there is no way to send a message with no subject, and "blank" is how Reset
@@ -27,10 +28,11 @@ export function notificationTemplateText(
   templates: NotificationTemplates | undefined,
   variant: NotificationVariantId,
   field: NotificationTemplateField,
-  language: unknown = "en",
+  language: unknown,
+  style: BookingMessageStyle,
 ): string {
   const written = templates?.[variant]?.[field];
   if (typeof written === "string" && written.trim()) return written;
-  const fallback = DEFAULT_NOTIFICATION_TEMPLATES[variant][field];
+  const fallback = defaultNotificationText(variant, field, style);
   return fallback ? translateMessage(language, fallback) : fallback;
 }

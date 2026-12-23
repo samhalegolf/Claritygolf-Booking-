@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Mail, Share2, X } from "lucide-react";
 import { apiFetch } from "../auth/apiFetch";
 import { quotedMoney as money, type Account } from "./BookingFrame";
-import { t, tn } from "../../lib/i18n";
+import { t } from "../../lib/i18n";
 
 export type ConfirmedFriend = { id: string; name: string; url: string };
 export type ConfirmedGroup = { payment: "booker" | "split"; total: number; attendees: ConfirmedFriend[] };
@@ -49,8 +49,10 @@ function initial(name: string) {
   return (name.trim()[0] || "?").toUpperCase();
 }
 
-export function BookingConfirmed({ booking, account, onlinePayments, api, onBookAnother, onDone }: {
+export function BookingConfirmed({ booking, account, serviceLabel, onlinePayments, api, onBookAnother, onDone }: {
   booking: ConfirmedBooking;
+  /** The business's word for what was booked ("Lesson", "Job"). */
+  serviceLabel: string;
   account: Account;
   onlinePayments: boolean;
   api: (path: string) => string;
@@ -349,7 +351,7 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
   return <div className="booking-confirmed">
     <div className="booking-card booking-confirmed-summary">
       <dl>
-        <div><dt>{t("Lesson")}</dt><dd>{booking.lessonName}</dd></div>
+        <div><dt>{serviceLabel}</dt><dd>{booking.lessonName}</dd></div>
         <div><dt>{t("When")}</dt><dd>{booking.when}</dd></div>
         {group ? <div><dt>{t("Total")}</dt><dd>{split ? t("{total} · {share} each", { total: money(group.total, account), share: money(share, account) }) : t("{total} · covered by you", { total: money(group.total, account) })}</dd></div> : null}
       </dl>
@@ -361,7 +363,7 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
         ? split
           ? t("Send each person their invite by email, or share their own link. Each invite carries their {share} share, which they can pay through it or on the day.", { share: money(share, account) })
           : t("You're covering everyone, so each invite just asks them to confirm their spot.")
-        : t("Your coach has everyone's names. Ask them if you'd like invites sent.")}</p>
+        : t("We have everyone's names. Ask us if you'd like invites sent.")}</p>
       <div className="booking-person is-booker">
         <span className="booking-person-initial" aria-hidden="true">{initial(booking.booker.name)}</span>
         <span className="booking-person-text"><strong>{t("{name} (you)", { name: booking.booker.name })}</strong><small>{bookerSub}</small></span>
@@ -413,14 +415,14 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
       <p className="booking-confirmed-help">{group ? (split ? t("Your share of the split") : t("You're covering the whole group")) : booking.lessonName}</p>
       {paidWithPackage ? <div className="booking-confirmed-section">
           {packageCovered
-            ? <p className="booking-paid" role="status"><Check size={18} /><span className="booking-person-text"><strong>{t("Package bought · this lesson is covered")}</strong><small>{packageLeft !== null ? tn(packageLeft, "{count} lesson left on your package", "{count} lessons left on your package") : t("Receipt emailed")}</small></span></p>
-            : <p className="booking-paid" role="status"><Check size={18} /><span className="booking-person-text"><strong>{t("Package bought")}</strong><small>{t("Your coach will put it towards this lesson.")}</small></span></p>}
-          <button className="primary-button" onClick={onBookAnother} type="button">{t("Book your next lesson")}</button>
+            ? <p className="booking-paid" role="status"><Check size={18} /><span className="booking-person-text"><strong>{t("Package bought · this booking is covered")}</strong><small>{packageLeft !== null ? t("{count} left on your package", { count: packageLeft }) : t("Receipt emailed")}</small></span></p>
+            : <p className="booking-paid" role="status"><Check size={18} /><span className="booking-person-text"><strong>{t("Package bought")}</strong><small>{t("We'll put it towards this booking.")}</small></span></p>}
+          <button className="primary-button" onClick={onBookAnother} type="button">{t("Book another")}</button>
         </div>
         : payState === "paid" ? <p className="booking-paid" role="status"><Check size={18} /><strong>{voucherPaidAll ? t("Paid with your gift voucher") : t("Paid {amount}", { amount: dueLabel })}</strong><small>{t("Receipt emailed")}</small></p>
         : canAct && (onlinePayments || voucherOffered) ? <div className="booking-pay-options" role="radiogroup" aria-label={t("How do you want to pay?")}>
           {onlinePayments ? <button aria-checked={payChoice === "now"} className={payChoice === "now" ? "is-chosen" : ""} disabled={choiceLocked && payChoice !== "now"} onClick={() => setPayChoice("now")} role="radio" type="button">
-            <span><strong>{offers.length ? t("Pay for this lesson") : t("Pay now")}</strong><small>{t("By card online")}</small></span><em>{dueLabel}</em>
+            <span><strong>{offers.length ? t("Pay for this booking") : t("Pay now")}</strong><small>{t("By card online")}</small></span><em>{dueLabel}</em>
           </button> : null}
           {offers.map((offer) => {
             const chosen = payChoice === `pkg:${offer.serviceId}`;
@@ -428,16 +430,16 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
             return <button aria-checked={chosen} className={`booking-pay-package${chosen ? " is-chosen" : ""}`} disabled={choiceLocked && !chosen} key={offer.serviceId} onClick={() => setPayChoice(`pkg:${offer.serviceId}`)} role="radio" type="button">
               <span className="booking-pay-package-head">
                 <span>
-                  <strong>{offer.includes.length ? offer.name : t("Buy a {count}-lesson package", { count: offer.credits })}{offer.saving > 0 ? <b className="booking-pay-saving">{t("Save {amount}", { amount: money(offer.saving, account) })}</b> : null}</strong>
-                  <small>{offer.includes.length ? offer.includes.join(" · ") : t("{each} a lesson instead of {price}", { each: money(perLesson, account), price: dueLabel })}</small>
+                  <strong>{offer.includes.length ? offer.name : t("Buy a package of {count}", { count: offer.credits })}{offer.saving > 0 ? <b className="booking-pay-saving">{t("Save {amount}", { amount: money(offer.saving, account) })}</b> : null}</strong>
+                  <small>{offer.includes.length ? offer.includes.join(" · ") : t("{each} each instead of {price}", { each: money(perLesson, account), price: dueLabel })}</small>
                 </span>
                 <em>{money(offer.price, account)}</em>
               </span>
               {chosen ? <span className="booking-pay-package-detail">
-                <span>{t("This lesson uses your first credit.")}</span>
+                <span>{t("This booking uses your first credit.")}</span>
                 {offer.credits > 1 ? <span>{offer.expiryMonths
-                  ? tn(offer.credits - 1, "{count} more for your next lesson, to use within {months} months.", "{count} more for your next lessons, to use within {months} months.", { months: offer.expiryMonths })
-                  : tn(offer.credits - 1, "{count} more for your next lesson, whenever you like.", "{count} more for your next lessons, whenever you like.")}</span> : null}
+                  ? t("{count} more to use within {months} months.", { count: offer.credits - 1, months: offer.expiryMonths })
+                  : t("{count} more to use whenever you like.", { count: offer.credits - 1 })}</span> : null}
               </span> : null}
             </button>;
           })}
@@ -449,11 +451,11 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
             {voucher ? null : <button className="primary-button" disabled={!voucherCode.trim() || voucherChecking} onClick={() => void checkVoucher()} type="button">{voucherChecking ? t("Checking…") : t("Apply")}</button>}
           </div> : null}
           {payChoice === "voucher" && voucher ? <p className="booking-confirmed-help" role="status">{voucher.rest <= 0
-            ? voucher.coversLesson || voucher.left <= 0 ? t("Your voucher covers this lesson.") : t("Your voucher covers this lesson, with {left} left on it.", { left: money(voucher.left, account) })
+            ? voucher.coversLesson || voucher.left <= 0 ? t("Your voucher covers this booking.") : t("Your voucher covers this booking, with {left} left on it.", { left: money(voucher.left, account) })
             : voucher.cardForRest ? t("Your voucher pays {amount}. The remaining {rest} is paid by card.", { amount: money(voucher.pays, account), rest: money(voucher.rest, account) })
-            : t("Your voucher pays {amount} of this lesson. Bring it on the day and pay the remaining {rest} then.", { amount: money(voucher.pays, account), rest: money(voucher.rest, account) })}</p> : null}
+            : t("Your voucher pays {amount} of this booking. Bring it on the day and pay the remaining {rest} then.", { amount: money(voucher.pays, account), rest: money(voucher.rest, account) })}</p> : null}
           <button aria-checked={payChoice === "day"} className={payChoice === "day" ? "is-chosen" : ""} disabled={choiceLocked} onClick={() => setPayChoice("day")} role="radio" type="button">
-            <span><strong>{t("Pay on the day")}</strong><small>{t("Pay at the lesson")}</small></span>
+            <span><strong>{t("Pay on the day")}</strong><small>{t("Pay in person")}</small></span>
           </button>
           {(payChoice === "now" || payChoice === "voucher" || chosenOffer) && payState === "waiting" && payUrl
             ? <a className="primary-button" href={payUrl} rel="noopener" target="_blank">{t("Open payment again")}</a>
@@ -463,7 +465,7 @@ export function BookingConfirmed({ booking, account, onlinePayments, api, onBook
           {payState === "waiting" ? <p className="booking-confirmed-help" role="status">{t("Finish paying in the tab that opened. This updates once it's through.")}</p> : null}
           {payError ? <p className="email-status failed" role="alert"><X size={17} />{payError}</p> : null}
         </div>
-        : <p className="booking-confirmed-help">{t("Pay {amount} at the lesson.", { amount: dueLabel })}</p>}
+        : <p className="booking-confirmed-help">{t("Pay {amount} on the day.", { amount: dueLabel })}</p>}
     </section> : null}
 
     <div className="booking-confirmed-bar" role="status">

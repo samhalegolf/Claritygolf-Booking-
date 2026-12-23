@@ -51,7 +51,7 @@ export type PeopleUpdateResult = {
 };
 
 
-export type ClientEditor = Pick<Person, "id" | "name" | "email" | "phone" | "notes" | "caddyProfileId" | "caddyProfileUrl">;
+export type ClientEditor = Pick<Person, "id" | "name" | "email" | "phone" | "notes" | "address" | "caddyProfileId" | "caddyProfileUrl">;
 
 export type ClientProfileTab = "bookings" | "notes" | "notifications" | "transactions" | "passes";
 
@@ -331,6 +331,7 @@ export function editorFromClient(client: ClientSummary): ClientEditor {
     email: client.email,
     phone: client.phone,
     notes: profileNotesText(client),
+    address: client.address || "",
     caddyProfileId: client.caddyProfileId,
     caddyProfileUrl: client.caddyProfileUrl,
   };
@@ -472,6 +473,7 @@ export const emptyClientEditor: ClientEditor = {
   email: "",
   phone: "",
   notes: "",
+  address: "",
   caddyProfileId: "",
   caddyProfileUrl: "",
 };

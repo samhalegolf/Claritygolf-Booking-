@@ -24,13 +24,8 @@ import {
   type CapabilityKey,
   type MarketCapabilities,
 } from "../../../netlify/functions/_shared/market-profile.mts";
-import {
-  deleteCustomMarketPreset,
-  fetchMarketProfile,
-  saveCustomMarketPreset,
-  saveMarketProfile,
-  type MarketProfileState,
-} from "./sandboxApi";
+import { fetchMarketProfile, saveMarketProfile, type MarketProfileState } from "../settings/marketProfileApi";
+import { deleteCustomMarketPreset, saveCustomMarketPreset } from "./sandboxApi";
 import { LEAK_DETECTOR_EVENT, leakDetectorEnabled, setLeakDetectorEnabled } from "./leakDetectorSwitch";
 import "./sandbox.css";
 

@@ -467,7 +467,8 @@ function cleanService(service, index = 0, accountId = "") {
     // booking tries them. Older rows held one of each; see service-scope.mts.
     coachIds: cleanScopeIds(serviceCoachIds(service)),
     name,
-    duration: Math.max(15, Math.min(240, Math.round(duration))),
+    // Up to a full working day: the longest a calendar booking can be.
+    duration: Math.max(15, Math.min(720, Math.round(duration))),
     // A custom group's price is its base price. The editor has one price box,
     // so `price` follows it rather than holding a second number nobody sees.
     price: customGroup ? customGroupBasePrice(service) : Math.max(0, Math.round(price)),
