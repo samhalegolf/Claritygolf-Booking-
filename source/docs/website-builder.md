@@ -244,6 +244,22 @@ Articles, Videos, Shop (with the bag icon in the header) and Contact
 preset (orange on white, Manrope and Poppins). A "Book a lesson (venues)"
 page preset adds the venues page to any site.
 
+## The business's names and words in a starting site
+
+A template or page preset does not copy the business's name into its text. It
+writes a marker, `{business}` or `{staff}` (the main person; the business's
+name when there is none), and the name is written in when the site is shown:
+by the server for the public page (`fillSiteNames` in `handlePublic`) and by
+the renderer for the editor's preview. Rename the business and every heading
+follows. Text typed in place is edited with the marker showing, so it survives
+an edit; typing over it makes it ordinary text.
+
+The starting text is also written for the kind of business (`SiteWords`). A
+golf business gets the golf copy. Any other business gets the same layouts in
+plain words built from its own terms (Job, Customer), with no golf in them;
+the Pro template leaves out its Group Coaching page. "Golf" here is the same
+switch the booking emails use: the market profile's `bookingMessages`.
+
 ## Clarity's own sites (house sites)
 
 There is one website builder, and Clarity's own public sites are built with

@@ -17,6 +17,7 @@ import {
   type SiteBlockStyle,
   type SiteBlockType,
   type SiteCanvasItem,
+  type SiteWords,
 } from "../../../netlify/functions/_shared/site/document.mts";
 import { activeTerminology } from "../../lib/activeMarket";
 import { t } from "../../lib/i18n";
@@ -29,7 +30,7 @@ export type SectionChoice = {
   /** Settings that make this layout, over the block's own starting ones. */
   patch?: Record<string, unknown>;
   /** A free layout's items, made fresh (new ids) each time the choice is added. */
-  items?: () => SiteCanvasItem[];
+  items?: (siteWords: SiteWords) => SiteCanvasItem[];
   /** A free layout's height in rows. */
   rows?: number;
   style?: Partial<SiteBlockStyle>;
@@ -54,6 +55,7 @@ const shape = ([x, y, w, h]: Box, fill: SiteCanvasItem["fill"], corners: SiteCan
 const HEADING = () => t("A heading that says what you do");
 const LEDE = () => t("A sentence or two about who this is for and why they should book.");
 const BOOK = () => t("Book a {serviceSingular}", { serviceSingular: activeTerminology().serviceSingular.toLowerCase() });
+const READY = (siteWords: SiteWords) => (siteWords.golf ? t("Ready to play better golf?") : t("Ready when you are"));
 
 const columns = (count: number, cell: () => ReactNode) => (
   <Row>
@@ -106,8 +108,8 @@ export const SECTION_LIBRARY: readonly SectionChoice[] = [
   { id: "testimonials", category: REVIEWS, label: t("Reviews"), type: "testimonials", sketch: <Col><H />{columns(2, () => <><L /><L /><L short /></>)}</Col> },
   { id: "faq", category: REVIEWS, label: t("Questions and answers"), type: "faq", sketch: <Col><H /><L /><L /><L /></Col> },
 
-  { id: "cta-primary", category: CTA, label: t("A coloured band with a button"), type: "canvas", rows: 9, style: { theme: "accent" }, items: () => [words(t("Ready to play better golf?"), "h2", [1, 2, 15, 5]), button(BOOK(), [18, 3, 6, 3], "secondary")], sketch: <span className="site-sketch-band"><Row><Col><H /></Col><B /></Row></span> },
-  { id: "cta-surface", category: CTA, label: t("A light band with a button"), type: "canvas", rows: 11, style: { theme: "light" }, items: () => [words(t("Ready to play better golf?"), "h2", [1, 2, 15, 4]), words(t("A line about what happens next."), "lead", [1, 6, 15, 3]), button(BOOK(), [18, 4, 6, 3])], sketch: <Row><Col><H /><L short /></Col><B /></Row> },
+  { id: "cta-primary", category: CTA, label: t("A coloured band with a button"), type: "canvas", rows: 9, style: { theme: "accent" }, items: (siteWords) => [words(READY(siteWords), "h2", [1, 2, 15, 5]), button(BOOK(), [18, 3, 6, 3], "secondary")], sketch: <span className="site-sketch-band"><Row><Col><H /></Col><B /></Row></span> },
+  { id: "cta-surface", category: CTA, label: t("A light band with a button"), type: "canvas", rows: 11, style: { theme: "light" }, items: (siteWords) => [words(READY(siteWords), "h2", [1, 2, 15, 4]), words(t("A line about what happens next."), "lead", [1, 6, 15, 3]), button(BOOK(), [18, 4, 6, 3])], sketch: <Row><Col><H /><L short /></Col><B /></Row> },
 
   { id: "contact", category: CONTACT, label: t("Contact details and a map"), type: "contact", patch: { showMap: true }, sketch: <Row><Col><H /><L /><L short /></Col><Col><I tall /></Col></Row> },
   { id: "form", category: CONTACT, label: t("Contact form"), type: "form", sketch: <Col><H /><i className="f" /><i className="f" /><i className="f is-tall" /><B /></Col> },
@@ -131,12 +133,12 @@ export const SECTION_LIBRARY: readonly SectionChoice[] = [
 ];
 
 /** A fresh block for a gallery choice: the block's own start, with the choice's settings over it. */
-export function blockForChoice(choice: SectionChoice): SiteBlock {
-  const block = { ...newSiteBlock(choice.type), ...(choice.patch || {}) } as SiteBlock;
-  if (choice.style) block.style = { ...defaultBlockStyle(), ...choice.style };
+export function blockForChoice(choice: SectionChoice, siteWords: SiteWords): SiteBlock {
+  const block = { ...newSiteBlock(choice.type, siteWords), ...(choice.patch || {}) } as SiteBlock;
   if (block.type === "canvas" && choice.items) {
-    block.items = choice.items();
+    block.items = choice.items(siteWords);
     block.rows = choice.rows ?? block.rows;
   }
+  if (choice.style) block.style = { ...defaultBlockStyle(), ...choice.style };
   return block;
 }

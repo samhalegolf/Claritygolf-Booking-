@@ -1433,15 +1433,76 @@ export function siteId(prefix: string): string {
 }
 
 /** A fresh block of a type, with sensible starting content. */
-export function newSiteBlock(type: SiteBlockType): SiteBlock {
-  return { ...newBlockFields(type), style: defaultBlockStyle() } as SiteBlock;
+// --- The business's own names and words --------------------------------------
+
+/**
+ * The business's name and its main person's name, as written in a site's text.
+ * A template writes these markers rather than the names themselves, so a
+ * business that is renamed has its site follow. They are filled in when the
+ * site is shown (fillSiteNames): by the server for the public page, and by the
+ * renderer for the editor's preview. Typed-over text is just text.
+ */
+export const BUSINESS_NAME = "{business}";
+export const STAFF_NAME = "{staff}";
+
+export type SiteNames = { business: string; staff: string };
+
+/** Every piece of text in `value` with the name markers filled in. No main person named: the business's name stands in. */
+export function fillSiteNames<T>(value: T, names: SiteNames): T {
+  if (typeof value === "string") {
+    if (!value.includes("{")) return value;
+    return value.replaceAll(BUSINESS_NAME, names.business).replaceAll(STAFF_NAME, names.staff || names.business) as T;
+  }
+  if (Array.isArray(value)) return value.map((item) => fillSiteNames(item, names)) as T;
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fillSiteNames(item, names)])) as T;
+  }
+  return value;
 }
 
-function newBlockFields(type: SiteBlockType): SiteBlockInput {
+/**
+ * The words a site's starting text is written in. A golf business gets the
+ * golf copy; any other business gets the same layouts in plain words built
+ * from its own terms (business-terminology.mts), in lower case.
+ */
+export type SiteWords = {
+  golf: boolean;
+  service: string;
+  services: string;
+  customer: string;
+  customers: string;
+};
+
+export const GOLF_SITE_WORDS: SiteWords = { golf: true, service: "lesson", services: "lessons", customer: "player", customers: "players" };
+
+export function siteWordsFor(
+  terminology: { serviceSingular: string; servicePlural: string; customerSingular: string; customerPlural: string },
+  golf: boolean,
+): SiteWords {
+  return {
+    golf,
+    service: terminology.serviceSingular.toLowerCase(),
+    services: terminology.servicePlural.toLowerCase(),
+    customer: terminology.customerSingular.toLowerCase(),
+    customers: terminology.customerPlural.toLowerCase(),
+  };
+}
+
+const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+/** The words on a button that books. */
+export const bookLabel = (words: SiteWords) => (words.golf ? "Book a lesson" : "Book now");
+
+export function newSiteBlock(type: SiteBlockType, words: SiteWords): SiteBlock {
+  return { ...newBlockFields(type, words), style: defaultBlockStyle() } as SiteBlock;
+}
+
+function newBlockFields(type: SiteBlockType, words: SiteWords): SiteBlockInput {
   const id = siteId("block");
+  const { golf } = words;
   switch (type) {
     case "hero":
-      return { id, type, eyebrow: "", heading: "A heading that says what you do", text: "A sentence or two about who this is for and why they should book.", image: null, shape: "square", layout: "centre", height: "regular", buttons: [{ label: "Book a lesson", href: "", style: "primary" }] };
+      return { id, type, eyebrow: "", heading: "A heading that says what you do", text: "A sentence or two about who this is for and why they should book.", image: null, shape: "square", layout: "centre", height: "regular", buttons: [{ label: bookLabel(words), href: "", style: "primary" }] };
     case "text":
       return { id, type, heading: "About", body: "Tell your story here. Blank lines start new paragraphs.", align: "left", columns: 1 };
     case "image":
@@ -1455,14 +1516,20 @@ function newBlockFields(type: SiteBlockType): SiteBlockInput {
         heading: "What we offer",
         intro: "",
         columns: 4,
-        items: [
-          { id: siteId("item"), image: null, title: "Private lessons", text: "One-to-one coaching with a truly customised approach.", button: { label: "Book now", href: "", style: "primary" } },
-          { id: siteId("item"), image: null, title: "Group classes", text: "Learn with friends; suitable for all levels.", button: { label: "Find out more", href: "", style: "primary" } },
-          { id: siteId("item"), image: null, title: "Gift vouchers", text: "Lessons make a great gift.", button: { label: "Buy a voucher", href: "", style: "primary" } },
-        ],
+        items: golf
+          ? [
+              { id: siteId("item"), image: null, title: "Private lessons", text: "One-to-one coaching with a truly customised approach.", button: { label: "Book now", href: "", style: "primary" } },
+              { id: siteId("item"), image: null, title: "Group classes", text: "Learn with friends; suitable for all levels.", button: { label: "Find out more", href: "", style: "primary" } },
+              { id: siteId("item"), image: null, title: "Gift vouchers", text: "Lessons make a great gift.", button: { label: "Buy a voucher", href: "", style: "primary" } },
+            ]
+          : [
+              { id: siteId("item"), image: null, title: "Our main service", text: "A line on what it is and who it is for.", button: { label: "Book now", href: "", style: "primary" } },
+              { id: siteId("item"), image: null, title: "Another service", text: "A line on what it is and who it is for.", button: { label: "Find out more", href: "", style: "primary" } },
+              { id: siteId("item"), image: null, title: "Gift vouchers", text: "A voucher makes a great gift.", button: { label: "Buy a voucher", href: "", style: "primary" } },
+            ],
       };
     case "logos":
-      return { id, type, heading: "Certifications", intro: "", size: "regular", items: [{ id: siteId("item"), image: null, caption: "Certified PGA Professional", href: "" }] };
+      return { id, type, heading: "Certifications", intro: "", size: "regular", items: [{ id: siteId("item"), image: null, caption: golf ? "Certified PGA Professional" : "A certification or membership", href: "" }] };
     case "features":
       return {
         id,
@@ -1471,8 +1538,15 @@ function newBlockFields(type: SiteBlockType): SiteBlockInput {
         intro: "",
         columns: 3,
         items: [
-          { id: siteId("item"), icon: "target", title: "Clear goals", text: "Every lesson starts with what you want to change." },
-          { id: siteId("item"), icon: "video", title: "Video analysis", text: "See your swing, not just hear about it." },
+          ...(golf
+            ? [
+                { id: siteId("item"), icon: "target" as const, title: "Clear goals", text: "Every lesson starts with what you want to change." },
+                { id: siteId("item"), icon: "video" as const, title: "Video analysis", text: "See your swing, not just hear about it." },
+              ]
+            : [
+                { id: siteId("item"), icon: "target" as const, title: "Clear from the start", text: "You know what happens and what it costs before you book." },
+                { id: siteId("item"), icon: "star" as const, title: "Done properly", text: "A line on what makes your work worth coming back for." },
+              ]),
           { id: siteId("item"), icon: "calendar", title: "Easy booking", text: "Book online, any time, and get reminders." },
         ],
       };
@@ -1480,19 +1554,24 @@ function newBlockFields(type: SiteBlockType): SiteBlockInput {
       return {
         id,
         type,
-        heading: "Lessons and packages",
+        heading: golf ? "Lessons and packages" : "Prices",
         intro: "",
-        items: [
-          { id: siteId("item"), name: "Single lesson", price: "", detail: "60 minutes", features: "One-to-one coaching\nVideo analysis\nPractice plan", button: { label: "Book", href: "", style: "primary" }, highlighted: false },
-          { id: siteId("item"), name: "Five-lesson package", price: "", detail: "Save on five", features: "Everything in a single lesson\nPriority booking", button: { label: "Book", href: "", style: "primary" }, highlighted: true },
-        ],
+        items: golf
+          ? [
+              { id: siteId("item"), name: "Single lesson", price: "", detail: "60 minutes", features: "One-to-one coaching\nVideo analysis\nPractice plan", button: { label: "Book", href: "", style: "primary" }, highlighted: false },
+              { id: siteId("item"), name: "Five-lesson package", price: "", detail: "Save on five", features: "Everything in a single lesson\nPriority booking", button: { label: "Book", href: "", style: "primary" }, highlighted: true },
+            ]
+          : [
+              { id: siteId("item"), name: "Standard", price: "", detail: "Most popular", features: "What is included\nHow long it takes", button: { label: "Book", href: "", style: "primary" }, highlighted: false },
+              { id: siteId("item"), name: "Package", price: "", detail: "Best value", features: `A set of ${words.services}\nPriority booking`, button: { label: "Book", href: "", style: "primary" }, highlighted: true },
+            ],
       };
     case "testimonials":
-      return { id, type, heading: "What players say", intro: "", items: [{ id: siteId("item"), quote: "", name: "", role: "", image: null }], button: null };
+      return { id, type, heading: `What ${words.customers} say`, intro: "", items: [{ id: siteId("item"), quote: "", name: "", role: "", image: null }], button: null };
     case "faq":
       return { id, type, heading: "Questions", intro: "", items: [{ id: siteId("item"), question: "What should I bring?", answer: "" }] };
     case "cta":
-      return { id, type, heading: "Ready to play better golf?", text: "", button: { label: "Book a lesson", href: "", style: "primary" }, tone: "primary" };
+      return { id, type, heading: golf ? "Ready to play better golf?" : "Ready when you are", text: "", button: { label: bookLabel(words), href: "", style: "primary" }, tone: "primary" };
     case "video":
       return { id, type, heading: "", youtubeId: "", caption: "" };
     case "embed":
@@ -1501,15 +1580,15 @@ function newBlockFields(type: SiteBlockType): SiteBlockInput {
       return {
         id,
         type,
-        heading: "Where we coach",
+        heading: golf ? "Where we coach" : "Where to find us",
         intro: "",
         columns: 2,
-        items: [{ id: siteId("item"), name: "Main venue", address: "", hours: "Mon 9:00am - 5:00pm", text: "", showMap: true, booking: "main", embedUrl: "", height: 760 }],
+        items: [{ id: siteId("item"), name: golf ? "Main venue" : "Main location", address: "", hours: "Mon 9:00am - 5:00pm", text: "", showMap: true, booking: "main", embedUrl: "", height: 760 }],
       };
     case "form":
       return { id, type, heading: "Send a message", text: "", askPhone: true, buttonLabel: "Send", thanks: "Thanks, your message is on its way. We will be in touch soon." };
     case "booking":
-      return { id, type, heading: "Book a lesson", text: "", screen: "main", mode: "embed", buttonLabel: "Book now", height: 760 };
+      return { id, type, heading: golf ? "Book a lesson" : "Book online", text: "", screen: "main", mode: "embed", buttonLabel: "Book now", height: 760 };
     case "contact":
       return { id, type, heading: "Find us", text: "", email: "", phone: "", address: "", hours: "", showMap: false };
     case "divider":
@@ -1521,13 +1600,13 @@ function newBlockFields(type: SiteBlockType): SiteBlockInput {
     case "instagram":
       return { id, type, heading: "Follow on Instagram", handle: "", items: [], columns: 4 };
     case "shop":
-      return { id, type, heading: "Shop", intro: "Lesson packages, gift vouchers and gear.", mode: "cards", height: 900 };
+      return { id, type, heading: "Shop", intro: golf ? "Lesson packages, gift vouchers and gear." : "Packages, gift vouchers and products.", mode: "cards", height: 900 };
     case "canvas": {
       const heading = { ...newCanvasItem("text", 2, { text: "A heading you can move" }), x: 2, w: 14, h: 6, size: "h2" as const };
-      const words = { ...newCanvasItem("text", 9, { text: "Drag anything to move it, and pull its edges to make it bigger or smaller." }), x: 2, w: 10, h: 4 };
-      const button = { ...newCanvasItem("button", 15, { button: "Book a lesson" }), x: 2 };
+      const lede = { ...newCanvasItem("text", 9, { text: "Drag anything to move it, and pull its edges to make it bigger or smaller." }), x: 2, w: 10, h: 4 };
+      const button = { ...newCanvasItem("button", 15, { button: bookLabel(words) }), x: 2 };
       const picture = { ...newCanvasItem("image", 2), x: 16, w: 7, h: 16, corners: "rounded" as const };
-      return { id, type, rows: 20, items: [heading, words, button, picture] };
+      return { id, type, rows: 20, items: [heading, lede, button, picture] };
     }
   }
 }
@@ -1535,13 +1614,12 @@ function newBlockFields(type: SiteBlockType): SiteBlockInput {
 // --- Page presets ----------------------------------------------------------
 
 export type SitePagePresetInput = {
-  businessName: string;
-  coachName: string;
   /** The business's public booking page, used for every "Book" button. */
   bookingHref: string;
   venueName: string;
   email: string;
   phone: string;
+  words: SiteWords;
 };
 
 export type SitePagePreset = {
@@ -1549,6 +1627,8 @@ export type SitePagePreset = {
   label: string;
   /** One line on the chooser card. */
   summary: string;
+  /** The card's words for a business that is not a golf one, where they differ. */
+  general?: { label?: string; summary?: string };
   build: (input: SitePagePresetInput) => Omit<SitePage, "id" | "sortOrder">;
 };
 
@@ -1558,6 +1638,12 @@ const page = (slug: string, title: string, blocks: SiteBlockInput[], extra: Part
   const { kind = "page", inNav = true, ...content } = extra;
   return { slug, title, kind, inNav, content: cleanSitePageContent({ ...content, blocks }) };
 };
+
+/** A chooser card (a page preset's or a template's) in the business's own kind of words. */
+export function chooserCard<T extends { id: string; label: string; summary: string; general?: { label?: string; summary?: string } }>(choice: T, words: SiteWords) {
+  const general = words.golf ? undefined : choice.general;
+  return { id: choice.id, label: general?.label ?? choice.label, summary: general?.summary ?? choice.summary };
+}
 
 /**
  * The pages a coach can add. Each is a whole page with its blocks filled in
@@ -1575,30 +1661,31 @@ export const SITE_PAGE_PRESETS: readonly SitePagePreset[] = [
     id: "about",
     label: "About",
     summary: "Who you are, how you coach, and a picture.",
-    build: (input) =>
+    general: { summary: "Who you are, how you work, and a picture." },
+    build: ({ words, ...input }) =>
       page("about", "About", [
         {
           id: "hero",
           type: "hero",
           eyebrow: "About",
-          heading: input.coachName || input.businessName,
-          text: "A line or two on who you coach and what players can expect.",
+          heading: STAFF_NAME,
+          text: words.golf ? "A line or two on who you coach and what players can expect." : `A line or two on who you work with and what ${words.customers} can expect.`,
           image: null,
           shape: "square",
           layout: "split",
           height: "regular",
-          buttons: [book("Book a lesson", input.bookingHref)],
+          buttons: [book(bookLabel(words), input.bookingHref)],
         },
         {
           id: "story",
           type: "text",
-          heading: "How I coach",
+          heading: words.golf ? "How I coach" : "How we work",
           body: "Write a few paragraphs about your background, how you work and who you work with.\n\nBlank lines start new paragraphs.",
           align: "left",
           columns: 1,
         },
         { id: "picture", type: "image", image: null, shape: "square", caption: "", size: "wide" },
-        { id: "cta", type: "cta", heading: "Ready when you are", text: "", button: book("Book a lesson", input.bookingHref), tone: "primary" },
+        { id: "cta", type: "cta", heading: "Ready when you are", text: "", button: book(bookLabel(words), input.bookingHref), tone: "primary" },
       ]),
   },
   {
@@ -1626,8 +1713,9 @@ export const SITE_PAGE_PRESETS: readonly SitePagePreset[] = [
     id: "venues",
     label: "Book a lesson (venues)",
     summary: "Each place you coach, with a map, hours and its booking form side by side.",
-    build: (input) =>
-      page("book-a-lesson", "Book a Lesson", [
+    general: { label: "Book online (locations)", summary: "Each place you work, with a map, hours and its booking form side by side." },
+    build: ({ words, ...input }) =>
+      page(words.golf ? "book-a-lesson" : "book-online", words.golf ? "Book a Lesson" : "Book Online", [
         {
           id: "venues",
           type: "venues",
@@ -1635,8 +1723,8 @@ export const SITE_PAGE_PRESETS: readonly SitePagePreset[] = [
           intro: "",
           columns: 2,
           items: [
-            { id: "venue-1", name: input.venueName || "Main venue", address: "", hours: "Mon 9:00am - 5:00pm\nSat 8:00am - 1:00pm", text: "", showMap: true, booking: "main", embedUrl: "", height: 760 },
-            { id: "venue-2", name: "Second venue", address: "", hours: "", text: "", showMap: true, booking: "private-lessons", embedUrl: "", height: 760 },
+            { id: "venue-1", name: input.venueName || (words.golf ? "Main venue" : "Main location"), address: "", hours: "Mon 9:00am - 5:00pm\nSat 8:00am - 1:00pm", text: "", showMap: true, booking: "main", embedUrl: "", height: 760 },
+            { id: "venue-2", name: words.golf ? "Second venue" : "Second location", address: "", hours: "", text: "", showMap: true, booking: words.golf ? "private-lessons" : "main", embedUrl: "", height: 760 },
           ],
         },
       ]),
@@ -1645,44 +1733,55 @@ export const SITE_PAGE_PRESETS: readonly SitePagePreset[] = [
     id: "lessons",
     label: "Lessons & prices",
     summary: "What you offer, what it costs, and the usual questions.",
-    build: (input) =>
-      page("lessons", "Lessons", [
+    general: { label: "Services & prices" },
+    build: ({ words, ...input }) =>
+      page(words.golf ? "lessons" : "services", words.golf ? "Lessons" : cap(words.services), [
         {
           id: "prices",
           type: "pricing",
-          heading: "Lessons and packages",
+          heading: words.golf ? "Lessons and packages" : `${cap(words.services)} and prices`,
           intro: "Prices are shown on the booking page.",
-          items: [
-            { id: "single", name: "Private lesson", price: "", detail: "One-to-one", features: "Video analysis\nA practice plan to take away", button: book("Book", input.bookingHref), highlighted: false },
-            { id: "package", name: "Lesson package", price: "", detail: "Best value", features: "A series of lessons\nPriority booking", button: book("Book", input.bookingHref), highlighted: true },
-          ],
+          items: words.golf
+            ? [
+                { id: "single", name: "Private lesson", price: "", detail: "One-to-one", features: "Video analysis\nA practice plan to take away", button: book("Book", input.bookingHref), highlighted: false },
+                { id: "package", name: "Lesson package", price: "", detail: "Best value", features: "A series of lessons\nPriority booking", button: book("Book", input.bookingHref), highlighted: true },
+              ]
+            : [
+                { id: "single", name: "Standard", price: "", detail: "Most popular", features: "What is included\nHow long it takes", button: book("Book", input.bookingHref), highlighted: false },
+                { id: "package", name: "Package", price: "", detail: "Best value", features: `A set of ${words.services}\nPriority booking`, button: book("Book", input.bookingHref), highlighted: true },
+              ],
         },
         {
           id: "faq",
           type: "faq",
           heading: "Questions",
           intro: "",
-          items: [
-            { id: "clubs", question: "Do I need my own clubs?", answer: "Bring them if you have them. If not, say so when you book." },
-            { id: "cancel", question: "Can I cancel or move a lesson?", answer: "Yes. The confirmation email has a link to move or cancel your booking." },
-          ],
+          items: words.golf
+            ? [
+                { id: "clubs", question: "Do I need my own clubs?", answer: "Bring them if you have them. If not, say so when you book." },
+                { id: "cancel", question: "Can I cancel or move a lesson?", answer: "Yes. The confirmation email has a link to move or cancel your booking." },
+              ]
+            : [
+                { id: "ready", question: "What do I need to have ready?", answer: "Nothing special. If there is anything to prepare, we will tell you when you book." },
+                { id: "cancel", question: "Can I cancel or move my booking?", answer: "Yes. The confirmation email has a link to move or cancel your booking." },
+              ],
         },
-        { id: "cta", type: "cta", heading: "Book a lesson", text: "", button: book("Book now", input.bookingHref), tone: "primary" },
+        { id: "cta", type: "cta", heading: words.golf ? "Book a lesson" : "Book online", text: "", button: book("Book now", input.bookingHref), tone: "primary" },
       ]),
   },
   {
     id: "book",
     label: "Booking page",
     summary: "Your Clarity booking page, as a page of the site.",
-    build: () => page("book", "Book", [{ id: "book", type: "booking", heading: "Book a lesson", text: "", screen: "main", mode: "embed", buttonLabel: "Book now", height: 900 }]),
+    build: ({ words }) => page("book", "Book", [{ id: "book", type: "booking", heading: words.golf ? "Book a lesson" : "Book online", text: "", screen: "main", mode: "embed", buttonLabel: "Book now", height: 900 }]),
   },
   {
     id: "articles",
     label: "Articles",
     summary: "A list of your articles, newest first. Add articles as pages.",
-    build: () =>
+    build: ({ words }) =>
       page("articles", "Articles", [
-        { id: "intro", type: "text", heading: "Articles", body: "Tips, drills and news.", align: "left", columns: 1 },
+        { id: "intro", type: "text", heading: "Articles", body: words.golf ? "Tips, drills and news." : "Tips and news.", align: "left", columns: 1 },
         { id: "list", type: "articles", heading: "", intro: "", limit: 12 },
       ]),
   },
@@ -1705,9 +1804,10 @@ export const SITE_PAGE_PRESETS: readonly SitePagePreset[] = [
     id: "videos",
     label: "Videos",
     summary: "A library of your instructional videos, newest first. Add videos as pages.",
-    build: () =>
+    general: { summary: "A library of your videos, newest first. Add videos as pages." },
+    build: ({ words }) =>
       page("videos", "Videos", [
-        { id: "intro", type: "hero", eyebrow: "", heading: "Instructional Videos", text: "Short lessons you can watch any time.", image: null, shape: "square", layout: "left", height: "regular", buttons: [] },
+        { id: "intro", type: "hero", eyebrow: "", heading: words.golf ? "Instructional Videos" : "Videos", text: words.golf ? "Short lessons you can watch any time." : "Short videos you can watch any time.", image: null, shape: "square", layout: "left", height: "regular", buttons: [] },
         { id: "list", type: "videos", heading: "", intro: "", limit: 24, layout: "list" },
       ]),
   },
@@ -1727,9 +1827,10 @@ export const SITE_PAGE_PRESETS: readonly SitePagePreset[] = [
     id: "shop",
     label: "Shop",
     summary: "Your online shop: lesson packages, gift vouchers and anything you sell, bought on the page.",
-    build: () =>
+    general: { summary: "Your online shop: packages, gift vouchers and anything you sell, bought on the page." },
+    build: ({ words }) =>
       page("shop-page", "Shop", [
-        { id: "shop", type: "shop", heading: "Shop", intro: "Lesson packages, gift vouchers and gear. Paid online.", mode: "cards", height: 900 },
+        { id: "shop", type: "shop", heading: "Shop", intro: words.golf ? "Lesson packages, gift vouchers and gear. Paid online." : "Packages, gift vouchers and products. Paid online.", mode: "cards", height: 900 },
       ]),
   },
   {

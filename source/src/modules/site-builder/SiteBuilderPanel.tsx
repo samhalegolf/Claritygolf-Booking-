@@ -25,10 +25,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   BUSINESS_ONLY_BLOCKS,
+  GOLF_SITE_WORDS,
   HOME_PAGE_SLUG,
   SITE_PAGE_PRESETS,
   googleFontsUrl,
-  newSiteBlock,
+  siteId,
   sitePageCard,
   sitePageParent,
   sitePageTree,
@@ -146,6 +147,9 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
     () => ({ slug: state?.business.slug || "", name: state?.business.name || "", logo: brandLogo, showLogo: brandShowLogo }),
     [state?.business.slug, state?.business.name, brandLogo, brandShowLogo],
   );
+  // The names the site's text refers to by marker, written in as the preview is drawn.
+  const names = useMemo(() => ({ business: state?.business.name || "", staff: state?.business.coachName || "" }), [state?.business.name, state?.business.coachName]);
+  const words = state?.business.words || GOLF_SITE_WORDS;
   const fontsUrl = draft ? googleFontsUrl(draft.settings.theme) : "";
   const currentPage = draft?.pages.find((page) => page.slug === currentSlug) || draft?.pages.find((page) => page.slug === HOME_PAGE_SLUG) || draft?.pages[0] || null;
   const pageOptions = useMemo(() => (draft ? draft.pages.map((page) => ({ slug: page.slug, title: page.title })) : []), [draft]);
@@ -156,12 +160,11 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
   const pageTree = useMemo(() => (draft ? sitePageTree(draft.pages) : []), [draft]);
   const currentGroup = currentPage ? pageTree.find((group) => group.page === currentPage || group.inside.includes(currentPage)) || null : null;
   const presetInput: SitePagePresetInput = {
-    businessName: state?.business.name || "",
-    coachName: state?.business.coachName || "",
     bookingHref,
     venueName: state?.business.venueName || "",
     email: state?.business.email || "",
     phone: "",
+    words,
   };
 
   /**
@@ -394,7 +397,7 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
   /** A section from the gallery, put where its "Add section" was pressed. */
   function insertSection(choice: SectionChoice) {
     if (!currentPage) return;
-    const block = blockForChoice(choice);
+    const block = blockForChoice(choice, words);
     const blocks = [...currentPage.content.blocks];
     blocks.splice(Math.min(addAt, blocks.length), 0, block);
     setBlocks(blocks);
@@ -418,7 +421,7 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
     const blocks = [...currentPage.content.blocks];
     const index = blocks.findIndex((block) => block.id === id);
     if (index < 0) return;
-    const copy = { ...structuredClone(blocks[index]), id: newSiteBlock("divider").id };
+    const copy = { ...structuredClone(blocks[index]), id: siteId("block") };
     blocks.splice(index + 1, 0, copy);
     setBlocks(blocks);
     setSelected({ block: copy.id });
@@ -778,6 +781,7 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
       page={currentPage}
       pages={cards}
       business={business}
+      names={names}
       mode="preview"
       pagePath={previewPath}
       onNavigate={(slug) => {

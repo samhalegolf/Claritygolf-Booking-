@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { BUSINESS_ONLY_BLOCKS, SITE_BLOCK_TYPES, cleanSitePageContent, newSiteBlock, type SiteBlock } from "../../../netlify/functions/_shared/site/document.mts";
-import { setBlockField } from "./blockText";
+import { BUSINESS_ONLY_BLOCKS, GOLF_SITE_WORDS, SITE_BLOCK_TYPES, cleanSitePageContent, newSiteBlock, type SiteBlock } from "../../../netlify/functions/_shared/site/document.mts";
+import { blockField, setBlockField } from "./blockText";
 import { SECTION_CATEGORIES, SECTION_LIBRARY, blockForChoice } from "./sectionLibrary";
 
 test("words typed on the page land in the section's own field", () => {
-  const hero = newSiteBlock("hero");
+  const hero = newSiteBlock("hero", GOLF_SITE_WORDS);
   const next = setBlockField(hero, "heading", "Play better golf") as Extract<SiteBlock, { type: "hero" }>;
   assert.equal(next.heading, "Play better golf");
   assert.notEqual(next, hero, "a new block, so the draft sees the change");
@@ -14,7 +14,7 @@ test("words typed on the page land in the section's own field", () => {
 });
 
 test("words typed into one item of a list land in that item only", () => {
-  const features = newSiteBlock("features") as Extract<SiteBlock, { type: "features" }>;
+  const features = newSiteBlock("features", GOLF_SITE_WORDS) as Extract<SiteBlock, { type: "features" }>;
   const [first, second] = features.items;
   const next = setBlockField(features, `items.${second.id}.title`, "Short game") as typeof features;
   assert.equal(next.items[1].title, "Short game");
@@ -22,21 +22,29 @@ test("words typed into one item of a list land in that item only", () => {
 });
 
 test("a path can only write words: never a list, a setting, a picture, or an item that is not there", () => {
-  const hero = newSiteBlock("hero");
+  const hero = newSiteBlock("hero", GOLF_SITE_WORDS);
   assert.equal(setBlockField(hero, "buttons", "x"), hero);
   assert.equal(setBlockField(hero, "image", "x"), hero);
   assert.equal(setBlockField(hero, "nonsense", "x"), hero);
-  const features = newSiteBlock("features");
+  const features = newSiteBlock("features", GOLF_SITE_WORDS);
   assert.equal(setBlockField(features, "items.no-such-item.title", "x"), features);
   assert.equal(setBlockField(features, `items.${(features as Extract<SiteBlock, { type: "features" }>).items[0].id}.icon`, "x").type, "features");
   assert.equal(setBlockField(features, "items.a.b.c", "x"), features);
+});
+
+test("a path reads back the words it would write", () => {
+  const features = newSiteBlock("features", GOLF_SITE_WORDS) as Extract<SiteBlock, { type: "features" }>;
+  assert.equal(blockField(features, "heading"), features.heading);
+  assert.equal(blockField(features, `items.${features.items[0].id}.title`), features.items[0].title);
+  assert.equal(blockField(features, "items"), null);
+  assert.equal(blockField(features, "items.no-such-item.title"), null);
 });
 
 test("every layout in the section gallery makes a section the cleaner keeps as it is", () => {
   for (const choice of SECTION_LIBRARY) {
     assert.ok(SITE_BLOCK_TYPES.includes(choice.type), choice.id);
     assert.ok((SECTION_CATEGORIES as readonly string[]).includes(choice.category), `${choice.id} is in a listed category`);
-    const block = blockForChoice(choice);
+    const block = blockForChoice(choice, GOLF_SITE_WORDS);
     const { style, ...fields } = block;
     const cleaned = cleanSitePageContent({ blocks: [fields] }).blocks[0] as unknown as Record<string, unknown>;
     for (const [key, value] of Object.entries(choice.patch || {})) {

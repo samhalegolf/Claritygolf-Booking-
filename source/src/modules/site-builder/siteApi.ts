@@ -7,7 +7,7 @@
 
 import { apiFetch } from "../auth/apiFetch";
 import { t } from "../../lib/i18n";
-import type { SitePage, SitePageCard, SitePageContent, SitePageMeta, SiteSettings } from "../../../netlify/functions/_shared/site/document.mts";
+import type { SitePage, SitePageCard, SitePageContent, SitePageMeta, SiteSettings, SiteWords } from "../../../netlify/functions/_shared/site/document.mts";
 import type { ChatAssistant } from "../../../netlify/functions/_shared/chat/settings.mts";
 import type { OnlineGiftCard } from "../../../netlify/functions/_shared/online-shop.mts";
 
@@ -31,7 +31,7 @@ export type SiteView = {
 export type SitePageView = SitePageMeta & { content: SitePageContent; isPublished: boolean; updatedAt: string };
 
 export type SiteState = {
-  business: { slug: string; name: string; coachName: string; venueName: string; email: string };
+  business: { slug: string; name: string; coachName: string; venueName: string; email: string; words: SiteWords };
   /** False for one of Clarity's own sites: it has no booking page and no shop, so the editor offers neither. */
   forBusiness: boolean;
   site: SiteView | null;
