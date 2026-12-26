@@ -1,7 +1,7 @@
 // What the right-hand column shows for whatever is selected: the site's
 // look, the header, the footer, the page itself, or one block.
-import { ExternalLink, Plus, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
+import { useContext, useEffect, useState } from "react";
 
 import {
   HOME_PAGE_SLUG,
@@ -37,7 +37,8 @@ import { activeTerminology } from "../../lib/activeMarket";
 import { t } from "../../lib/i18n";
 import { BOOKING_SCREENS } from "../public-booking/bookingScreens";
 import { ButtonInput, ColorInput, DateInput, ImageInput, LinkInput, LinkedTextArea, ListEditor, NumberInput, SelectInput, TextArea, TextInput, ToggleInput, type PageOption } from "./fields";
-import { fetchCoachShop, updateCoachShop, type CoachShop } from "./siteApi";
+import { SHOP_CHANGED_EVENT, fetchCoachShop, updateCoachShop, type CoachShop } from "./siteApi";
+import { ProductCatalogDoor, ShopListingEditor } from "./ShopListingEditor";
 import { money } from "./ShopBlock";
 import { addItem } from "./canvasLayout";
 
@@ -367,19 +368,28 @@ function LinkList({
 
 /**
  * The shop itself, seen from the block that shows it: whether it can sell,
- * the shipping fee, and what is on the shelf. Each pass, bundle, voucher and
- * product is ticked to show on the website store where it is edited.
+ * the shipping fee, and what is on the shelf. A product or voucher's listing
+ * is edited right here (ShopListingEditor), or in the product catalogue, which
+ * is one press away; a pass or bundle is edited where it lives.
  */
 function ShopStatus({ onError }: { onError: (message: string) => void }) {
   const [shop, setShop] = useState<CoachShop | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState("");
+  const openCatalog = useContext(ProductCatalogDoor);
   useEffect(() => {
     let cancelled = false;
-    fetchCoachShop()
-      .then((next) => !cancelled && setShop(next))
-      .catch((cause: Error) => !cancelled && onError(cause.message));
+    const load = () => {
+      fetchCoachShop()
+        .then((next) => !cancelled && setShop(next))
+        .catch((cause: Error) => !cancelled && onError(cause.message));
+    };
+    load();
+    // A listing saved from here changes what is on the shelf.
+    window.addEventListener(SHOP_CHANGED_EVENT, load);
     return () => {
       cancelled = true;
+      window.removeEventListener(SHOP_CHANGED_EVENT, load);
     };
   }, [onError]);
   if (!shop) return null;
@@ -411,13 +421,29 @@ function ShopStatus({ onError }: { onError: (message: string) => void }) {
             <li key={item.id}>
               <span>{item.name}</span>
               <code>{money(item.price, item.currency)}</code>
+              {item.kind !== "package" ? (
+                <button type="button" className="site-shop-item-edit" aria-label={t("Edit listing")} title={t("Edit listing")} onClick={() => setEditing(item.id)}>
+                  <Pencil size={13} />
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>
       ) : null}
+      {openCatalog ? (
+        <div className="site-shop-doors">
+          <button type="button" className="outline-button" onClick={() => openCatalog("", "new")}>
+            <Plus size={13} /> {t("Add a product")}
+          </button>
+          <button type="button" className="outline-button" onClick={() => openCatalog("", "catalog")}>
+            <ExternalLink size={13} /> {t("Product catalogue")}
+          </button>
+        </div>
+      ) : null}
       <p className="site-field-help">
-        <ExternalLink size={12} /> {t("What shows here, its price and what is included are set where the item lives: passes and bundles under Billing › Passes, vouchers and goods under Billing › Products, where they get their picture and options.")}
+        {t("A product or voucher is edited here or in the product catalogue: it is the same listing. Passes and bundles are set under Billing › Passes.")}
       </p>
+      {editing ? <ShopListingEditor productId={editing} currency={shop.items.find((item) => item.id === editing)?.currency || ""} onClose={() => setEditing("")} onError={onError} /> : null}
     </div>
   );
 }

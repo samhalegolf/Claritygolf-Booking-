@@ -14,7 +14,7 @@
 // that is drawn without the prop, so the public page is unchanged.
 
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -51,6 +51,7 @@ import {
 import {
   HOME_PAGE_SLUG,
   blockStyleIsPlain,
+  fillSiteNames,
   instagramUrl,
   pageSlugFromHref,
   youtubeThumbnail,
@@ -59,6 +60,7 @@ import {
   type SiteButton,
   type SiteCanvasBlock,
   type SiteFeatureIcon,
+  type SiteNames,
   type SitePage,
   type SitePageCard,
   type SiteSettings,
@@ -67,6 +69,7 @@ import {
   type SiteTheme,
   type SitePictureShape,
 } from "../../../netlify/functions/_shared/site/document.mts";
+import { blockField } from "./blockText";
 import { CanvasBlock, CanvasEditor } from "./CanvasBlock";
 import { canArrangeFreely } from "./canvasLayout";
 import { EditableText } from "./EditableText";
@@ -139,14 +142,18 @@ export type SiteEditorHooks = {
   };
 };
 
-/** The field-writer for the block being drawn, while the page is being edited in place. */
-const InlineEdit = createContext<((path: string, value: string) => void) | null>(null);
+/**
+ * The block being drawn, while the page is being edited in place: how to write
+ * one of its fields, and that field as stored (the page draws the business's
+ * name over its marker; typing happens on the stored text).
+ */
+const InlineEdit = createContext<{ write: (path: string, value: string) => void; stored: (path: string) => string | null } | null>(null);
 
 /** A line of words that is typed over in edit mode, and drawn as it is otherwise. Nothing when empty. */
 function Text({ as, value, field, className, multiline }: { as: "p" | "span" | "strong" | "figcaption"; value: string; field?: string; className?: string; multiline?: boolean }) {
   const edit = useContext(InlineEdit);
   if (!value) return null;
-  if (edit && field) return <EditableText as={as} value={value} className={className} multiline={multiline} onCommit={(next) => edit(field, next)} />;
+  if (edit && field) return <EditableText as={as} value={edit.stored(field) ?? value} shown={value} className={className} multiline={multiline} onCommit={(next) => edit.write(field, next)} />;
   const Tag = as;
   return <Tag className={className}>{value}</Tag>;
 }
@@ -160,6 +167,8 @@ export type SiteRendererProps = {
   /** Every page of the site, in menu order: the menu and the article index read it. */
   pages: SitePageCard[];
   business: SiteBusiness;
+  /** Preview only: the names to write over the markers in the site's text. The public page arrives with them written in. */
+  names?: SiteNames;
   /** "preview" inside the editor; "public" on the page itself. */
   mode: "preview" | "public";
   /** Where a page of the site lives, as a path for its links. */
@@ -229,7 +238,7 @@ export function formatSiteDate(date: string): string {
 /** Paragraphs from text: blank lines separate them, single newlines break. */
 function Paragraphs({ text, className = "", field }: { text: string; className?: string; field?: string }) {
   const edit = useContext(InlineEdit);
-  if (edit && field && text.trim()) return <EditableText as="div" value={text} className={className} multiline onCommit={(next) => edit(field, next)} />;
+  if (edit && field && text.trim()) return <EditableText as="div" value={edit.stored(field) ?? text} shown={text} className={className} multiline onCommit={(next) => edit.write(field, next)} />;
   const paragraphs = text.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
   if (!paragraphs.length) return null;
   return (
@@ -257,7 +266,7 @@ function Heading({ level, text, className = "", field }: { level: 1 | 2 | 3; tex
   const edit = useContext(InlineEdit);
   if (!text) return null;
   const Tag = `h${level}` as const;
-  if (edit && field) return <EditableText as={Tag} value={text} className={`site-heading ${className}`.trim()} onCommit={(next) => edit(field, next)} />;
+  if (edit && field) return <EditableText as={Tag} value={edit.stored(field) ?? text} shown={text} className={`site-heading ${className}`.trim()} onCommit={(next) => edit.write(field, next)} />;
   return <Tag className={`site-heading ${className}`.trim()}>{text}</Tag>;
 }
 
@@ -373,10 +382,11 @@ function blockIsDark(style: SiteBlockStyle): boolean {
 }
 
 export function SiteRenderer({
-  settings,
-  page,
-  pages,
+  settings: storedSettings,
+  page: storedPage,
+  pages: storedPages,
   business,
+  names,
   mode,
   pagePath,
   onNavigate,
@@ -389,6 +399,18 @@ export function SiteRenderer({
   bare,
   editor,
 }: SiteRendererProps) {
+  const editing = Boolean(editor);
+  const { settings, page, pages } = useMemo(() => {
+    if (!names) return { settings: storedSettings, page: storedPage, pages: storedPages };
+    const filled = fillSiteNames(storedPage, names);
+    // A free layout is typed into as it is stored, so while editing it is drawn that way too.
+    const blocks = editing ? filled.content.blocks.map((block, index) => (block.type === "canvas" ? storedPage.content.blocks[index] : block)) : filled.content.blocks;
+    return {
+      settings: fillSiteNames(storedSettings, names),
+      page: { ...filled, content: { ...filled.content, blocks } },
+      pages: fillSiteNames(storedPages, names),
+    };
+  }, [storedSettings, storedPage, storedPages, names, editing]);
   const preview = mode === "preview";
   const linkProps = makeLinkProps(pagePath, onNavigate);
   const select = (selection: SiteSelection) => (event: MouseEvent) => {
@@ -558,7 +580,7 @@ export function SiteRenderer({
               frame(
                 { block: block.id },
                 `site-block site-block-${block.type}`,
-                <InlineEdit.Provider key={block.id} value={editor ? (path, value) => editor.editText(block.id, path, value) : null}>
+                <InlineEdit.Provider key={block.id} value={editor ? { write: (path, value) => editor.editText(block.id, path, value), stored: (path) => blockField(storedPage.content.blocks[index], path) } : null}>
                 <Block
                   block={block}
                   page={page}

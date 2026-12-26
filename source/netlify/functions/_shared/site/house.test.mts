@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 
-import { HOME_PAGE_SLUG, RESERVED_PAGE_SLUGS, cleanPageSlug, cleanSitePageContent, cleanSiteSettings } from "./document.mts";
+import { GOLF_SITE_WORDS, HOME_PAGE_SLUG, RESERVED_PAGE_SLUGS, cleanPageSlug, cleanSitePageContent, cleanSiteSettings } from "./document.mts";
 import { HOUSE_SITE_ROLES, verifyStudioPass } from "./house.mts";
 import { HOUSE_SITE_TEMPLATES } from "./house-templates.mts";
 import { findSiteTemplate, houseSiteTemplate, SITE_TEMPLATES } from "./templates.mts";
@@ -62,7 +62,7 @@ test("every house site has its own template, and every house template survives t
   for (const template of HOUSE_SITE_TEMPLATES) {
     assert.equal(findSiteTemplate(template.id), template);
     assert.equal(SITE_TEMPLATES.includes(template), false, "a house template is never offered to a coach");
-    const site = template.build({ businessName: "", coachName: "", bookingHref: "", venueName: "", email: "", phone: "" });
+    const site = template.build({ bookingHref: "", venueName: "", email: "", phone: "", words: GOLF_SITE_WORDS });
     assert.equal(site.pages[0].slug, HOME_PAGE_SLUG);
     assert.deepEqual(cleanSiteSettings(site.settings), site.settings);
     const slugs = new Set<string>();
@@ -79,8 +79,8 @@ test("every house site has its own template, and every house template survives t
 });
 
 test("the Caddy site keeps the pages the app stores link to", () => {
-  const site = houseSiteTemplate("house-caddy")!.build({ businessName: "", coachName: "", bookingHref: "", venueName: "", email: "", phone: "" });
+  const site = houseSiteTemplate("house-caddy")!.build({ bookingHref: "", venueName: "", email: "", phone: "", words: GOLF_SITE_WORDS });
   assert.deepEqual(site.pages.map((page) => page.slug), ["home", "how-it-works", "privacy", "terms", "support", "delete-account"]);
-  const booking = houseSiteTemplate("house-booking")!.build({ businessName: "", coachName: "", bookingHref: "", venueName: "", email: "", phone: "" });
+  const booking = houseSiteTemplate("house-booking")!.build({ bookingHref: "", venueName: "", email: "", phone: "", words: GOLF_SITE_WORDS });
   assert.deepEqual(booking.pages.map((page) => page.slug), ["home", "privacy", "terms", "support"]);
 });

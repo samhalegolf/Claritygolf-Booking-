@@ -17,9 +17,15 @@ import {
   cleanSitePageMeta,
   cleanSiteSettings,
   cleanTheme,
+  BUSINESS_NAME,
+  GOLF_SITE_WORDS,
+  STAFF_NAME,
+  chooserCard,
+  fillSiteNames,
   googleFontsUrl,
   instagramUrl,
   newSiteBlock,
+  siteWordsFor,
   pageHref,
   pageSlugFromHref,
   jsonLdText,
@@ -73,7 +79,7 @@ test("a page is cleaned to its known blocks, in order, with unique ids", () => {
 
 test("every block type has a starter that survives cleaning unchanged", () => {
   for (const type of SITE_BLOCK_TYPES) {
-    const block = newSiteBlock(type);
+    const block = newSiteBlock(type, GOLF_SITE_WORDS);
     const [cleaned] = cleanSitePageContent({ blocks: [block] }).blocks;
     assert.deepEqual(cleaned, block, `${type} starter changed when cleaned`);
   }
@@ -249,13 +255,15 @@ test("booking, shop and article blocks keep their numbers inside sensible bounds
 // --- Presets and templates --------------------------------------------------
 
 const presetInput = {
-  businessName: "Riverside Golf",
-  coachName: "Sam",
   bookingHref: "https://book.claritygolf.app/riverside?embed=booking",
   venueName: "Riverside Range",
   email: "hello@riverside.example",
   phone: "+64 21 000 0000",
+  words: GOLF_SITE_WORDS,
 };
+// A business that is not a golf one, in its own words.
+const tradeWords = siteWordsFor({ serviceSingular: "Job", servicePlural: "Jobs", customerSingular: "Customer", customerPlural: "Customers" }, false);
+const GOLF_COPY = /golf|lesson|swing|coach|player|clubs|PGA|handicap|putting|\brange\b/i;
 
 test("every block carries a section style, and a plain one changes nothing", () => {
   assert.deepEqual(cleanBlockStyle(undefined), { theme: "default", background: null, video: "", overlay: 30, height: "auto", width: "inherit", divider: "none" });
@@ -429,6 +437,39 @@ for (const preset of SITE_PAGE_PRESETS) {
     if (preset.id === "shop") assert.equal(page.content.blocks[0].type, "shop");
   });
 }
+
+test("a business that is not a golf one starts from the same layouts with no golf in the words", () => {
+  const input = { ...presetInput, bookingHref: "", venueName: "Main depot", words: tradeWords };
+  for (const template of SITE_TEMPLATES) {
+    const site = template.build(input);
+    assert.doesNotMatch(JSON.stringify(site), GOLF_COPY, `template ${template.id}`);
+    assert.doesNotMatch(JSON.stringify(chooserCard(template, tradeWords)), GOLF_COPY, `template card ${template.id}`);
+    for (const page of site.pages) assert.deepEqual(cleanSitePageContent(page.content), page.content);
+    // Nothing on the home page leads to a page the site does not have.
+    const slugs = new Set(site.pages.map((page) => page.slug));
+    for (const href of JSON.stringify(site.pages[0].content).match(/page:[a-z0-9/-]+/g) || []) assert.ok(slugs.has(href.slice(5)), `${template.id}: ${href} leads nowhere`);
+  }
+  for (const preset of SITE_PAGE_PRESETS) {
+    assert.doesNotMatch(JSON.stringify(preset.build(input)), GOLF_COPY, `page preset ${preset.id}`);
+    const card = chooserCard(preset, tradeWords);
+    assert.doesNotMatch(`${card.label} ${card.summary}`, GOLF_COPY, `page card ${preset.id}`);
+  }
+  for (const type of SITE_BLOCK_TYPES) assert.doesNotMatch(JSON.stringify(newSiteBlock(type, tradeWords)), GOLF_COPY, `new ${type} section`);
+});
+
+test("a template names the business by marker, so the site follows a rename", () => {
+  const site = SITE_TEMPLATES.find((template) => template.id === "studio")!.build(presetInput);
+  const hero = site.pages[0].content.blocks[0];
+  assert.equal(hero.type === "hero" && hero.heading, BUSINESS_NAME);
+  const first = fillSiteNames(site, { business: "Riverside Golf", staff: "Sam" });
+  const renamed = fillSiteNames(site, { business: "Hillside Golf", staff: "" });
+  assert.match(JSON.stringify(first), /Riverside Golf/);
+  assert.match(JSON.stringify(first.pages[0]), /About Sam/);
+  assert.doesNotMatch(JSON.stringify(renamed), /Riverside Golf|\{business\}|\{staff\}/);
+  // No main person named: the business's name stands in.
+  assert.match(JSON.stringify(renamed.pages[0]), /About Hillside Golf/);
+  assert.equal(fillSiteNames(`${STAFF_NAME} at {venue}`, { business: "B", staff: "S" }), "S at {venue}");
+});
 
 for (const template of SITE_TEMPLATES) {
   test(`template "${template.id}" builds a site the cleaner would store as is`, () => {
@@ -750,10 +791,10 @@ test("a save or publish from a copy older than the saved site is refused; pages 
         { document: null, published_document: { blocks: [{ type: "hero", image: { url: "https://cdn.example/still-shown.jpg", alt: "" } }] } },
       ];
     }
-    if (text.startsWith("SELECT image_url, gift_card_design FROM billing_products_services")) {
+    if (text.startsWith("SELECT image_urls, gift_card_design FROM billing_products_services")) {
       return [
-        { image_url: "https://cdn.example/voucher.jpg", gift_card_design: null },
-        { image_url: "", gift_card_design: { imageUrl: "https://cdn.example/own-card.png" } },
+        { image_urls: ["https://cdn.example/voucher.jpg", "https://cdn.example/voucher-back.jpg"], gift_card_design: null },
+        { image_urls: [], gift_card_design: { imageUrl: "https://cdn.example/own-card.png" } },
       ];
     }
     if (text.startsWith("SELECT value FROM settings")) return [{ value: JSON.stringify({ imageUrl: "https://cdn.example/gift-card.png" }) }];
@@ -780,10 +821,11 @@ test("a save or publish from a copy older than the saved site is refused; pages 
         "https://cdn.example/draft.jpg",
         "https://cdn.example/still-shown.jpg",
         "https://cdn.example/voucher.jpg",
+        "https://cdn.example/voucher-back.jpg",
         "https://cdn.example/own-card.png",
         "https://cdn.example/gift-card.png",
       ],
-      "a dropped page's published picture, a product's picture, a voucher's own card and the standard gift card artwork are all still in use",
+      "a dropped page's published picture, every photo of a product, a voucher's own card and the standard gift card artwork are all still in use",
     );
   } finally {
     setDatabaseForTests(null);

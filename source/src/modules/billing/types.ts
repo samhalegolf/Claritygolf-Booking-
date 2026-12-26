@@ -93,8 +93,10 @@ export type BillingCatalogItem = {
   // the files a download hands over and its options (sizes, packs). A variant priced null sells
   // at the product's own price.
   sellOnline?: boolean;
+  // Its photos (the first is the cover) and the write-up on its own page.
+  imageUrls?: string[];
+  listingDetails?: string;
   fulfilment?: "collect" | "ship" | "download";
-  imageUrl?: string;
   downloadFiles?: Array<{ path: string; name: string; bytes: number }>;
   variants?: Array<{ id: string; name: string; price: number | null; description: string }>;
   // A voucher's own gift card and email wording; null uses the standard ones

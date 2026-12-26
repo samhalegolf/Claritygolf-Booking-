@@ -6462,13 +6462,82 @@ button.paid-tag.is-large {
   cursor: pointer;
 }
 
-.product-picture-preview {
+/* A product's website listing: its photos, write-up, delivery and options. */
+.product-listing {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--c-border-soft);
+  border-radius: 12px;
+}
+
+.product-listing-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The photos, in order: the first is the cover. */
+.product-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.product-photos li {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--c-border-soft);
+  border-radius: 10px;
+}
+
+.product-photos li.is-cover {
+  border-color: var(--c-text);
+}
+
+.product-photos img {
   display: block;
-  max-width: 160px;
-  max-height: 120px;
-  margin: 6px 0;
-  border-radius: 8px;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+}
+
+.product-photos em,
+.product-photos button {
+  position: absolute;
+  top: 6px;
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.62);
+  color: var(--c-on-scrim);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.product-photos button {
+  cursor: pointer;
+}
+
+.product-photos em,
+.product-photos .product-photo-cover {
+  left: 6px;
+}
+
+.product-photos .product-photo-remove {
+  right: 6px;
 }
 
 .product-picture-actions {

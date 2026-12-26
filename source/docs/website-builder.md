@@ -117,10 +117,27 @@ Product pictures and the gift card artwork share the site's bucket, so the
 sweep that tidies the bucket after a site save keeps them as well as the
 pictures on pages (`siteImageUrlsInUse`).
 
-The block's inspector is where the coach edits the shop: the switch that
-opens it, the shipping fee, what is on the shelf with prices, and why it is
-closed if it is (no card payments, nothing for sale). Prices and contents
-are still set where the items live. The block calls the same
+A product has a listing: up to eight photos (`image_urls`, the first is the
+cover on the shelf), a short description (the card and the invoice line) and
+a longer write-up (`listing_details`). A card with more than one photo or a
+write-up opens the product's own page inside the block: the photos, the
+write-up, its options and the button to add it.
+
+The listing is one set of fields (`billing/ProductListingFields.tsx`) drawn in
+two places: the product catalogue's form, and the website editor, where the
+shop block's inspector lists what is on the shelf with an edit button each
+(`ShopListingEditor.tsx`). Both save through `billing/productForm.ts`, the one
+list of a product's fields. The inspector also opens the catalogue itself, or
+a new product, and the catalogue's form has the way back to the website
+editor.
+
+In the editor the block draws the coach's own view of the shop
+(`/api/billing/online-shop`): everything ticked to show on the store, whether
+or not the shop can take orders yet, read again when a listing is saved.
+
+The block's inspector is also where the coach sets the shipping fee and sees
+why the shop is closed if it is (no card payments, nothing for sale). The
+block calls the same
 `/api/public-shop` routes as the shop page, with one addition, a
 same-origin `returnPath` so the buyer comes back to the site rather than to
 Clarity's shop page. An order is one till sale with several lines, priced
@@ -243,6 +260,22 @@ Articles, Videos, Shop (with the bag icon in the header) and Contact
 (with the form). It uses the "Ember" theme
 preset (orange on white, Manrope and Poppins). A "Book a lesson (venues)"
 page preset adds the venues page to any site.
+
+## The business's names and words in a starting site
+
+A template or page preset does not copy the business's name into its text. It
+writes a marker, `{business}` or `{staff}` (the main person; the business's
+name when there is none), and the name is written in when the site is shown:
+by the server for the public page (`fillSiteNames` in `handlePublic`) and by
+the renderer for the editor's preview. Rename the business and every heading
+follows. Text typed in place is edited with the marker showing, so it survives
+an edit; typing over it makes it ordinary text.
+
+The starting text is also written for the kind of business (`SiteWords`). A
+golf business gets the golf copy. Any other business gets the same layouts in
+plain words built from its own terms (Job, Customer), with no golf in them;
+the Pro template leaves out its Group Coaching page. "Golf" here is the same
+switch the booking emails use: the market profile's `bookingMessages`.
 
 ## Clarity's own sites (house sites)
 

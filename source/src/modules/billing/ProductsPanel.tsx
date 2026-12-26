@@ -31,14 +31,13 @@ import { Loading } from "../shared/Loading";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { AlertTriangle, ChevronDown, ChevronRight, Lock, Plus, Search, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, ExternalLink, Lock, Plus, Search, X } from "lucide-react";
 import { ClarityProducts } from "../shared/ClarityIcons";
 import type { BillingCatalogItem, BillingCatalogKind, StockMovement } from "./types";
 import { isLowStock } from "./stockMath";
 import { t, readerLocale } from "../../lib/i18n";
-import { prepareImage } from "../site-builder/imagePrep";
-import { uploadSiteImage } from "../site-builder/siteApi";
-import { PRODUCT_FILE_ACCEPT, fileFormat, fileSizeLabel, uploadProductFile, type ProductFile } from "./productFiles";
+import { ProductListingFields } from "./ProductListingFields";
+import { variantDrafts, variantsFromDrafts, type ProductFormValues, type VariantDraft } from "./productForm";
 import { GiftCardDesigner } from "../notifications/GiftCardDesigner";
 import {
   GIFT_EMAIL_FIELDS,
@@ -50,78 +49,6 @@ import {
 import { DEFAULT_NOTIFICATION_TEMPLATES, GIFT_VOUCHER_MERGE_FIELDS } from "../../../netlify/functions/_shared/notification-templates.mts";
 import { activeTerminology } from "../../lib/activeMarket";
 
-
-export type ProductFormValues = {
-  id: string;
-  // Carried, not chosen: editing a retired product must not restore it. Retire
-  // and Restore are the buttons in the list.
-  active: boolean;
-  name: string;
-  supplier: string;
-  sku: string;
-  description: string;
-  price: number;
-  costPrice: number;
-  taxRate: number;
-  trackStock: boolean;
-  lowStockThreshold: number;
-  // Selling this issues a gift voucher rather than just taking money.
-  isVoucher: boolean;
-  // What its vouchers are for: "" for an amount, else a lesson type or
-  // product's catalog id. Whether the gift card prints the value, and how
-  // many months a voucher lasts (0: never expires).
-  voucherItemId: string;
-  /** The service that comes with it (its installation), or "" for none. */
-  includesItemId: string;
-  voucherShowsValue: boolean;
-  voucherExpiryMonths: number;
-  // The website's shop: on the shelf, how it reaches the buyer, its picture,
-  // the files a download hands over, and its options (a size, a pack, a $50 voucher) each with
-  // its own price and description or not.
-  sellOnline: boolean;
-  fulfilment: "collect" | "ship" | "download";
-  imageUrl: string;
-  downloadFiles: ProductFile[];
-  variants: ProductVariant[];
-  // A voucher's own gift card and email. Null: the standard ones.
-  giftCardDesign: GiftCardDesign | null;
-  giftEmail: GiftEmailWording | null;
-  // Only sent when creating - stock on an existing product moves through an
-  // adjustment so a save can't undo a sale made while the form was open.
-  openingStock: number;
-};
-
-export type ProductVariant = { id: string; name: string; price: number | null; description: string };
-
-/** An option as typed: the price stays a string until save, like the form's other numbers. */
-type VariantDraft = { id: string; name: string; price: string; description: string };
-
-function variantDrafts(variants: ProductVariant[] | undefined): VariantDraft[] {
-  return (variants || []).map((variant) => ({
-    id: variant.id,
-    name: variant.name,
-    price: variant.price === null ? "" : String(variant.price),
-    description: variant.description || "",
-  }));
-}
-
-/** The options to save: named ones only, a blank price meaning the item's own. */
-function variantsFromDrafts(drafts: VariantDraft[]): ProductVariant[] {
-  return drafts
-    .map((draft) => {
-      const price = draft.price.trim() === "" ? null : Number(draft.price);
-      return {
-        id: draft.id,
-        name: draft.name.trim().slice(0, 80),
-        price: price !== null && Number.isFinite(price) && price >= 0 ? price : null,
-        description: draft.description.trim().slice(0, 300),
-      };
-    })
-    .filter((variant) => variant.name)
-    .slice(0, 20);
-}
-
-const newVariantId = () => `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 const GIFT_EMAIL_LABELS: Record<GiftEmailField, string> = {
   subject: t("Subject"),
@@ -170,6 +97,11 @@ export type ProductsPanelProps = {
   onEditLessonTypes: () => void;
   // Takes the coach to the standard gift card and email, Billing › Vouchers › Templates.
   onOpenGiftTemplates: () => void;
+  // Takes the coach to the website editor, where the store that shows a listing is laid out.
+  onOpenWebsite: () => void;
+  // A product to open for editing on arrival (from the website editor's shop), then forget.
+  openProductId?: string;
+  onOpenedProduct?: () => void;
 };
 
 const KIND_PLURALS: Record<BillingCatalogKind, string> = {
@@ -219,8 +151,9 @@ function emptyForm(taxRate: number, view: ProductsPanelView): ProductFormDraft {
     voucherShowsValue: true,
     voucherExpiryMonths: "",
     sellOnline: false,
+    imageUrls: [],
+    listingDetails: "",
     fulfilment: "collect",
-    imageUrl: "",
     downloadFiles: [],
     variants: [],
     giftCardDesign: null,
@@ -248,8 +181,9 @@ function toForm(product: BillingCatalogItem, fallbackTaxRate: number): ProductFo
     voucherShowsValue: product.voucherShowsValue !== false,
     voucherExpiryMonths: product.voucherExpiryMonths ? String(product.voucherExpiryMonths) : "",
     sellOnline: product.sellOnline === true,
+    imageUrls: product.imageUrls || [],
+    listingDetails: product.listingDetails || "",
     fulfilment: product.fulfilment || "collect",
-    imageUrl: product.imageUrl || "",
     downloadFiles: product.downloadFiles || [],
     variants: variantDrafts(product.variants),
     giftCardDesign: product.giftCardDesign || null,
@@ -280,6 +214,9 @@ export function ProductsPanel({
   onLoadMovements,
   onEditLessonTypes,
   onOpenGiftTemplates,
+  onOpenWebsite,
+  openProductId = "",
+  onOpenedProduct,
 }: ProductsPanelProps) {
   const [form, setForm] = useState<ProductFormDraft>(() => emptyForm(defaultTaxRate, view));
   const [saving, setSaving] = useState(false);
@@ -357,28 +294,6 @@ export function ProductsPanel({
   // another voucher.
   // What a voucher can be for, grouped the way a coach thinks of them: passes
   // (lesson packages), single lessons, then things off the shelf.
-  const [uploadingFile, setUploadingFile] = useState(false);
-  const [fileError, setFileError] = useState("");
-  // A download's file goes straight to private storage (see productFiles.ts).
-  // One file per format: a new PDF replaces the PDF, so uploading a corrected
-  // edition is the same button as uploading the first one.
-  async function uploadDownload(file: File | undefined) {
-    if (!file) return;
-    setUploadingFile(true);
-    setFileError("");
-    try {
-      const uploaded = await uploadProductFile(file);
-      setForm((current) => ({
-        ...current,
-        downloadFiles: [...current.downloadFiles.filter((entry) => fileFormat(entry.name) !== fileFormat(uploaded.name)), uploaded],
-      }));
-    } catch (error) {
-      setFileError(error instanceof Error ? error.message : t("Could not upload that file. Check your connection and try again."));
-    } finally {
-      setUploadingFile(false);
-    }
-  }
-
   const voucherItemGroups = useMemo(() => {
     const choices = products
       .filter((product) => product.active !== false && product.isVoucher !== true && product.id !== form.id)
@@ -394,24 +309,6 @@ export function ProductsPanel({
     () => products.filter((product) => product.active !== false && product.kind === "service").sort((a, b) => a.name.localeCompare(b.name)),
     [products],
   );
-
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState("");
-  // The picture goes where the website's pictures go: shrunk in the browser,
-  // into the public site-media bucket, so the shop can show it to strangers.
-  async function uploadPicture(file: File | undefined) {
-    if (!file) return;
-    setUploading(true);
-    setUploadError("");
-    try {
-      const prepared = await prepareImage(file);
-      updateForm("imageUrl", await uploadSiteImage(prepared.type, prepared.dataBase64));
-    } catch (error) {
-      setUploadError(error instanceof Error && error.message !== "unreadable" && error.message !== "not-an-image" ? error.message : t("Could not read that picture. Try a JPG or PNG."));
-    } finally {
-      setUploading(false);
-    }
-  }
 
   function resetForm() {
     setForm(emptyForm(defaultTaxRate, view));
@@ -461,6 +358,15 @@ export function ProductsPanel({
     setForm(toForm(product, defaultTaxRate));
     setShowDetail(true);
   }
+
+  // Sent here from the website editor's shop to edit one product: open it once the list has it.
+  useEffect(() => {
+    if (!openProductId) return;
+    const product = products.find((candidate) => candidate.id === openProductId && !candidate.readOnly);
+    if (!product) return;
+    startEdit(product);
+    onOpenedProduct?.();
+  }, [openProductId, products]);
 
   // The form only exists once it is asked for, so it takes focus (which also
   // scrolls it into view) after it has rendered rather than in the click.
@@ -703,139 +609,24 @@ export function ProductsPanel({
               />
               <span>{t("Show on your website store")}</span>
             </label>
-            {form.sellOnline && !form.isVoucher && (
-              <>
-                <label className="settings-field">
-                  <span>{t("How it reaches the buyer")}</span>
-                  <select value={form.fulfilment} onChange={(event) => updateForm("fulfilment", event.target.value as ProductFormDraft["fulfilment"])}>
-                    <option value="collect">{t("Collected in person")}</option>
-                    <option value="ship">{t("Posted (the payment page asks for an address)")}</option>
-                    <option value="download">{t("Digital download (files emailed to the buyer)")}</option>
-                  </select>
-                </label>
-                {form.fulfilment === "download" && (
-                  <div className="settings-field product-notes-field">
-                    <span>{t("Files the buyer gets")}</span>
-                    {form.downloadFiles.length ? (
-                      <ul className="product-download-files">
-                        {form.downloadFiles.map((file) => (
-                          <li key={file.path}>
-                            <strong>{fileFormat(file.name)}</strong>
-                            <span>{file.name}</span>
-                            <span className="product-download-size">{fileSizeLabel(file.bytes)}</span>
-                            <button
-                              className="text-link-button"
-                              type="button"
-                              aria-label={t("Remove")}
-                              onClick={() => updateForm("downloadFiles", form.downloadFiles.filter((entry) => entry.path !== file.path))}
-                            >
-                              <X size={15} />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    <div className="product-picture-actions">
-                      <label className="outline-button logo-upload">
-                        {uploadingFile ? t("Uploading…") : t("Upload file")}
-                        <input
-                          accept={PRODUCT_FILE_ACCEPT}
-                          type="file"
-                          disabled={uploadingFile}
-                          onChange={(event) => { void uploadDownload(event.target.files?.[0]); event.target.value = ""; }}
-                        />
-                      </label>
-                    </div>
-                    <p className="field-help">
-                      {form.downloadFiles.length
-                        ? t("The buyer is emailed these files with their receipt, with a private link to download them again. Uploading a new file of the same kind replaces the old one.")
-                        : t("Upload each format you sell, such as a PDF and an EPUB. It shows on the store once it has a file.")}
-                    </p>
-                    {fileError && <p className="field-help">{fileError}</p>}
-                  </div>
-                )}
-              </>
-            )}
             {(form.sellOnline || form.isVoucher) && (
-              <div className="settings-field product-notes-field product-variants">
-                <span>{form.isVoucher ? t("Options, e.g. $50, $100 and $200 of the same voucher") : t("Options, e.g. sizes or packs")}</span>
-                {form.variants.length ? (
-                  <div className="product-variant-rows">
-                    {form.variants.map((variant, index) => {
-                      const change = (patch: Partial<VariantDraft>) =>
-                        updateForm("variants", form.variants.map((entry, at) => (at === index ? { ...entry, ...patch } : entry)));
-                      return (
-                        <div className="product-variant-row" key={variant.id}>
-                          <input
-                            aria-label={t("Option name")}
-                            value={variant.name}
-                            maxLength={80}
-                            placeholder={form.isVoucher ? t("e.g. $100 voucher") : t("e.g. Large")}
-                            onChange={(event) => change({ name: event.target.value })}
-                          />
-                          <input
-                            aria-label={t("Option price ({currency})", { currency })}
-                            type="number"
-                            inputMode="decimal"
-                            min="0"
-                            step="0.01"
-                            value={variant.price}
-                            placeholder={form.price || t("Price")}
-                            onChange={(event) => change({ price: event.target.value })}
-                          />
-                          <input
-                            aria-label={t("Option description")}
-                            value={variant.description}
-                            maxLength={300}
-                            placeholder={t("Description (optional)")}
-                            onChange={(event) => change({ description: event.target.value })}
-                          />
-                          <button
-                            className="text-link-button"
-                            type="button"
-                            aria-label={t("Remove option")}
-                            onClick={() => updateForm("variants", form.variants.filter((_, at) => at !== index))}
-                          >
-                            <X size={15} />
-                          </button>
-                        </div>
-                      );
-                    })}
+              <div className="product-listing">
+                {form.sellOnline && (
+                  <div className="product-listing-head">
+                    <strong>{t("Website listing")}</strong>
+                    <button className="text-link-button" type="button" onClick={onOpenWebsite}>
+                      <ExternalLink size={13} /> {t("Open the website editor")}
+                    </button>
                   </div>
-                ) : null}
-                {form.variants.length < 20 && (
-                  <button
-                    className="outline-button"
-                    type="button"
-                    onClick={() => updateForm("variants", [...form.variants, { id: newVariantId(), name: "", price: "", description: "" }])}
-                  >
-                    <Plus size={14} /> {t("Add an option")}
-                  </button>
                 )}
-                <p className="field-help">
-                  {form.isVoucher
-                    ? t("Each option has its own price and description; a blank price sells at the price above. All options share this voucher's gift card and email.")
-                    : t("Each option has its own price and description; a blank price sells at the price above. Stock, when counted, is shared across options.")}
-                </p>
-              </div>
-            )}
-            {form.sellOnline && (
-              <div className="settings-field product-notes-field">
-                <span>{t("Picture on the store")}</span>
-                {form.imageUrl && <img className="product-picture-preview" src={form.imageUrl} alt="" />}
-                <div className="product-picture-actions">
-                  <label className="outline-button logo-upload">
-                    {uploading ? t("Uploading…") : form.imageUrl ? t("Replace picture") : t("Upload picture")}
-                    <input accept="image/*" type="file" disabled={uploading} onChange={(event) => { void uploadPicture(event.target.files?.[0]); event.target.value = ""; }} />
-                  </label>
-                  {form.imageUrl && (
-                    <button className="outline-button" type="button" onClick={() => updateForm("imageUrl", "")}>{t("Remove")}</button>
-                  )}
-                </div>
-                {form.isVoucher && !form.imageUrl && (
-                  <p className="field-help">{t("Leave it empty and the store shows this voucher's own gift card artwork, when it has one.")}</p>
-                )}
-                {uploadError && <p className="field-help">{uploadError}</p>}
+                <ProductListingFields
+                  value={form}
+                  onChange={(patch) => setForm((current) => ({ ...current, ...patch }))}
+                  onWebsite={form.sellOnline}
+                  isVoucher={form.isVoucher}
+                  currency={currency}
+                  price={form.price}
+                />
               </div>
             )}
             {form.isVoucher && (
@@ -897,12 +688,12 @@ export function ProductsPanel({
               </div>
             )}
             <label className="settings-field product-notes-field">
-              <span>{t("Notes")}</span>
+              <span>{t("Short description")}</span>
               <textarea
                 value={form.description}
                 onChange={(event) => updateForm("description", event.target.value)}
                 rows={2}
-                placeholder={t("Optional - shows on the invoice line")}
+                placeholder={t("Optional - shows on the invoice line and on its card in the website store")}
               />
             </label>
           </div>

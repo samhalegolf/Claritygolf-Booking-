@@ -89,7 +89,7 @@ test("a voucher's options share it: one card, priced from the cheapest, its own 
   );
   assert.equal(item.price, 50);
   // The artwork is the gift card's to show, not a shop picture.
-  assert.equal(item.image, "");
+  assert.deepEqual(item.images, []);
   assert.equal(item.giftCard?.design.imageUrl, "https://cdn.example/card.png");
   assert.deepEqual(item.variants.map((variant) => [variant.id, variant.price, variant.description]), [
     ["fifty", 50, "Half an hour"],
@@ -143,7 +143,8 @@ const gloveRow = {
   is_voucher: false,
   sell_online: true,
   fulfilment: "ship",
-  image_url: "https://cdn.example/glove.jpg",
+  image_urls: ["https://cdn.example/glove.jpg", "https://cdn.example/glove-back.jpg", "http://not-secure.example/x.jpg", "https://cdn.example/glove.jpg"],
+  listing_details: "Cabretta leather.\n\nFits true to size.",
   track_stock: true,
   stock_level: 3,
   variants: JSON.stringify([
@@ -162,7 +163,9 @@ test("a product is on the shelf once ticked for the website, priced from its che
       ["prod-book", "product", 15, "download", null, 0],
     ],
   );
-  assert.equal(items[0].image, "https://cdn.example/glove.jpg");
+  // Photos in order, the cover first; only https ones, each once.
+  assert.deepEqual(items[0].images, ["https://cdn.example/glove.jpg", "https://cdn.example/glove-back.jpg"]);
+  assert.equal(items[0].details, "Cabretta leather.\n\nFits true to size.");
 });
 
 test("variants are a list of named choices; a bad entry is dropped and a price must be a number", () => {

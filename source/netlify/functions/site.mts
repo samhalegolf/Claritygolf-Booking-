@@ -13,7 +13,9 @@ import { readSandboxAccount } from "./_shared/sandbox.mts";
 import { deliverEmail } from "./_shared/email-delivery.mts";
 import { db, readSettingsMap, setSetting } from "./_shared/settings-store.mts";
 import { cleanEmail, cleanString } from "./_shared/values.mts";
-import { BUSINESS_ONLY_PRESETS, HOME_PAGE_SLUG, SITE_PAGE_PRESETS, cleanPageSlug, sitePageFaqSchema, sitePageMeta } from "./_shared/site/document.mts";
+import type { BusinessTerminology } from "./_shared/business-terminology.mts";
+import { marketProfileFor } from "./_shared/market-profile.mts";
+import { BUSINESS_ONLY_PRESETS, HOME_PAGE_SLUG, SITE_PAGE_PRESETS, chooserCard, cleanPageSlug, fillSiteNames, sitePageFaqSchema, sitePageMeta, siteWordsFor } from "./_shared/site/document.mts";
 import { bringPictures, importSquarespaceSite, replacePictureUrls } from "./_shared/site/import-squarespace.mts";
 import {
   attachDomainToSite,
@@ -166,7 +168,11 @@ async function coachState(accountId: string, templates: readonly SiteTemplate[],
     coachName?: string;
     venueName?: string;
     contactEmail?: string;
+    terminology: BusinessTerminology;
+    market: { profileId: string };
   };
+  // Golf copy for a business whose booking messages are the golf ones; plain words for the rest.
+  const words = siteWordsFor(account.terminology, marketProfileFor(account.market.profileId).presentation.bookingMessages === "golf");
   return {
     business: {
       slug: identity.slug,
@@ -174,14 +180,15 @@ async function coachState(accountId: string, templates: readonly SiteTemplate[],
       coachName: cleanString(account.coachName, ""),
       venueName: cleanString(account.venueName, ""),
       email: cleanString(account.contactEmail, ""),
+      words,
     },
     site: siteView(site),
     pages: pages.map(pageView),
     domains: domains.map(domainView),
     dns: { cnameTarget: cnameTarget(), apexIp: NETLIFY_APEX_IPS[0] },
     customDomainsConfigured: customDomainsConfigured(),
-    templates: templates.map((template) => ({ id: template.id, label: template.label, summary: template.summary, preset: template.preset })),
-    presets: SITE_PAGE_PRESETS.filter((preset) => forBusiness || !BUSINESS_ONLY_PRESETS.includes(preset.id)).map((preset) => ({ id: preset.id, label: preset.label, summary: preset.summary })),
+    templates: templates.map((template) => ({ ...chooserCard(template, words), preset: template.preset })),
+    presets: SITE_PAGE_PRESETS.filter((preset) => forBusiness || !BUSINESS_ONLY_PRESETS.includes(preset.id)).map((preset) => chooserCard(preset, words)),
     // False for one of Clarity's own sites: no booking page, no shop.
     forBusiness,
   };
@@ -299,23 +306,23 @@ async function handlePublic(req: Request) {
 
   const settings = await readSettingsMap(accountId);
   const logo = settings.brandLogoPreview || "";
-  const account = coachAccountFromSettings(settings, accountId) as { businessName?: string };
+  const account = coachAccountFromSettings(settings, accountId) as { businessName?: string; coachName?: string };
   const business = {
     slug: identity.slug,
     name: cleanString(account.businessName, identity.businessName),
     logo: logo.startsWith("data:image/") && logo.length < 400_000 ? logo : "",
     showLogo: settings.brandShowLogo !== "false",
   };
+  // The site's text names the business by marker; the page leaves here with the names written in.
+  const filled = fillSiteNames({ settings: site.settings, page: site.page, pages: site.pages }, { business: business.name, staff: cleanString(account.coachName, "") });
   const assistant = chatAssistantFrom(settings);
   const body = {
-    settings: site.settings,
-    page: site.page,
-    pages: site.pages,
+    ...filled,
     business,
     // Whether the page shows the chat bubble, and how it says hello. What the coach told it stays on the server.
     assistant: { enabled: assistant.enabled, greeting: assistant.greeting },
     // What the edge writes into the served HTML for crawlers and link previews.
-    meta: { ...sitePageMeta({ page: site.page, business }), kind: site.page.kind, faqSchema: sitePageFaqSchema(site.page) },
+    meta: { ...sitePageMeta({ page: filled.page, business }), kind: filled.page.kind, faqSchema: sitePageFaqSchema(filled.page) },
   };
   return json(body, 200, {
     "Netlify-CDN-Cache-Control": `public, durable, max-age=${PUBLIC_CACHE_SECONDS}, stale-while-revalidate=${PUBLIC_STALE_SECONDS}`,
