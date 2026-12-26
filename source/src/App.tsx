@@ -226,7 +226,8 @@ import { computeInvoiceTotals, lineDiscountAmount } from "./modules/billing/invo
 import { cardRefundAmount, isClarityPayCardSale, keepTapToPayWarm, posMethodLabel } from "./modules/billing/terminal";
 import type { CouponIssueValues, CouponScanResult, VoucherRepairResult } from "./modules/billing/CouponsPanel";
 import type { VoucherAmountRule } from "./modules/billing/types";
-import type { ProductFormValues, StockAdjustInput } from "./modules/billing/ProductsPanel";
+import type { StockAdjustInput } from "./modules/billing/ProductsPanel";
+import { productValuesFrom, sendProductSave, type ProductFormValues } from "./modules/billing/productForm";
 import {
   presetRange,
   favouriteRange,
@@ -1872,6 +1873,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // and the settings sub-nav steps aside. Owned here rather than in the panel
   // because the sub-nav is drawn here.
   const [websiteEditing, setWebsiteEditing] = useState(false);
+  // A product the website editor's shop sent the coach to edit in the catalogue.
+  const [productToOpen, setProductToOpen] = useState("");
   const websiteFullPane = websiteEditing && settingsTab === "website";
   // The section last open in each menu, for the phone's swipe forward.
   const lastSettingsSectionRef = useRef<SettingsTab>("none");
@@ -9030,45 +9033,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   async function saveProduct(values: ProductFormValues) {
     const isUpdate = Boolean(values.id);
     try {
-      const response = await fetch(
-        isUpdate ? `/api/billing/products/${encodeURIComponent(values.id)}` : "/api/billing/products",
-        {
-          method: isUpdate ? "PUT" : "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          cache: "no-store",
-          body: JSON.stringify({
-            name: values.name,
-            description: values.description.trim(),
-            price: Math.max(0, Number(values.price) || 0),
-            costPrice: Math.max(0, Number(values.costPrice) || 0),
-            taxRate: clamp(Number(values.taxRate) || 0, 0, 100),
-            supplier: values.supplier.trim(),
-            sku: values.sku.trim(),
-            trackStock: values.trackStock,
-            isVoucher: values.isVoucher,
-            voucherItemId: values.isVoucher ? values.voucherItemId : "",
-            includesItemId: values.isVoucher ? "" : values.includesItemId,
-            voucherShowsValue: values.voucherShowsValue,
-            voucherExpiryMonths: values.isVoucher ? values.voucherExpiryMonths : 0,
-            sellOnline: values.sellOnline,
-            fulfilment: values.fulfilment,
-            imageUrl: values.imageUrl.trim(),
-            downloadFiles: values.downloadFiles,
-            variants: values.variants,
-            giftCardDesign: values.isVoucher ? values.giftCardDesign : null,
-            giftEmail: values.isVoucher ? values.giftEmail : null,
-            lowStockThreshold: Math.max(0, Number(values.lowStockThreshold) || 0),
-            // Ignored by the backend on an update - stock only moves through an
-            // adjustment or a sale.
-            stockLevel: isUpdate ? undefined : Math.round(Number(values.openingStock) || 0),
-            // Carried through from the row being edited. Hardcoding true here
-            // meant fixing a typo on a retired product quietly put it back on
-            // the till.
-            active: values.active,
-          }),
-        },
-      );
+      const response = await sendProductSave(values);
       if (response.status === 401) {
         setAuthStatus("guest");
         throw new Error(t("Admin login required"));
@@ -9087,38 +9052,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
 
   async function setProductActive(product: BillingCatalogItem, active: boolean) {
     try {
-      const response = await fetch(`/api/billing/products/${encodeURIComponent(product.id)}`, {
-        method: "PUT",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: product.name,
-          description: product.description,
-          price: product.price,
-          costPrice: product.costPrice || 0,
-          taxRate: product.taxRate,
-          supplier: product.supplier || "",
-          sku: product.sku || "",
-          trackStock: product.trackStock !== false,
-          isVoucher: product.isVoucher === true,
-          // The whole product goes back: the save replaces every field, and
-          // leaving these off used to wipe a voucher's setup, its place on the
-          // website store, its picture and its options on Retire or Restore.
-          voucherItemId: product.voucherItemId || "",
-          includesItemId: product.includesItemId || "",
-          voucherShowsValue: product.voucherShowsValue !== false,
-          voucherExpiryMonths: product.voucherExpiryMonths || 0,
-          sellOnline: product.sellOnline === true,
-          fulfilment: product.fulfilment || "collect",
-          imageUrl: product.imageUrl || "",
-          downloadFiles: product.downloadFiles || [],
-          variants: product.variants || [],
-          giftCardDesign: product.giftCardDesign || null,
-          giftEmail: product.giftEmail || null,
-          lowStockThreshold: product.lowStockThreshold || 0,
-          active,
-        }),
-      });
+      // The whole product goes back: the save replaces every field.
+      const response = await sendProductSave({ ...productValuesFrom(product), active });
       if (!response.ok) throw new Error(await readApiFailure(response, t("Could not update the item.")));
       const data = (await response.json()) as { product?: BillingCatalogItem };
       if (data.product) mergeCatalogItem(data.product);
@@ -16312,6 +16247,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
             openProfileTarget({ kind: "settings", tab: "services" }, `${terms.serviceSingular} types`)
           }
           onOpenGiftTemplates={() => setBillingSection("vouchers-templates")}
+          onOpenWebsite={() => {
+            setActiveView("settings");
+            setSettingsTab("website");
+            setWebsiteEditing(true);
+          }}
+          openProductId={productToOpen}
+          onOpenedProduct={() => setProductToOpen("")}
         />
       </Suspense>
     )}
@@ -18171,6 +18113,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                     brandShowLogo={brandSettings.showLogo}
                     editing={websiteEditing}
                     onEditingChange={setWebsiteEditing}
+                    onOpenProducts={(productId, view) => {
+                      setWebsiteEditing(false);
+                      setProductToOpen(productId);
+                      setActiveView("billing");
+                      setBillingSection(view === "new" ? "products-new" : "products-catalog");
+                      void fetchBillingProducts().catch(() => {});
+                    }}
                   />
                 </Suspense>
               ) : null}

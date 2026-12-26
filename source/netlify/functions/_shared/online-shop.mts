@@ -75,8 +75,10 @@ export type OnlineShopItem = {
   credits: number;
   /** A bundle's contents, as "5 × 1 Hour Lessons". */
   includes: string[];
-  /** A product's picture, or "". */
-  image: string;
+  /** A product's photos, in order: the first is the one on the shelf. */
+  images: string[];
+  /** The longer write-up on the product's own page, or "". */
+  details: string;
   /** How a product reaches its buyer. "" for a package or voucher: they go by email. */
   fulfilment: OnlineFulfilment | "";
   /** What a download comes as, for the shelf to say: ["PDF", "EPUB"]. Empty on anything else. */
@@ -120,6 +122,22 @@ export function cleanVariants(value: unknown): OnlineVariant[] {
     .filter((variant) => variant.name && !seen.has(variant.id) && seen.add(variant.id));
 }
 
+export const MAX_PRODUCT_PHOTOS = 8;
+
+/** The image_urls column, or anything the coach's form sends: https pictures the shop shows to strangers, in order. */
+export function cleanImageUrls(value: unknown): string[] {
+  const list = typeof value === "string" ? (() => { try { return JSON.parse(value); } catch { return []; } })() : value;
+  if (!Array.isArray(list)) return [];
+  const urls = list.map((entry) => text(entry, 600)).filter((url) => {
+    try {
+      return new URL(url).protocol === "https:";
+    } catch {
+      return false;
+    }
+  });
+  return [...new Set(urls)].slice(0, MAX_PRODUCT_PHOTOS);
+}
+
 export function cleanFulfilment(value: unknown): OnlineFulfilment {
   return ONLINE_FULFILMENTS.find((known) => known === value) ?? "collect";
 }
@@ -161,7 +179,8 @@ export function onlineShopItems(
       currency: item.currency,
       credits: item.credits,
       includes: item.includes,
-      image: "",
+      images: [] as string[],
+      details: "",
       fulfilment: "" as const,
       formats: [] as string[],
       variants: [],
@@ -191,7 +210,8 @@ export function onlineShopItems(
         currency: money,
         credits: 0,
         includes: [] as string[],
-        image: text(row.image_url, 600),
+        images: cleanImageUrls(row.image_urls),
+        details: text(row.listing_details, 4000),
         fulfilment: "" as const,
         formats: [] as string[],
         variants,
@@ -219,7 +239,8 @@ export function onlineShopItems(
         currency: money,
         credits: 0,
         includes: [] as string[],
-        image: text(row.image_url, 600),
+        images: cleanImageUrls(row.image_urls),
+        details: text(row.listing_details, 4000),
         fulfilment,
         formats,
         variants,

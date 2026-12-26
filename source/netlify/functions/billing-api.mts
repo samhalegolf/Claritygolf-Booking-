@@ -16,6 +16,7 @@ import {
   LESSON_ITEM_PREFIX,
   ONLINE_SHOP_SHIPPING_SETTING,
   cleanFulfilment,
+  cleanImageUrls,
   cleanVariants,
   onlineBuyerPersonId,
   onlineShopItems,
@@ -429,7 +430,8 @@ function cleanProductPayload(raw: Record<string, unknown>, accountId: string) {
       return wording ? JSON.stringify(wording) : null;
     })(),
     fulfilment: cleanFulfilment(raw?.fulfilment),
-    image_url: cleanHttpsUrl(raw?.imageUrl),
+    image_urls: cleanImageUrls(raw?.imageUrls),
+    listing_details: cleanString(raw?.listingDetails, "", 4000),
     // What a download hands over. Kept whatever the fulfilment says, so trying
     // "posted" on the form and coming back does not lose the uploads.
     download_files: cleanShopFiles(raw?.downloadFiles, accountId),
@@ -437,7 +439,8 @@ function cleanProductPayload(raw: Record<string, unknown>, accountId: string) {
   };
 }
 
-/** An https address or nothing: a picture the shop shows to strangers. */
+
+/** An https address or nothing. */
 function cleanHttpsUrl(value: unknown): string {
   const text = cleanString(value, "", 600);
   try {
@@ -476,7 +479,8 @@ function productRowToApi(row: Record<string, unknown>) {
     voucherExpiryMonths: Number(row.voucher_expiry_months) || 0,
     sellOnline: row.sell_online === true,
     fulfilment: cleanFulfilment(row.fulfilment),
-    imageUrl: String(row.image_url || ""),
+    imageUrls: cleanImageUrls(row.image_urls),
+    listingDetails: String(row.listing_details || ""),
     downloadFiles: cleanShopFiles(row.download_files, String(row.account_id ?? "")),
     variants: cleanVariants(row.variants),
     giftCardDesign: cleanOwnGiftCardDesign(row.gift_card_design),
@@ -8601,7 +8605,7 @@ async function readOnlineShop(accountId: string): Promise<OnlineShopState> {
     readServiceList(accountId),
     supabase("billing_products_services", {
       query:
-        `select=id,name,description,default_price,active,is_voucher,sell_online,fulfilment,image_url,download_files,account_id,variants,track_stock,stock_level,gift_card_design,voucher_item_id,voucher_shows_value` +
+        `select=id,name,description,default_price,active,is_voucher,sell_online,fulfilment,image_urls,listing_details,download_files,account_id,variants,track_stock,stock_level,gift_card_design,voucher_item_id,voucher_shows_value` +
         `&account_id=eq.${encodeFilter(accountId)}&sell_online=is.true`,
     }) as Promise<Array<Record<string, unknown>>>,
     resolveDefaultCurrency(accountId),

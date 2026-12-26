@@ -2121,3 +2121,90 @@ h3.site-heading {
     border-radius: 0;
   }
 }
+
+/* --- Shop: a product's own page ------------------------------------------- */
+
+/* A card's cover, pressed to open the product's page. */
+.site-shop-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.site-shop-card .site-shop-change {
+  align-self: flex-start;
+}
+
+.site-shop-item {
+  display: grid;
+  gap: 20px;
+}
+
+.site-shop-item > .site-shop-change {
+  justify-self: start;
+}
+
+.site-shop-item-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 32px;
+  align-items: start;
+}
+
+.site-shop-photos {
+  display: grid;
+  gap: 10px;
+}
+
+.site-shop-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--site-radius);
+  background: var(--site-surface);
+}
+
+.site-shop-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
+}
+
+.site-shop-thumbs button {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: calc(var(--site-radius) / 2);
+  background: none;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.site-shop-thumbs button.is-current {
+  border-color: var(--site-primary);
+}
+
+.site-shop-thumbs img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.site-shop-item-words {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.site-shop-item-words > p {
+  color: var(--site-muted);
+}
+
+.site-shop-item-words > .site-shop-item-details {
+  color: var(--site-text);
+  white-space: pre-line;
+}

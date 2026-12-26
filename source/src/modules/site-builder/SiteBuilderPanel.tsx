@@ -53,6 +53,7 @@ import { BlockContentFields, FooterInspector, HeaderInspector, PageInspector, Se
 import { SECTION_CATEGORIES, SECTION_LIBRARY, blockForChoice, type SectionChoice } from "./sectionLibrary";
 import { fetchSiteState, publishSite, saveSite, unpublishSite, type SavedSite, type SitePageView, type SiteState, type SiteView, importPictures, importSite } from "./siteApi";
 import { SitePreviewFrame } from "./SitePreviewFrame";
+import { ProductCatalogDoor } from "./ShopListingEditor";
 import { SiteRenderer, type PreviewLabels, type SiteEditorHooks, type SiteSelection } from "./SiteRenderer";
 import { bookingPageUrl } from "./siteTheme";
 import "./site-builder.css";
@@ -85,9 +86,11 @@ export type SiteBuilderPanelProps = {
   /** True while the editor has the whole pane. The page owns this so it can step the sub-nav aside. */
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
+  /** To the product catalogue, from the shop: one product open for editing, the catalogue, or a new product. Not for one of Clarity's own sites, which has no shop. */
+  onOpenProducts?: (productId: string, view: "catalog" | "new") => void;
 };
 
-export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, editing, onEditingChange }: SiteBuilderPanelProps) {
+export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, editing, onEditingChange, onOpenProducts }: SiteBuilderPanelProps) {
   const [state, setState] = useState<SiteState | null>(null);
   const [loadError, setLoadError] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -955,7 +958,9 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
                   </div>
                   {sectionTab === "content" ? (
                     <>
-                      <BlockContentFields block={selectedBlock} focusItem={canvasItem?.block === selectedBlock.id ? canvasItem.item : ""} onChange={(next) => updateBlock(selectedBlock.id, next)} pages={pageOptions} bookingHref={bookingHref} onError={onToast} />
+                      <ProductCatalogDoor.Provider value={onOpenProducts ? (productId, view) => confirmDiscard() && onOpenProducts(productId, view) : null}>
+                        <BlockContentFields block={selectedBlock} focusItem={canvasItem?.block === selectedBlock.id ? canvasItem.item : ""} onChange={(next) => updateBlock(selectedBlock.id, next)} pages={pageOptions} bookingHref={bookingHref} onError={onToast} />
+                      </ProductCatalogDoor.Provider>
                       <p className="site-field-help">
                         {t("Link to this section with")} <code>#{selectedBlock.id}</code>
                       </p>

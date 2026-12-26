@@ -8,13 +8,20 @@
 // confirmed with the server and the receipt shown: voucher codes, download
 // links, where it is being posted. The same goes out by email, so a buyer who
 // closes the tab has lost nothing.
+//
+// A card with photos or a write-up opens the product's own page: its photos,
+// what it says about itself, its options and the button to add it.
+//
+// In the website editor the shop is the coach's own view of it: everything
+// ticked to show on the store, whether or not the shop can take orders yet,
+// read again whenever a listing is changed.
 
 import { useEffect, useMemo, useState } from "react";
 
 import type { SiteShopBlock } from "../../../netlify/functions/_shared/site/document.mts";
 import { t } from "../../lib/i18n";
 import { GiftCardPreview, shopGiftCardText } from "../shared/GiftCardPreview";
-import { cancelShopOrder, confirmShopOrder, fetchShop, startShopCheckout, type ShopItem, type ShopOrder, type ShopShelf } from "./siteApi";
+import { SHOP_CHANGED_EVENT, cancelShopOrder, confirmShopOrder, fetchCoachShop, fetchShop, startShopCheckout, type ShopItem, type ShopOrder, type ShopShelf } from "./siteApi";
 import { addToCart, cartCount, readCart, setCartQuantity, writeCart, type CartLine } from "./siteCart";
 import { shopPageUrl } from "./siteTheme";
 import type { SiteBusiness } from "./SiteRenderer";
@@ -75,7 +82,12 @@ export function ShopBlock({
   const [shop, setShop] = useState<"loading" | "closed" | "error" | ShopShelf>("loading");
   const [cart, setCart] = useState<CartLine[]>(() => (preview ? [] : readCart(business.slug)));
   const [choice, setChoice] = useState<Record<string, string>>({});
-  const [stage, setStage] = useState<"shelf" | "cart" | "details">("shelf");
+  const [stage, setStage] = useState<"shelf" | "item" | "cart" | "details">("shelf");
+  // The product whose own page is open, and which of its photos is the big one.
+  const [viewing, setViewing] = useState("");
+  const [photo, setPhoto] = useState(0);
+  // Editor only: why the shop cannot take orders yet, while its shelf is drawn all the same.
+  const [blocker, setBlocker] = useState("");
   const [details, setDetails] = useState<Details>({ name: "", email: "", recipientName: "", message: "" });
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
@@ -87,13 +99,28 @@ export function ShopBlock({
   useEffect(() => {
     if (block.mode !== "cards" || !business.slug) return;
     let cancelled = false;
-    fetchShop(business.slug)
-      .then((data) => !cancelled && setShop(data.open ? data : "closed"))
-      .catch(() => !cancelled && setShop("error"));
+    const load = () => {
+      if (preview) {
+        fetchCoachShop()
+          .then((data) => {
+            if (cancelled) return;
+            setBlocker(data.blocker);
+            setShop({ open: true, items: data.items, currency: data.items[0]?.currency || "", shipping: data.shippingFee });
+          })
+          .catch(() => !cancelled && setShop("error"));
+        return;
+      }
+      fetchShop(business.slug)
+        .then((data) => !cancelled && setShop(data.open ? data : "closed"))
+        .catch(() => !cancelled && setShop("error"));
+    };
+    load();
+    if (preview) window.addEventListener(SHOP_CHANGED_EVENT, load);
     return () => {
       cancelled = true;
+      window.removeEventListener(SHOP_CHANGED_EVENT, load);
     };
-  }, [block.mode, business.slug]);
+  }, [block.mode, business.slug, preview]);
 
   // Back from Stripe: ask the server whether the order is paid, for a while.
   useEffect(() => {
@@ -214,6 +241,44 @@ export function ShopBlock({
   }
 
   const currency = shelf?.currency || "";
+  const viewed = stage === "item" ? shelf?.items.find((item) => item.id === viewing) || null : null;
+  const open = (item: ShopItem) => {
+    setViewing(item.id);
+    setPhoto(0);
+    setStage("item");
+  };
+
+  /** The option picker, price and button of one thing: the same on its card and on its own page. */
+  const buy = (entry: ShopItem) => {
+    const soldOut = entry.stock === 0;
+    const chosen = entry.variants.find((variant) => variant.id === (choice[entry.id] || entry.variants[0]?.id)) || null;
+    const price = chosen?.price ?? entry.price;
+    return (
+      <>
+        {entry.variants.length ? (
+          <label className="site-shop-variant">
+            <span>{t("Option")}</span>
+            <select value={chosen?.id || ""} onChange={(event) => setChoice({ ...choice, [entry.id]: event.target.value })}>
+              {entry.variants.map((variant) => (
+                <option key={variant.id} value={variant.id}>
+                  {variant.price !== null && variant.price !== entry.price ? `${variant.name} · ${money(variant.price, currency)}` : variant.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {chosen?.description ? <p className="site-shop-variant-detail">{chosen.description}</p> : null}
+        <span className="site-shop-price">{money(price, entry.currency || currency)}</span>
+        {soldOut ? (
+          <span className="site-shop-soldout">{t("Sold out")}</span>
+        ) : (
+          <button type="button" className="site-button is-primary" onClick={() => add(entry)} disabled={preview}>
+            {t("Add to cart")}
+          </button>
+        )}
+      </>
+    );
+  };
 
   return (
     <div className="site-shop-body">
@@ -221,6 +286,41 @@ export function ShopBlock({
       {shop === "loading" ? <div className="site-placeholder" /> : null}
       {shop === "closed" ? <p className="site-shop-note">{t("The shop is not open at the moment.")}</p> : null}
       {shop === "error" ? <p className="site-shop-note">{t("The shop is unavailable. Please try again shortly.")}</p> : null}
+      {preview && shelf && blocker === "nothing_for_sale" ? <p className="site-shop-note">{t("Nothing is on the store yet. Tick \"Show on your website store\" on a product and it shows here.")}</p> : null}
+      {preview && shelf && blocker === "card_payments" ? <p className="site-shop-note">{t("Only you see this for now: visitors see the shop once card payments are set up.")}</p> : null}
+
+      {viewed ? (
+        <div className="site-shop-item">
+          <button type="button" className="site-shop-change" onClick={() => setStage("shelf")}>
+            {t("Back to the shop")}
+          </button>
+          <div className="site-shop-item-body">
+            {viewed.images.length ? (
+              <div className="site-shop-photos">
+                <img className="site-shop-photo" src={viewed.images[photo] || viewed.images[0]} alt={viewed.name} />
+                {viewed.images.length > 1 ? (
+                  <div className="site-shop-thumbs">
+                    {viewed.images.map((url, index) => (
+                      <button type="button" key={url} className={index === photo ? "is-current" : undefined} aria-label={t("Photo {number}", { number: index + 1 })} onClick={() => setPhoto(index)}>
+                        <img src={url} alt="" loading="lazy" />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="site-shop-item-words">
+              <h3 className="site-heading">{viewed.name}</h3>
+              {itemDetail(viewed) ? <span className="site-shop-detail">{itemDetail(viewed)}</span> : null}
+              {viewed.description ? <p>{viewed.description}</p> : null}
+              {viewed.details.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean).map((paragraph, index) => (
+                <p className="site-shop-item-details" key={index}>{paragraph}</p>
+              ))}
+              {buy(viewed)}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {shelf && stage === "shelf" ? (
         <>
@@ -234,13 +334,18 @@ export function ShopBlock({
           ) : null}
           <div className="site-shop-grid">
             {shelf.items.map((entry) => {
-              const soldOut = entry.stock === 0;
-              const chosen = entry.variants.find((variant) => variant.id === (choice[entry.id] || entry.variants[0]?.id)) || null;
-              const price = chosen?.price ?? entry.price;
+              // Something more to see than the card shows: it opens its own page.
+              const hasPage = entry.images.length > 1 || Boolean(entry.details);
+              const price = (entry.variants.find((variant) => variant.id === (choice[entry.id] || entry.variants[0]?.id)) || null)?.price ?? entry.price;
+              const cover = entry.images[0] ? <img className="site-shop-image" src={entry.images[0]} alt="" loading="lazy" /> : null;
               return (
-                <div className={`site-shop-card${entry.image ? " has-image" : ""}`} key={entry.id}>
-                  {entry.image ? (
-                    <img className="site-shop-image" src={entry.image} alt="" loading="lazy" />
+                <div className={`site-shop-card${cover ? " has-image" : ""}`} key={entry.id}>
+                  {cover && hasPage ? (
+                    <button type="button" className="site-shop-open" aria-label={entry.name} onClick={() => open(entry)}>
+                      {cover}
+                    </button>
+                  ) : cover ? (
+                    cover
                   ) : entry.giftCard ? (
                     <GiftCardPreview
                       className="site-shop-gift-card"
@@ -252,27 +357,12 @@ export function ShopBlock({
                   <strong>{entry.name}</strong>
                   {itemDetail(entry) ? <span className="site-shop-detail">{itemDetail(entry)}</span> : null}
                   {entry.description ? <p>{entry.description}</p> : null}
-                  {entry.variants.length ? (
-                    <label className="site-shop-variant">
-                      <span>{t("Option")}</span>
-                      <select value={chosen?.id || ""} onChange={(event) => setChoice({ ...choice, [entry.id]: event.target.value })}>
-                        {entry.variants.map((variant) => (
-                          <option key={variant.id} value={variant.id}>
-                            {variant.price !== null && variant.price !== entry.price ? `${variant.name} · ${money(variant.price, currency)}` : variant.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
-                  {chosen?.description ? <p className="site-shop-variant-detail">{chosen.description}</p> : null}
-                  <span className="site-shop-price">{money(price, entry.currency || currency)}</span>
-                  {soldOut ? (
-                    <span className="site-shop-soldout">{t("Sold out")}</span>
-                  ) : (
-                    <button type="button" className="site-button is-primary" onClick={() => add(entry)} disabled={preview}>
-                      {t("Add to cart")}
+                  {hasPage ? (
+                    <button type="button" className="site-shop-change" onClick={() => open(entry)}>
+                      {t("See more")}
                     </button>
-                  )}
+                  ) : null}
+                  {buy(entry)}
                 </div>
               );
             })}
@@ -280,7 +370,7 @@ export function ShopBlock({
         </>
       ) : null}
 
-      {shelf && stage !== "shelf" ? (
+      {shelf && (stage === "cart" || stage === "details") ? (
         <form
           className="site-shop-form"
           onSubmit={(event) => {

@@ -212,7 +212,10 @@ export type ShopItem = {
   currency: string;
   credits: number;
   includes: string[];
-  image: string;
+  /** A product's photos, in order: the first is the one on the shelf. */
+  images: string[];
+  /** The longer write-up on the product's own page, or "". */
+  details: string;
   /** How a product reaches its buyer. "" for a package or voucher: they go by email. */
   fulfilment: "collect" | "ship" | "download" | "";
   /** What a download comes as: ["PDF", "EPUB"]. Empty on anything else. */
@@ -269,6 +272,9 @@ export async function cancelShopOrder(business: string, orderId: string): Promis
 
 /** Whether the shop can sell, and its shipping fee: Settings › Website edits the fee from the shop block. */
 export type CoachShop = { open: boolean; blocker: string; items: ShopItem[]; shippingFee: number };
+
+/** Told to the window when the coach changes what the shop sells, so a shop drawn in the editor reads it again. */
+export const SHOP_CHANGED_EVENT = "clarity:shop-changed";
 
 export async function fetchCoachShop(): Promise<CoachShop> {
   return readJson(await apiFetch("/api/billing/online-shop"));
