@@ -1,6 +1,7 @@
 // A business's site, as a stranger sees it.
 //
-// Reached at /<business>/site[/<page>] on Clarity's own hosts, and at the
+// Reached at /<business>/site[/<page>] on Clarity's own hosts (another of the
+// business's websites at /<business>/sites/<name>[/<page>]), and at the
 // root of any domain the business has verified and pointed here, where /
 // is the home page and /<page> any other. The page asks the server for the
 // published site and draws it with the same renderer the editor previews
@@ -49,12 +50,15 @@ function setMeta(name: string, content: string) {
 
 export default function PublicSitePage({
   business,
+  siteSlug = "",
   host,
   slug,
   bookingHouse = false,
   fallback,
 }: {
   business?: string;
+  /** Which of the business's websites, on Clarity's hosts: "" is its main one. */
+  siteSlug?: string;
   host?: string;
   slug: string;
   /** Clarity Booking's own site at the root of Clarity's hosts: its addresses are bookingHousePagePath's. */
@@ -71,8 +75,8 @@ export default function PublicSitePage({
 
   const pagePath = useCallback(
     (pageSlug: string) =>
-      bookingHouse ? bookingHousePagePath(pageSlug) : host ? customDomainPagePath(pageSlug) : publicSitePath(business || site?.business.slug || "", pageSlug),
-    [bookingHouse, host, business, site?.business.slug],
+      bookingHouse ? bookingHousePagePath(pageSlug) : host ? customDomainPagePath(pageSlug) : publicSitePath(business || site?.business.slug || "", pageSlug, siteSlug),
+    [bookingHouse, host, business, siteSlug, site?.business.slug],
   );
 
   useEffect(() => {
@@ -83,7 +87,7 @@ export default function PublicSitePage({
       setLoading(false);
       return;
     }
-    fetchPublicSite({ business, host, page: current })
+    fetchPublicSite({ business, site: siteSlug, host, page: current })
       .then((next) => {
         if (cancelled) return;
         setSite(next);
@@ -94,7 +98,7 @@ export default function PublicSitePage({
     return () => {
       cancelled = true;
     };
-  }, [business, host, current]);
+  }, [business, siteSlug, host, current]);
 
   // Back and Forward: the address decides the page, the same way the first load did.
   useEffect(() => {
@@ -129,7 +133,7 @@ export default function PublicSitePage({
   const openPopup = useCallback(
     (pageSlug: string) => {
       setPopup({ slug: pageSlug, site: null });
-      fetchPublicSite({ business, host, page: pageSlug })
+      fetchPublicSite({ business, site: siteSlug, host, page: pageSlug })
         .then((next) => setPopup((now) => (now?.slug === pageSlug ? { slug: pageSlug, site: next } : now)))
         // A page that will not load in the pop-up is opened the ordinary way.
         .catch(() => {
@@ -267,6 +271,7 @@ export default function PublicSitePage({
           greeting={site.assistant.greeting}
           theme={site.settings.theme}
           business={site.business.slug}
+          site={siteSlug}
           name={site.business.name}
           host={host}
           sitePage={chatSitePage}

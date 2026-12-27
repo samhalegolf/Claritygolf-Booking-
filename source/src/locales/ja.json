@@ -5845,5 +5845,21 @@
   "Photo {number}": "写真 {number}",
   "See more": "詳しく見る",
   "That product is no longer in your catalogue.": "その商品はカタログにありません。",
-  "Stock, tax and the rest: open in the product catalogue": "在庫、税などその他の項目: 商品カタログで開く"
+  "Stock, tax and the rest: open in the product catalogue": "在庫、税などその他の項目: 商品カタログで開く",
+  "your websites": "ウェブサイト",
+  "Main website": "メインのウェブサイト",
+  "Delete {name}? Its pages go for good, and anyone visiting its address finds nothing there.": "{name} を削除しますか？ページは完全に削除され、そのアドレスを訪れた人には何も表示されなくなります。",
+  "All websites": "すべてのウェブサイト",
+  "Websites": "ウェブサイト",
+  "Every website your business has. Each is its own site, with its own pages, address and domain. Open one to build it.": "ビジネスが持つすべてのウェブサイトです。それぞれが独立したサイトで、独自のページ、アドレス、ドメインを持ちます。開いて作成を始めましょう。",
+  "Draft, not published": "下書き（未公開）",
+  "Open the published site": "公開中のサイトを開く",
+  "Name and address": "名前とアドレス",
+  "Start building": "作成を始める",
+  "Delete website": "ウェブサイトを削除",
+  "Changing the address breaks links people already have to this website on Clarity's address. Its own domain keeps working.": "アドレスを変更すると、Clarityのアドレスでこのウェブサイトに張られている既存のリンクが使えなくなります。独自ドメインは引き続き使えます。",
+  "Name of the new website": "新しいウェブサイトの名前",
+  "Create website": "ウェブサイトを作成",
+  "New website": "新しいウェブサイト",
+  "You have {count} websites, which is the most a business can have.": "ウェブサイトは{count}件あり、1つのビジネスが持てる上限です。"
 }

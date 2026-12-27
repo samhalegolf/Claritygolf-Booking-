@@ -5845,5 +5845,21 @@
   "Photo {number}": "Bild {number}",
   "See more": "Se mer",
   "That product is no longer in your catalogue.": "Den produkten finns inte längre i din katalog.",
-  "Stock, tax and the rest: open in the product catalogue": "Lager, moms och resten: öppna i produktkatalogen"
+  "Stock, tax and the rest: open in the product catalogue": "Lager, moms och resten: öppna i produktkatalogen",
+  "your websites": "dina webbplatser",
+  "Main website": "Huvudwebbplats",
+  "Delete {name}? Its pages go for good, and anyone visiting its address finds nothing there.": "Ta bort {name}? Sidorna försvinner för gott, och den som besöker adressen hittar ingenting där.",
+  "All websites": "Alla webbplatser",
+  "Websites": "Webbplatser",
+  "Every website your business has. Each is its own site, with its own pages, address and domain. Open one to build it.": "Alla webbplatser som ditt företag har. Var och en är en egen webbplats med egna sidor, egen adress och egen domän. Öppna en för att bygga den.",
+  "Draft, not published": "Utkast, inte publicerad",
+  "Open the published site": "Öppna den publicerade webbplatsen",
+  "Name and address": "Namn och adress",
+  "Start building": "Börja bygga",
+  "Delete website": "Ta bort webbplats",
+  "Changing the address breaks links people already have to this website on Clarity's address. Its own domain keeps working.": "Om du ändrar adressen slutar länkar som folk redan har till den här webbplatsen på Claritys adress att fungera. Den egna domänen fungerar fortfarande.",
+  "Name of the new website": "Namn på den nya webbplatsen",
+  "Create website": "Skapa webbplats",
+  "New website": "Ny webbplats",
+  "You have {count} websites, which is the most a business can have.": "Du har {count} webbplatser, vilket är det mesta ett företag kan ha."
 }

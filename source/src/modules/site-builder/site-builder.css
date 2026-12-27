@@ -1211,3 +1211,79 @@
 .site-listing-foot .text-link-button {
   margin-right: auto;
 }
+
+/* --- The business's websites (WebsitesPanel) ---------------------------------
+   The list that opens before the builder, and the way back to it. */
+
+.site-websites {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-website {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--c-border-soft);
+  border-radius: var(--c-radius-card);
+  background: var(--c-surface);
+}
+
+.site-website-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.site-website-words {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.site-website-words strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.site-website-words em {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--c-text-soft);
+}
+
+.site-website-words code,
+.site-website-words small {
+  font-size: 13px;
+  color: var(--c-text-soft);
+  overflow-wrap: anywhere;
+}
+
+.site-website-settings {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--c-border-soft);
+}
+
+.site-website-settings .site-website-delete {
+  margin-left: auto;
+}
+
+.site-websites-back {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}

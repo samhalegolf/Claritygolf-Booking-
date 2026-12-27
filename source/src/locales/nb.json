@@ -5845,5 +5845,21 @@
   "Photo {number}": "Bilde {number}",
   "See more": "Se mer",
   "That product is no longer in your catalogue.": "Det produktet finnes ikke lenger i katalogen din.",
-  "Stock, tax and the rest: open in the product catalogue": "Lager, mva og resten: åpne i produktkatalogen"
+  "Stock, tax and the rest: open in the product catalogue": "Lager, mva og resten: åpne i produktkatalogen",
+  "your websites": "nettstedene dine",
+  "Main website": "Hovednettsted",
+  "Delete {name}? Its pages go for good, and anyone visiting its address finds nothing there.": "Slette {name}? Sidene forsvinner for godt, og alle som besøker adressen, finner ingenting der.",
+  "All websites": "Alle nettsteder",
+  "Websites": "Nettsteder",
+  "Every website your business has. Each is its own site, with its own pages, address and domain. Open one to build it.": "Alle nettstedene bedriften din har. Hvert er sitt eget nettsted med egne sider, adresse og domene. Åpne ett for å bygge det.",
+  "Draft, not published": "Utkast, ikke publisert",
+  "Open the published site": "Åpne det publiserte nettstedet",
+  "Name and address": "Navn og adresse",
+  "Start building": "Begynn å bygge",
+  "Delete website": "Slett nettsted",
+  "Changing the address breaks links people already have to this website on Clarity's address. Its own domain keeps working.": "Hvis du endrer adressen, slutter lenker folk allerede har til dette nettstedet på Claritys adresse å virke. Det egne domenet virker fortsatt.",
+  "Name of the new website": "Navn på det nye nettstedet",
+  "Create website": "Opprett nettsted",
+  "New website": "Nytt nettsted",
+  "You have {count} websites, which is the most a business can have.": "Du har {count} nettsteder, som er det meste en bedrift kan ha."
 }

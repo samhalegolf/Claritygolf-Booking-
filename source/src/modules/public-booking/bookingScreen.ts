@@ -61,11 +61,19 @@ export function publicHireBusiness(pathname = window.location.pathname) {
  * its home page and /<business>/site/<page> any other page. A business's own
  * domain serves the same pages from its root (customDomainPageSlug). A page's
  * address may be nested up to three parts deep ("articles/how-to-practice").
+ *
+ * A business may have more websites than its main one. Each of the others
+ * lives at /<business>/sites/<name>, its pages under that; `site` is that
+ * name, or "" for the main website.
  */
-export function publicSiteRoute(pathname = window.location.pathname): { business: string; slug: string } | null {
-  const [first = "", second = "", ...rest] = pathSegments(pathname);
-  if (!first || SCREEN_SEGMENTS.has(first) || second !== "site" || rest.length > MAX_SLUG_DEPTH) return null;
-  return { business: first, slug: rest.join("/") || "home" };
+export function publicSiteRoute(pathname = window.location.pathname): { business: string; site: string; slug: string } | null {
+  const [first = "", second = "", ...after] = pathSegments(pathname);
+  if (!first || SCREEN_SEGMENTS.has(first) || (second !== "site" && second !== "sites")) return null;
+  const site = second === "sites" ? after[0] || "" : "";
+  if (second === "sites" && !site) return null;
+  const rest = second === "sites" ? after.slice(1) : after;
+  if (rest.length > MAX_SLUG_DEPTH) return null;
+  return { business: first, site, slug: rest.join("/") || "home" };
 }
 
 /**

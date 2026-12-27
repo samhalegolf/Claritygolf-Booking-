@@ -30,7 +30,24 @@ export type SiteView = {
 
 export type SitePageView = SitePageMeta & { content: SitePageContent; isPublished: boolean; updatedAt: string };
 
+/** One of a business's websites, as the list of them shows it. */
+export type WebsiteSummary = {
+  id: string;
+  /** "" for a main website nobody has named. */
+  name: string;
+  /** The address part after /sites/; "" for the main website. */
+  slug: string;
+  isMain: boolean;
+  started: boolean;
+  isPublished: boolean;
+  publishedAt: string | null;
+  updatedAt: string | null;
+  domains: string[];
+};
+
 export type SiteState = {
+  /** Which of the business's websites this is. */
+  website: { id: string; name: string; slug: string; isMain: boolean };
   business: { slug: string; name: string; coachName: string; venueName: string; email: string; words: SiteWords };
   /** False for one of Clarity's own sites: it has no booking page and no shop, so the editor offers neither. */
   forBusiness: boolean;
@@ -82,6 +99,36 @@ export type SiteEditorTarget = {
 
 const COACH_TARGET: SiteEditorTarget = { base: "/api/site", query: "", send: (input, init) => apiFetch(input, init) };
 let editorTarget: SiteEditorTarget = COACH_TARGET;
+
+/**
+ * Point the coach's editor at one of their websites, before it mounts. ""
+ * is the main website, which is also where picture uploads from outside the
+ * editor (a product photo, the gift card) are sent.
+ */
+export function setCoachWebsite(websiteId: string) {
+  editorTarget = { ...COACH_TARGET, query: websiteId ? `website=${encodeURIComponent(websiteId)}` : "" };
+}
+
+// --- The business's websites (the list before the editor) ----------------------
+//
+// The coach's own business, always: Clarity's own sites are listed by Studio.
+
+export async function fetchWebsites(): Promise<{ sites: WebsiteSummary[]; limit: number; businessSlug: string }> {
+  return readJson(await apiFetch("/api/site/sites"));
+}
+
+export async function createWebsite(name: string): Promise<WebsiteSummary> {
+  return (await readJson<{ site: WebsiteSummary }>(await apiFetch("/api/site/sites", jsonInit("POST", { name })))).site;
+}
+
+/** Rename a website; `slug` changes the address of one that is not the main website. */
+export async function updateWebsite(id: string, changes: { name: string; slug?: string }): Promise<WebsiteSummary> {
+  return (await readJson<{ site: WebsiteSummary }>(await apiFetch(`/api/site/sites?website=${encodeURIComponent(id)}`, jsonInit("PUT", changes)))).site;
+}
+
+export async function deleteWebsite(id: string): Promise<void> {
+  await readJson(await apiFetch(`/api/site/sites?website=${encodeURIComponent(id)}`, { method: "DELETE" }));
+}
 
 /** Point the editor somewhere other than the signed-in coach's own site. Studio's host page does this once, before the editor mounts. */
 export function setSiteEditorTarget(target: SiteEditorTarget | null) {
@@ -173,10 +220,13 @@ export async function sendChatPreview(input: { session: string; message: string;
   return readJson(await apiFetch("/api/chat", jsonInit("POST", { ...input, preview: true })));
 }
 
-export async function fetchPublicSite(query: { host?: string; business?: string; page: string }): Promise<PublicSite> {
+export async function fetchPublicSite(query: { host?: string; business?: string; site?: string; page: string }): Promise<PublicSite> {
   const params = new URLSearchParams();
-  if (query.business) params.set("business", query.business);
-  else if (query.host) params.set("host", query.host);
+  if (query.business) {
+    params.set("business", query.business);
+    // One of the business's other websites; its main one needs no name.
+    if (query.site) params.set("site", query.site);
+  } else if (query.host) params.set("host", query.host);
   params.set("page", query.page);
   const response = await fetch(`/api/site/public?${params.toString()}`, { credentials: "omit" });
   return readJson(response);
@@ -192,7 +242,7 @@ export async function sendSiteForm(input: { business: string; page: string; name
  * token the last reply came with (empty for a new conversation). Same-origin
  * credentials, so a player signed in to their portal is known without a code.
  */
-export async function sendChatMessage(input: { business: string; host?: string; session: string; message: string }): Promise<{ session: string; reply: string; verified: boolean }> {
+export async function sendChatMessage(input: { business: string; site?: string; host?: string; session: string; message: string }): Promise<{ session: string; reply: string; verified: boolean }> {
   return readJson(await fetch("/api/chat", { credentials: "same-origin", ...jsonInit("POST", input) }));
 }
 

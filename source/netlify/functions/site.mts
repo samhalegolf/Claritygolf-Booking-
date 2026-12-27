@@ -29,10 +29,19 @@ import {
 } from "./_shared/site/domains.mts";
 import { sweepUnusedSiteImages, uploadSiteImage } from "./_shared/site/media.mts";
 import {
-  accountIdForHostname,
   claimSiteDomain,
+  createSite,
+  deleteSite,
   deleteSiteDomain,
+  findSite,
   listSiteDomains,
+  listSites,
+  mainSiteId,
+  MAX_SITES,
+  cleanSiteSlug,
+  siteForHostname,
+  siteIdForSlug,
+  updateSite,
   listSitePages,
   markSiteFormMessageEmailed,
   publishSite,
@@ -47,6 +56,7 @@ import {
   type SiteDomainRecord,
   type SitePageRecord,
   type SiteRecord,
+  type SiteSummary,
 } from "./_shared/site/store.mts";
 import { HOUSE_SITE_ROLES, listHouseAccounts, readHouseAccount, requireStudioAdmin, type HouseAccount } from "./_shared/site/house.mts";
 import { HOUSE_SITE_TEMPLATES } from "./_shared/site/house-templates.mts";
@@ -57,6 +67,13 @@ import { SITE_TEMPLATES, houseSiteTemplate, type SiteTemplate } from "./_shared/
  *
  * The coach's routes, all behind their own login (owners and admins only --
  * this is the business's public face):
+ *
+ *   GET    /api/site/sites             every website the business has
+ *   POST   /api/site/sites             add a website             { name }
+ *   PUT    /api/site/sites?website=    rename it, change its address   { name, slug }
+ *   DELETE /api/site/sites?website=    delete it (never the main one)
+ *
+ * and, for one website, named by ?website=<id> (the main one when absent):
  *
  *   GET    /api/site                   the draft site, its pages, domains, what to start from
  *   PUT    /api/site/site              save the whole draft       { settings, pages, live? }
@@ -82,7 +99,7 @@ import { SITE_TEMPLATES, houseSiteTemplate, type SiteTemplate } from "./_shared/
  * And the strangers' routes. The read is cached at the CDN and purged on
  * publish; the form is never cached:
  *
- *   GET    /api/site/public?host=  |  ?business=   [&page=<slug>]   one published page
+ *   GET    /api/site/public?host=  |  ?business= [&site=<slug>]   [&page=<slug>]   one published page
  *   POST   /api/site/public/form                                     a message from the contact form
  *
  * The pages are drawn by the browser (src/modules/site-builder), which is
@@ -155,11 +172,12 @@ function pageView(page: SitePageRecord) {
   };
 }
 
-async function coachState(accountId: string, templates: readonly SiteTemplate[], forBusiness: boolean) {
+async function coachState(accountId: string, website: SiteSummary, templates: readonly SiteTemplate[], forBusiness: boolean) {
+  const siteId = website.id;
   const [site, pages, domains, settings, identity] = await Promise.all([
-    readSite(accountId),
-    listSitePages(accountId),
-    listSiteDomains(accountId),
+    readSite(accountId, siteId),
+    listSitePages(accountId, siteId),
+    listSiteDomains(accountId, siteId),
     readSettingsMap(accountId),
     readAccountIdentity(accountId),
   ]);
@@ -182,7 +200,10 @@ async function coachState(accountId: string, templates: readonly SiteTemplate[],
       email: cleanString(account.contactEmail, ""),
       words,
     },
-    site: siteView(site),
+    // Which of the business's websites this is, and the address part it is served under ("" for the main one).
+    website: { id: website.id, name: website.name, slug: website.slug, isMain: website.isMain },
+    // A website with no pages yet is not started: the editor offers the templates.
+    site: pages.length ? siteView(site) : null,
     pages: pages.map(pageView),
     domains: domains.map(domainView),
     dns: { cnameTarget: cnameTarget(), apexIp: NETLIFY_APEX_IPS[0] },
@@ -199,22 +220,32 @@ async function coachState(accountId: string, templates: readonly SiteTemplate[],
  * own hosts, or by the hostname on the business's own domain (only once that
  * domain is live). Nothing for neither.
  */
-async function resolvePublicBusiness(req: Request, business: string, hostParam: string): Promise<{ accountId: string; slug: string; businessName: string } | null> {
+async function resolvePublicBusiness(
+  req: Request,
+  business: string,
+  hostParam: string,
+  siteParam = "",
+): Promise<{ accountId: string; siteId: string; siteSlug: string; slug: string; businessName: string } | null> {
   const host = cleanString(hostParam || req.headers.get("host") || "", "", 253)
     .toLowerCase()
     .replace(/:\d+$/, "");
   if (business) {
     const account = await resolvePublicAccount(business);
-    if (account) return { accountId: account.id, slug: account.slug || business, businessName: account.businessName };
+    if (account) {
+      // /<business>/sites/<name> is one of its other websites; without a name, the main one.
+      const siteSlug = cleanSiteSlug(siteParam);
+      const siteId = await siteIdForSlug(account.id, siteSlug);
+      return siteId ? { accountId: account.id, siteId, siteSlug, slug: account.slug || business, businessName: account.businessName } : null;
+    }
     // One of Clarity's own sites: no booking page, but a site like any other.
     const house = await readHouseAccount(business);
-    return house ? { accountId: house.id, slug: house.slug, businessName: house.name } : null;
+    return house ? { accountId: house.id, siteId: mainSiteId(house.id), siteSlug: "", slug: house.slug, businessName: house.name } : null;
   }
   if (!host) return null;
-  const accountId = await accountIdForHostname(host);
-  if (!accountId) return null;
-  const identity = await readAccountIdentity(accountId);
-  return { accountId, slug: identity.slug, businessName: identity.businessName };
+  const found = await siteForHostname(host);
+  if (!found) return null;
+  const identity = await readAccountIdentity(found.accountId);
+  return { ...found, siteSlug: "", slug: identity.slug, businessName: identity.businessName };
 }
 
 /** The honeypot and the caps are the whole of the spam defence: a form, not a fortress. */
@@ -274,7 +305,7 @@ async function handleSitemap(req: Request) {
   const url = new URL(req.url);
   const host = cleanString(url.searchParams.get("host"), "", 253).toLowerCase();
   const resolved = await resolvePublicBusiness(req, "", host);
-  const site = resolved ? await readPublishedSite(resolved.accountId, HOME_PAGE_SLUG) : null;
+  const site = resolved ? await readPublishedSite(resolved.accountId, resolved.siteId, HOME_PAGE_SLUG) : null;
   if (!resolved || !site) return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain" } });
   const origin = `https://${host}`;
   const entries = site.pages
@@ -295,12 +326,17 @@ async function handleSitemap(req: Request) {
 async function handlePublic(req: Request) {
   const url = new URL(req.url);
   const slug = cleanPageSlug(url.searchParams.get("page"), "home");
-  const resolved = await resolvePublicBusiness(req, cleanString(url.searchParams.get("business"), "", 120), cleanString(url.searchParams.get("host"), "", 253));
+  const resolved = await resolvePublicBusiness(
+    req,
+    cleanString(url.searchParams.get("business"), "", 120),
+    cleanString(url.searchParams.get("host"), "", 253),
+    cleanString(url.searchParams.get("site"), "", 60),
+  );
   if (!resolved) return json({ error: "not_found", message: "There is no page at this address." }, 404);
   const accountId = resolved.accountId;
   const identity = { slug: resolved.slug, businessName: resolved.businessName };
 
-  const site = await readPublishedSite(accountId, slug);
+  const site = await readPublishedSite(accountId, resolved.siteId, slug);
   if (!site) return json({ error: "not_published", message: "This site is not published yet." }, 404);
   if (!site.page) return json({ error: "no_page", message: "There is no page at this address." }, 404);
 
@@ -368,36 +404,37 @@ async function checkDomain(accountId: string, id: string) {
  * end here; they differ only in who is asking and which account they may
  * name. Null for an action this does not know.
  */
-async function editorAction(accountId: string, action: string, req: Request, url: URL, templates: readonly SiteTemplate[], forBusiness: boolean): Promise<Response | null> {
-  if (!action && req.method === "GET") return json(await coachState(accountId, templates, forBusiness));
+async function editorAction(accountId: string, website: SiteSummary, action: string, req: Request, url: URL, templates: readonly SiteTemplate[], forBusiness: boolean): Promise<Response | null> {
+  const siteId = website.id;
+  if (!action && req.method === "GET") return json(await coachState(accountId, website, templates, forBusiness));
 
   // Save, the way Squarespace saves: with `live`, a site that is already
   // public takes the changes at once. A site that has never been published
   // only keeps them, until the first Publish makes it public.
   if (action === "site" && req.method === "PUT") {
     const body = await readBody(req);
-    const saved = await saveSite(accountId, { settings: body.settings, pages: body.pages }, lastSeen(body));
+    const saved = await saveSite(accountId, siteId, { settings: body.settings, pages: body.pages }, lastSeen(body));
     await sweepUnusedSiteImages(accountId, await siteImageUrlsInUse(accountId));
     if (body.live === true && saved.site.publishedSettings) {
-      await publishSite(accountId, saved.site.updatedAt);
+      await publishSite(accountId, siteId, saved.site.updatedAt);
       await purgePublicSite(accountId);
-      const [site, pages] = await Promise.all([readSite(accountId), listSitePages(accountId)]);
+      const [site, pages] = await Promise.all([readSite(accountId, siteId), listSitePages(accountId, siteId)]);
       return json({ site: siteView(site), pages: pages.map(pageView) });
     }
     return json({ site: siteView(saved.site), pages: saved.pages.map(pageView) });
   }
 
   if (action === "publish" && req.method === "POST") {
-    if (!(await publishSite(accountId, lastSeen(await readBody(req))))) return json({ error: "not_found", message: "Save the site before publishing it." }, 404);
+    if (!(await publishSite(accountId, siteId, lastSeen(await readBody(req))))) return json({ error: "not_found", message: "Save the site before publishing it." }, 404);
     await purgePublicSite(accountId);
-    const [site, pages] = await Promise.all([readSite(accountId), listSitePages(accountId)]);
+    const [site, pages] = await Promise.all([readSite(accountId, siteId), listSitePages(accountId, siteId)]);
     return json({ site: siteView(site), pages: pages.map(pageView) });
   }
 
   if (action === "unpublish" && req.method === "POST") {
-    if (!(await unpublishSite(accountId))) return json({ error: "not_found", message: "There is no site to take down." }, 404);
+    if (!(await unpublishSite(accountId, siteId))) return json({ error: "not_found", message: "There is no site to take down." }, 404);
     await purgePublicSite(accountId);
-    const [site, pages] = await Promise.all([readSite(accountId), listSitePages(accountId)]);
+    const [site, pages] = await Promise.all([readSite(accountId, siteId), listSitePages(accountId, siteId)]);
     return json({ site: siteView(site), pages: pages.map(pageView) });
   }
 
@@ -412,13 +449,13 @@ async function editorAction(accountId: string, action: string, req: Request, url
   // published until the coach presses Publish.
   if (action === "import" && req.method === "POST") {
     const body = await readBody(req);
-    const current = await readSite(accountId);
+    const current = await readSite(accountId, siteId);
     const imported = await importSquarespaceSite({
       url: cleanString(body.url, "", 300),
       preset: cleanString(body.preset, "", 40) || current?.settings.theme.preset || "classic",
       bookingSlug: (await readAccountIdentity(accountId)).slug,
     });
-    const saved = await saveSite(accountId, { settings: imported.settings, pages: imported.pages }, lastSeen(body));
+    const saved = await saveSite(accountId, siteId, { settings: imported.settings, pages: imported.pages }, lastSeen(body));
     return json({ site: siteView(saved.site), pages: saved.pages.map(pageView), pictures: imported.pictures, report: imported.report });
   }
 
@@ -429,9 +466,9 @@ async function editorAction(accountId: string, action: string, req: Request, url
     const body = await readBody(req);
     const urls = (Array.isArray(body.urls) ? body.urls : []).map((url) => cleanString(url, "", 600)).filter(Boolean).slice(0, 8);
     const brought = await bringPictures(urls, async (type, dataBase64) => (await uploadSiteImage(accountId, { type, dataBase64 })).url);
-    const [site, pages] = await Promise.all([readSite(accountId), listSitePages(accountId)]);
+    const [site, pages] = await Promise.all([readSite(accountId, siteId), listSitePages(accountId, siteId)]);
     if (!site) return json({ error: "not_found", message: "Save the site before bringing its pictures over." }, 404);
-    const saved = await saveSite(accountId, {
+    const saved = await saveSite(accountId, siteId, {
       settings: site.settings,
       pages: pages.map((page) => ({ ...page, content: replacePictureUrls(page.content, brought.moved) })),
     });
@@ -478,13 +515,14 @@ async function editorAction(accountId: string, action: string, req: Request, url
     }
     const body = await readBody(req);
     const hostname = cleanHostname(body.hostname);
-    const domain = await claimSiteDomain(accountId, hostname);
+    const domain = await claimSiteDomain(accountId, siteId, hostname);
     return json({ domain: domainView(domain) }, 201);
   }
 
   if (action === "domains/check" && req.method === "POST") {
     const body = await readBody(req);
-    const domain = await checkDomain(accountId, cleanString(body.id, "", 80));
+    const id = cleanString(body.id, "", 80);
+    const domain = (await readSiteDomain(accountId, id))?.siteId === siteId ? await checkDomain(accountId, id) : null;
     if (!domain) return json({ error: "not_found", message: "That domain is no longer listed. Refresh and try again." }, 404);
     return json({ domain: domainView(domain) });
   }
@@ -492,7 +530,7 @@ async function editorAction(accountId: string, action: string, req: Request, url
   if (action === "domains" && req.method === "DELETE") {
     const id = cleanString(url.searchParams.get("id"), "", 80);
     const domain = await readSiteDomain(accountId, id);
-    if (!domain) return json({ error: "not_found", message: "That domain is no longer listed. Refresh and try again." }, 404);
+    if (!domain || domain.siteId !== siteId) return json({ error: "not_found", message: "That domain is no longer listed. Refresh and try again." }, 404);
     if (domain.status === "active") {
       try {
         await detachDomainFromSite(domain.hostname);
@@ -501,6 +539,44 @@ async function editorAction(accountId: string, action: string, req: Request, url
       }
     }
     await deleteSiteDomain(accountId, id);
+    await purgePublicSite(accountId);
+    return json({ ok: true });
+  }
+  return null;
+}
+
+/**
+ * The list of a business's websites, and adding, renaming and deleting one.
+ * Null for anything else.
+ */
+async function websitesAction(accountId: string, req: Request, url: URL): Promise<Response | null> {
+  const websiteId = cleanString(url.searchParams.get("website"), "", 80);
+  if (req.method === "GET") {
+    const [sites, identity] = await Promise.all([listSites(accountId), readAccountIdentity(accountId)]);
+    return json({ sites, limit: MAX_SITES, businessSlug: identity.slug });
+  }
+  if (req.method === "POST") return json({ site: await createSite(accountId, (await readBody(req)).name) }, 201);
+  if (req.method === "PUT") {
+    const body = await readBody(req);
+    const site = await updateSite(accountId, websiteId || mainSiteId(accountId), { name: body.name, slug: body.slug });
+    await purgePublicSite(accountId);
+    return json({ site });
+  }
+  if (req.method === "DELETE") {
+    const site = await findSite(accountId, websiteId);
+    if (!site) return json({ error: "not_found", message: "That website is no longer here." }, 404);
+    if (site.isMain) return json({ error: "invalid", message: "The main website cannot be deleted. You can take it down instead." }, 400);
+    // Its live domains stop pointing here before it goes.
+    for (const domain of await listSiteDomains(accountId, site.id)) {
+      if (domain.status !== "active") continue;
+      try {
+        await detachDomainFromSite(domain.hostname);
+      } catch (error) {
+        console.error("site_domain:detach_failed", domain.hostname, error);
+      }
+    }
+    await deleteSite(accountId, site.id);
+    await sweepUnusedSiteImages(accountId, await siteImageUrlsInUse(accountId));
     await purgePublicSite(accountId);
     return json({ ok: true });
   }
@@ -520,7 +596,7 @@ async function houseSitesView() {
   const houses = await listHouseAccounts();
   return Promise.all(
     houses.map(async (house) => {
-      const [site, domains] = await Promise.all([readSite(house.id), listSiteDomains(house.id)]);
+      const [site, domains] = await Promise.all([readSite(house.id, mainSiteId(house.id)), listSiteDomains(house.id, mainSiteId(house.id))]);
       return {
         id: house.id,
         slug: house.slug,
@@ -559,14 +635,20 @@ export default async function handler(req: Request) {
       if (!action && !siteParam && req.method === "GET") return json({ sites: await houseSitesView() });
       const house = await readHouseAccount(siteParam);
       if (!house) return json({ error: "not_found", message: "That is not one of Clarity's sites." }, 404);
-      return (await editorAction(house.id, action, req, url, houseTemplates(house), false)) || json({ error: "not_found" }, 404);
+      // One of Clarity's own sites is one site: its account's main one.
+      const website = (await findSite(house.id, mainSiteId(house.id)))!;
+      return (await editorAction(house.id, website, action, req, url, houseTemplates(house), false)) || json({ error: "not_found" }, 404);
     }
 
     const actor = await requireCoachActor(req);
     if (!actor.isAdmin) {
       return json({ error: "forbidden", message: "Only the business owner or an admin can edit the website." }, 403);
     }
-    return (await editorAction(actor.accountId, action, req, url, SITE_TEMPLATES, true)) || json({ error: "not_found" }, 404);
+    if (action === "sites") return (await websitesAction(actor.accountId, req, url)) || json({ error: "method_not_allowed" }, 405);
+    // The website the call is about must be one of the asker's own; without one named, the main site.
+    const website = await findSite(actor.accountId, cleanString(url.searchParams.get("website"), "", 80) || mainSiteId(actor.accountId));
+    if (!website) return json({ error: "site_not_found", message: "That website is no longer here. Go back to your websites and try again." }, 404);
+    return (await editorAction(actor.accountId, website, action, req, url, SITE_TEMPLATES, true)) || json({ error: "not_found" }, 404);
   } catch (error) {
     const status = Number((error as { status?: unknown })?.status);
     const httpStatus = Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500;

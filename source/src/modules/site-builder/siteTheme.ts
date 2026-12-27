@@ -161,9 +161,13 @@ export function shopPageUrl(businessSlug: string): string {
   return url.toString();
 }
 
-/** Where a published page can be seen on Clarity's own address. */
-export function publicSitePath(businessSlug: string, pageSlug = HOME_PAGE_SLUG): string {
-  return pageSlug === HOME_PAGE_SLUG ? `/${businessSlug}/site` : `/${businessSlug}/site/${pageSlug}`;
+/**
+ * Where a published page can be seen on Clarity's own address. `siteSlug`
+ * names one of the business's other websites; "" is its main one.
+ */
+export function publicSitePath(businessSlug: string, pageSlug = HOME_PAGE_SLUG, siteSlug = ""): string {
+  const base = siteSlug ? `/${businessSlug}/sites/${siteSlug}` : `/${businessSlug}/site`;
+  return pageSlug === HOME_PAGE_SLUG ? base : `${base}/${pageSlug}`;
 }
 
 /** Where a page lives on the business's own domain: the root, or one segment. */

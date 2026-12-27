@@ -36,10 +36,17 @@ function siteRequest(url: URL): { query: URLSearchParams; slug: string } | null 
     const slug = parts.join("/") || "home";
     return { query: new URLSearchParams({ host: url.hostname, page: slug }), slug };
   }
-  const [business = "", second = "", ...rest] = parts;
-  if (!business || SCREEN_SEGMENTS.has(business) || second !== "site" || rest.length > MAX_SLUG_DEPTH) return null;
+  // /<business>/site is the business's main website; /<business>/sites/<name> another of its websites.
+  const [business = "", second = "", ...after] = parts;
+  if (!business || SCREEN_SEGMENTS.has(business) || (second !== "site" && second !== "sites")) return null;
+  const site = second === "sites" ? after[0] || "" : "";
+  if (second === "sites" && !site) return null;
+  const rest = second === "sites" ? after.slice(1) : after;
+  if (rest.length > MAX_SLUG_DEPTH) return null;
   const slug = rest.join("/") || "home";
-  return { query: new URLSearchParams({ business, page: slug }), slug };
+  const query = new URLSearchParams({ business, page: slug });
+  if (site) query.set("site", site);
+  return { query, slug };
 }
 
 function escapeHtml(value: string): string {

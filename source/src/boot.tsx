@@ -71,7 +71,7 @@ import { t } from "./lib/i18n";
 // no login, no booking widget and no Clarity home page to fall through to.
 const customDomainHost = isClarityHost(window.location.hostname) ? "" : window.location.hostname;
 // The same site on Clarity's own hosts, at /<business>/site[/<page>].
-const siteRoute = customDomainHost ? { business: "", slug: customDomainPageSlug() } : publicSiteRoute();
+const siteRoute = customDomainHost ? { business: "", site: "", slug: customDomainPageSlug() } : publicSiteRoute();
 const publicSite = Boolean(customDomainHost || siteRoute);
 
 // The booking embed is public by design -- it is the widget clients book
@@ -234,7 +234,7 @@ function Root() {
   if (publicSite) {
     return (
       <Suspense fallback={<Loading size="screen" label="" />}>
-        <PublicSitePage business={siteRoute?.business || undefined} host={customDomainHost || undefined} slug={siteRoute?.slug ?? "home"} />
+        <PublicSitePage business={siteRoute?.business || undefined} siteSlug={siteRoute?.site || ""} host={customDomainHost || undefined} slug={siteRoute?.slug ?? "home"} />
       </Suspense>
     );
   }

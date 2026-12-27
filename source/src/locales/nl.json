@@ -5845,5 +5845,21 @@
   "Photo {number}": "Foto {number}",
   "See more": "Meer bekijken",
   "That product is no longer in your catalogue.": "Dat product staat niet meer in je catalogus.",
-  "Stock, tax and the rest: open in the product catalogue": "Voorraad, btw en de rest: openen in de productcatalogus"
+  "Stock, tax and the rest: open in the product catalogue": "Voorraad, btw en de rest: openen in de productcatalogus",
+  "your websites": "je websites",
+  "Main website": "Hoofdwebsite",
+  "Delete {name}? Its pages go for good, and anyone visiting its address finds nothing there.": "{name} verwijderen? De pagina's zijn dan voorgoed weg en wie het adres bezoekt, vindt er niets.",
+  "All websites": "Alle websites",
+  "Websites": "Websites",
+  "Every website your business has. Each is its own site, with its own pages, address and domain. Open one to build it.": "Alle websites van je bedrijf. Elke website staat op zichzelf, met eigen pagina's, een eigen adres en een eigen domein. Open er een om eraan te bouwen.",
+  "Draft, not published": "Concept, niet gepubliceerd",
+  "Open the published site": "Gepubliceerde site openen",
+  "Name and address": "Naam en adres",
+  "Start building": "Beginnen met bouwen",
+  "Delete website": "Website verwijderen",
+  "Changing the address breaks links people already have to this website on Clarity's address. Its own domain keeps working.": "Als je het adres wijzigt, werken links die mensen al hebben naar deze website op het adres van Clarity niet meer. Het eigen domein blijft werken.",
+  "Name of the new website": "Naam van de nieuwe website",
+  "Create website": "Website maken",
+  "New website": "Nieuwe website",
+  "You have {count} websites, which is the most a business can have.": "Je hebt {count} websites, het maximum voor een bedrijf."
 }

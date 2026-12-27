@@ -5845,5 +5845,21 @@
   "Photo {number}": "Zdjęcie {number}",
   "See more": "Zobacz więcej",
   "That product is no longer in your catalogue.": "Tego produktu nie ma już w Twoim katalogu.",
-  "Stock, tax and the rest: open in the product catalogue": "Stan magazynowy, podatek i reszta: otwórz w katalogu produktów"
+  "Stock, tax and the rest: open in the product catalogue": "Stan magazynowy, podatek i reszta: otwórz w katalogu produktów",
+  "your websites": "Twoje strony internetowe",
+  "Main website": "Strona główna firmy",
+  "Delete {name}? Its pages go for good, and anyone visiting its address finds nothing there.": "Usunąć {name}? Jej podstrony znikną na dobre, a każdy, kto wejdzie pod jej adres, nic tam nie znajdzie.",
+  "All websites": "Wszystkie strony internetowe",
+  "Websites": "Strony internetowe",
+  "Every website your business has. Each is its own site, with its own pages, address and domain. Open one to build it.": "Wszystkie strony internetowe Twojej firmy. Każda jest osobną witryną z własnymi podstronami, adresem i domeną. Otwórz jedną, aby ją budować.",
+  "Draft, not published": "Wersja robocza, nieopublikowana",
+  "Open the published site": "Otwórz opublikowaną stronę",
+  "Name and address": "Nazwa i adres",
+  "Start building": "Zacznij budować",
+  "Delete website": "Usuń stronę internetową",
+  "Changing the address breaks links people already have to this website on Clarity's address. Its own domain keeps working.": "Zmiana adresu zepsuje linki, które ludzie już mają do tej strony pod adresem Clarity. Jej własna domena będzie działać dalej.",
+  "Name of the new website": "Nazwa nowej strony internetowej",
+  "Create website": "Utwórz stronę internetową",
+  "New website": "Nowa strona internetowa",
+  "You have {count} websites, which is the most a business can have.": "Masz {count} stron internetowych, czyli tyle, ile firma może mieć najwięcej."
 }
