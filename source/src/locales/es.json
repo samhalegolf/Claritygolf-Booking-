@@ -5845,5 +5845,21 @@
   "Photo {number}": "Foto {number}",
   "See more": "Ver más",
   "That product is no longer in your catalogue.": "Ese producto ya no está en tu catálogo.",
-  "Stock, tax and the rest: open in the product catalogue": "Existencias, impuestos y lo demás: abrir en el catálogo de productos"
+  "Stock, tax and the rest: open in the product catalogue": "Existencias, impuestos y lo demás: abrir en el catálogo de productos",
+  "your websites": "tus sitios web",
+  "Main website": "Sitio web principal",
+  "Delete {name}? Its pages go for good, and anyone visiting its address finds nothing there.": "¿Eliminar {name}? Sus páginas se pierden para siempre y quien visite su dirección no encontrará nada.",
+  "All websites": "Todos los sitios web",
+  "Websites": "Sitios web",
+  "Every website your business has. Each is its own site, with its own pages, address and domain. Open one to build it.": "Todos los sitios web de tu negocio. Cada uno es un sitio propio, con sus páginas, su dirección y su dominio. Abre uno para construirlo.",
+  "Draft, not published": "Borrador, sin publicar",
+  "Open the published site": "Abrir el sitio publicado",
+  "Name and address": "Nombre y dirección",
+  "Start building": "Empezar a construir",
+  "Delete website": "Eliminar sitio web",
+  "Changing the address breaks links people already have to this website on Clarity's address. Its own domain keeps working.": "Cambiar la dirección rompe los enlaces que la gente ya tiene a este sitio en la dirección de Clarity. Su propio dominio sigue funcionando.",
+  "Name of the new website": "Nombre del nuevo sitio web",
+  "Create website": "Crear sitio web",
+  "New website": "Nuevo sitio web",
+  "You have {count} websites, which is the most a business can have.": "Tienes {count} sitios web, el máximo que puede tener un negocio."
 }

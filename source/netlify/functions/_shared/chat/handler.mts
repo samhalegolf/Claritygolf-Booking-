@@ -30,7 +30,7 @@ import { coachObject, loadCatalog, locationObject, serviceObject, type Catalog }
 import { playerSessionTokenFromRequest } from "../session-tokens.mts";
 import { readSettingsMap } from "../settings-store.mts";
 import { HOME_PAGE_SLUG, type SitePage } from "../site/document.mts";
-import { accountIdForHostname, listPublishedPages } from "../site/store.mts";
+import { cleanSiteSlug, listPublishedPages, mainSiteId, siteForHostname, siteIdForSlug } from "../site/store.mts";
 import { cleanEmail, cleanString, env } from "../values.mts";
 import { listChatDocuments, readChatDocuments } from "./documents.mts";
 import { answer, type BusinessFacts, type CreateMessage } from "./engine.mts";
@@ -70,13 +70,17 @@ async function resolveBusiness(req: Request, body: Record<string, unknown>) {
   const business = cleanString(body.business, "", 120);
   if (business) {
     const account = await resolvePublicAccount(business);
-    return account ? { accountId: account.id, slug: account.slug || business, host: "" } : null;
+    if (!account) return null;
+    // The website the chat is on: one of the business's others when named, else its main one.
+    const siteSlug = cleanSiteSlug(body.site);
+    const siteId = await siteIdForSlug(account.id, siteSlug);
+    return siteId ? { accountId: account.id, siteId, siteSlug, slug: account.slug || business, host: "" } : null;
   }
   const host = cleanString(body.host || req.headers.get("host") || "", "", 253).toLowerCase().replace(/:\d+$/, "");
-  const accountId = host ? await accountIdForHostname(host) : "";
-  if (!accountId) return null;
-  const account = await resolvePublicAccount(accountId);
-  return account ? { accountId: account.id, slug: account.slug || accountId, host } : null;
+  const found = host ? await siteForHostname(host) : null;
+  if (!found) return null;
+  const account = await resolvePublicAccount(found.accountId);
+  return account ? { accountId: account.id, siteId: found.siteId, siteSlug: "", slug: account.slug || found.accountId, host } : null;
 }
 
 /** The coach's own business, for a preview. Null for anyone who is not signed in as one of its admins. */
@@ -84,15 +88,16 @@ async function resolveOwnBusiness(req: Request) {
   const actor = await requireCoachActor(req).catch(() => null);
   if (!actor?.isAdmin) return null;
   const account = await resolvePublicAccount(actor.accountId);
-  return { accountId: actor.accountId, slug: account?.slug || actor.accountId, host: "" };
+  return { accountId: actor.accountId, siteId: mainSiteId(actor.accountId), siteSlug: "", slug: account?.slug || actor.accountId, host: "" };
 }
 
-type SiteAddress = { origin: string; slug: string; host: string };
+type SiteAddress = { origin: string; slug: string; host: string; siteSlug?: string };
 
 /** Where a page of the site is read: on the business's own domain, or its site on Clarity's. */
 function pageAddress(pageSlug: string, site: SiteAddress) {
   const home = pageSlug === HOME_PAGE_SLUG;
-  return site.host ? `https://${site.host}${home ? "/" : `/${pageSlug}`}` : `${site.origin}/${site.slug}/site${home ? "" : `/${pageSlug}`}`;
+  if (site.host) return `https://${site.host}${home ? "/" : `/${pageSlug}`}`;
+  return `${site.origin}/${site.slug}/${site.siteSlug ? `sites/${site.siteSlug}` : "site"}${home ? "" : `/${pageSlug}`}`;
 }
 
 /** The site's published articles as the assistant searches them, each with the address it is read at. */
@@ -219,7 +224,7 @@ export async function handleChatRequest(req: Request, netlifyContext: { ip?: str
   if (!business) {
     return preview ? refuse(401, "unauthorized", "Sign in to try the chat.") : refuse(404, "not_found", "There is no chat at this address.");
   }
-  const { accountId, slug, host } = business;
+  const { accountId, siteId, siteSlug, slug, host } = business;
   const settings = await readSettingsMap(accountId);
   const saved = chatAssistantFrom(settings);
   if (!preview && !saved.enabled) return refuse(404, "chat_off", "There is no chat at this address.");
@@ -269,11 +274,11 @@ export async function handleChatRequest(req: Request, netlifyContext: { ip?: str
     const catalog = () => (catalogPromise ||= loadCatalog(accountId, true));
     const [loaded, pages, documents] = await Promise.all([
       catalog(),
-      listPublishedPages(accountId),
+      listPublishedPages(accountId, siteId),
       listChatDocuments(accountId),
     ]);
     const account = coachAccountFromSettings(settings, accountId) as Record<string, any>;
-    const address = { origin: new URL(req.url).origin, slug, host };
+    const address = { origin: new URL(req.url).origin, slug, host, siteSlug };
     const articles = articleSources(pages, address);
     const facts = businessFacts(
       loaded,

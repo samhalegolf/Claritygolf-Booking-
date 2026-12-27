@@ -39,16 +39,24 @@ test("public booking service fallback keeps legacy main services and excludes ex
 });
 
 test("a business's website is /<business>/site and its pages sit under it", () => {
-  assert.deepEqual(publicSiteRoute("/riverside/site"), { business: "riverside", slug: "home" });
-  assert.deepEqual(publicSiteRoute("/Riverside/Site/"), { business: "riverside", slug: "home" });
-  assert.deepEqual(publicSiteRoute("/riverside/site/about"), { business: "riverside", slug: "about" });
+  assert.deepEqual(publicSiteRoute("/riverside/site"), { business: "riverside", site: "", slug: "home" });
+  assert.deepEqual(publicSiteRoute("/Riverside/Site/"), { business: "riverside", site: "", slug: "home" });
+  assert.deepEqual(publicSiteRoute("/riverside/site/about"), { business: "riverside", site: "", slug: "about" });
   assert.equal(publicSiteRoute("/riverside"), null);
   assert.equal(publicSiteRoute("/riverside/shop"), null);
-  assert.deepEqual(publicSiteRoute("/riverside/site/articles/how-to-practice"), { business: "riverside", slug: "articles/how-to-practice" }, "a nested address is one page");
-  assert.deepEqual(publicSiteRoute("/riverside/site/videos/v/flow"), { business: "riverside", slug: "videos/v/flow" });
+  assert.deepEqual(publicSiteRoute("/riverside/site/articles/how-to-practice"), { business: "riverside", site: "", slug: "articles/how-to-practice" }, "a nested address is one page");
+  assert.deepEqual(publicSiteRoute("/riverside/site/videos/v/flow"), { business: "riverside", site: "", slug: "videos/v/flow" });
   assert.equal(publicSiteRoute("/riverside/site/a/b/c/d"), null, "four parts deep is no page");
   assert.equal(publicSiteRoute("/group-lessons/site"), null, "a booking screen is not a business");
   assert.equal(publicSiteRoute("/"), null);
+});
+
+test("another of a business's websites is /<business>/sites/<name>", () => {
+  assert.deepEqual(publicSiteRoute("/riverside/sites/juniors"), { business: "riverside", site: "juniors", slug: "home" });
+  assert.deepEqual(publicSiteRoute("/riverside/sites/juniors/about"), { business: "riverside", site: "juniors", slug: "about" });
+  assert.deepEqual(publicSiteRoute("/riverside/sites/juniors/articles/how-to-practice"), { business: "riverside", site: "juniors", slug: "articles/how-to-practice" });
+  assert.equal(publicSiteRoute("/riverside/sites"), null, "no name, no site");
+  assert.equal(publicSiteRoute("/riverside/sites/juniors/a/b/c/d"), null);
 });
 
 test("on a business's own domain the root is home and a path of up to three parts is a page", () => {

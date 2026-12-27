@@ -51,7 +51,7 @@ export function DomainPanel({
   const [hostname, setHostname] = useState("");
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
-  const clarityUrl = `${window.location.origin}${publicSitePath(state.business.slug)}`;
+  const clarityUrl = `${window.location.origin}${publicSitePath(state.business.slug, undefined, state.website.slug)}`;
 
   async function run(id: string, work: () => Promise<void>) {
     setBusyId(id);

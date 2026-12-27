@@ -53,7 +53,7 @@ import {
 } from "./domains.mts";
 import { siteMediaPathFromUrl, siteMediaUrl, sweepUnusedSiteImages, uploadSiteImage } from "./media.mts";
 import { cleanReturnPath } from "../../public-shop.mts";
-import { accountIdForHostname, claimSiteDomain, listSitePages, markSiteFormMessageEmailed, publishSite, readPublishedSite, readSite, saveSite, saveSiteFormMessage, siteImageUrlsInUse } from "./store.mts";
+import { cleanSiteSlug, claimSiteDomain, createSite, deleteSite, listSitePages, listSites, markSiteFormMessageEmailed, publishSite, readPublishedSite, readSite, saveSite, saveSiteFormMessage, siteForHostname, siteImageUrlsInUse, updateSite } from "./store.mts";
 
 // --- Pages and their content ------------------------------------------------
 
@@ -728,18 +728,22 @@ test("every site read and write names its business in the statement itself", asy
       return [{ id: "page-home", slug: "home", title: "Home", kind: "page", in_nav: true, sort_order: 0, document: { blocks: [] }, published_document: null, published_at: null, updated_at: now }];
     }
     if (text.startsWith("SELECT id FROM site_pages")) return [{ id: "page-home" }];
+    if (text.startsWith("INSERT INTO sites")) return [{ id: values[1] }];
+    // A second website exists only for the business that made it.
+    if (text.startsWith("UPDATE sites SET document")) return values[0] === "riverside" && values[1] === "site-juniors" ? [{ id: "site-juniors" }] : [];
     return [];
   });
   try {
-    assert.equal(await readSite(""), null, "no business, no read");
-    assert.deepEqual(await listSitePages(""), []);
+    assert.equal(await readSite("", ""), null, "no business, no read");
+    assert.equal(await readSite("riverside", ""), null, "no site, no read");
+    assert.deepEqual(await listSitePages("", ""), []);
     assert.equal(issued.length, 0);
 
-    const site = await readSite("riverside");
+    const site = await readSite("riverside", "riverside");
     assert.ok(site);
-    assert.match(issued[0].text, /FROM sites WHERE account_id = \$1/);
+    assert.match(issued[0].text, /FROM sites WHERE account_id = \$1 AND id = \$2/);
 
-    await saveSite("riverside", {
+    await saveSite("riverside", "riverside", {
       settings: {},
       pages: [
         { id: "page-home", slug: "home", title: "Home", content: { blocks: [{ type: "divider" }] } },
@@ -747,31 +751,40 @@ test("every site read and write names its business in the statement itself", asy
       ],
     });
     const writes = issued.filter((statement) => /INSERT INTO|DELETE FROM|UPDATE site_pages/.test(statement.text));
-    assert.match(writes[0].text, /INSERT INTO sites/);
-    assert.equal(writes[0].values[0], "riverside");
+    assert.match(writes[0].text, /INSERT INTO sites/, "the main site is made by its first save");
+    assert.deepEqual(writes[0].values.slice(0, 2), ["riverside", "riverside"]);
     // Rows that are going leave first (or, published, step off their address
     // and lose their draft), and rows that stay step off their addresses, so
     // a replaced or reordered site never trips the unique address.
-    assert.match(writes[1].text, /DELETE FROM site_pages WHERE account_id = \$1 AND NOT \(id = ANY\(\$2::text\[\]\)\) AND published_document IS NULL/);
+    assert.match(writes[1].text, /DELETE FROM site_pages WHERE account_id = \$1 AND site_id = \$3 AND NOT \(id = ANY\(\$2::text\[\]\)\) AND published_document IS NULL/);
     assert.equal(writes[1].values[0], "riverside");
-    assert.match(writes[2].text, /UPDATE site_pages SET document = NULL, slug = '~' \|\| id, updated_at = NOW\(\) WHERE account_id = \$1 AND NOT \(id = ANY/);
+    assert.match(writes[2].text, /UPDATE site_pages SET document = NULL, slug = '~' \|\| id, updated_at = NOW\(\) WHERE account_id = \$1 AND site_id = \$3 AND NOT \(id = ANY/);
     assert.equal(writes[2].values[0], "riverside");
     assert.match(writes[3].text, /UPDATE site_pages SET slug = '~' \|\| id WHERE account_id = \$1 AND id = ANY/);
     assert.deepEqual(writes[3].values, ["riverside", ["page-home"]]);
     assert.match(writes[4].text, /INSERT INTO site_pages/);
     assert.equal(writes[4].values[0], "page-home", "an existing page keeps its id");
     assert.equal(writes[4].values[1], "riverside");
+    assert.equal(writes[4].values[8], "riverside", "and belongs to the site being saved");
     assert.match(String(writes[5].values[0]), /^page-/, "a new page gets an id");
     assert.equal(writes[5].values[2], "about", "and a cleaned address");
     assert.ok(issued.some((statement) => statement.text === "COMMIT"));
     assert.ok(!issued.some((statement) => statement.text.startsWith("SELECT updated_at FROM sites")), "no last-seen time, no check");
 
-    await assert.rejects(() => saveSite("riverside", { settings: {}, pages: [{ slug: "about", title: "About" }] }), /home page cannot be removed/);
+    await assert.rejects(() => saveSite("riverside", "riverside", { settings: {}, pages: [{ slug: "about", title: "About" }] }), /home page cannot be removed/);
     await assert.rejects(
-      () => saveSite("riverside", { settings: {}, pages: [{ slug: "home", title: "Home" }, { slug: "x", title: "" }, { slug: "x", title: "" }] }),
+      () => saveSite("riverside", "riverside", { settings: {}, pages: [{ slug: "home", title: "Home" }, { slug: "x", title: "" }, { slug: "x", title: "" }] }),
       /Two pages have the address/,
     );
-    await assert.rejects(() => saveSite("", { settings: {}, pages: [] }), /accountId is required/);
+    await assert.rejects(() => saveSite("", "riverside", { settings: {}, pages: [] }), /accountId and siteId are required/);
+
+    // Another website is saved onto its own row, never made by a save, and never another business's.
+    const home = [{ slug: "home", title: "Home", content: {} }];
+    issued.length = 0;
+    await saveSite("riverside", "site-juniors", { settings: {}, pages: home });
+    assert.ok(!issued.some((statement) => statement.text.startsWith("INSERT INTO sites")));
+    assert.equal(issued.find((statement) => statement.text.startsWith("INSERT INTO site_pages"))?.values[8], "site-juniors");
+    await assert.rejects(() => saveSite("other-club", "site-juniors", { settings: {}, pages: home }), (error: any) => error?.status === 404);
   } finally {
     setDatabaseForTests(null);
   }
@@ -784,7 +797,11 @@ test("a save or publish from a copy older than the saved site is refused; pages 
     if (text.startsWith("SELECT document, published_document, published_at, updated_at FROM sites")) {
       return [{ document: { theme: {} }, published_document: null, published_at: null, updated_at: savedAt }];
     }
-    if (text.startsWith("UPDATE sites SET published_document = document")) return [{ account_id: "riverside" }];
+    if (text.startsWith("UPDATE sites SET published_document = document")) return [{ id: "riverside" }];
+    if (text.startsWith("INSERT INTO sites")) return [{ id: "riverside" }];
+    if (text.startsWith("SELECT id, slug, title")) {
+      return [{ id: "page-home", slug: "home", title: "Home", kind: "page", in_nav: true, sort_order: 0, document: { blocks: [] }, published_document: null, published_at: null, updated_at: savedAt }];
+    }
     if (text.startsWith("SELECT document, published_document FROM site_pages")) {
       return [
         { document: { blocks: [{ type: "image", image: { url: "https://cdn.example/draft.jpg", alt: "" } }] }, published_document: null },
@@ -802,16 +819,16 @@ test("a save or publish from a copy older than the saved site is refused; pages 
   });
   try {
     const pages = [{ slug: "home", title: "Home", content: {} }];
-    await assert.rejects(() => saveSite("riverside", { settings: {}, pages }, "2026-11-01T01:00:00.000Z"), /changed since you opened it/);
+    await assert.rejects(() => saveSite("riverside", "riverside", { settings: {}, pages }, "2026-11-01T01:00:00.000Z"), /changed since you opened it/);
     assert.ok(issued.some((statement) => statement.text === "ROLLBACK"), "nothing is written");
     assert.ok(!issued.some((statement) => statement.text.startsWith("INSERT INTO")));
-    await saveSite("riverside", { settings: {}, pages }, savedAt.toISOString());
+    await saveSite("riverside", "riverside", { settings: {}, pages }, savedAt.toISOString());
     assert.ok(issued.some((statement) => statement.text.startsWith("INSERT INTO sites")), "the same time goes through");
 
-    await assert.rejects(() => publishSite("riverside", "2026-11-01T01:00:00.000Z"), /changed since you opened it/);
-    assert.ok(!issued.some((statement) => statement.text.startsWith("DELETE FROM site_pages WHERE account_id = $1 AND document IS NULL")));
-    assert.equal(await publishSite("riverside", savedAt.toISOString()), true);
-    const gone = issued.findIndex((statement) => statement.text.startsWith("DELETE FROM site_pages WHERE account_id = $1 AND document IS NULL"));
+    await assert.rejects(() => publishSite("riverside", "riverside", "2026-11-01T01:00:00.000Z"), /changed since you opened it/);
+    assert.ok(!issued.some((statement) => statement.text.startsWith("DELETE FROM site_pages WHERE account_id = $1 AND site_id = $2 AND document IS NULL")));
+    assert.equal(await publishSite("riverside", "riverside", savedAt.toISOString()), true);
+    const gone = issued.findIndex((statement) => statement.text.startsWith("DELETE FROM site_pages WHERE account_id = $1 AND site_id = $2 AND document IS NULL"));
     const published = issued.findIndex((statement) => statement.text.startsWith("UPDATE site_pages SET published_document = document"));
     assert.ok(gone >= 0 && gone < published, "a page the draft dropped goes before the rest is published");
 
@@ -837,8 +854,8 @@ test("the public read serves the published copy only, with each page's published
     if (text.startsWith("SELECT document, published_document")) {
       return [{ document: { theme: { preset: "slate" } }, published_document: { theme: { preset: "fairway" } }, published_at: now, updated_at: now }];
     }
-    if (text.includes("WHERE account_id = $1 AND published_document IS NOT NULL")) {
-      assert.equal(values[0], "riverside");
+    if (text.includes("WHERE account_id = $1 AND site_id = $2 AND published_document IS NOT NULL")) {
+      assert.deepEqual(values, ["riverside", "riverside"]);
       return [
         { id: "p1", slug: "home-renamed-in-draft", title: "Draft title", kind: "page", in_nav: true, sort_order: 0, published_document: { slug: "home", title: "Home", kind: "page", inNav: true, sortOrder: 0, blocks: [] } },
         { id: "p2", slug: "tips", title: "Tips", kind: "article", in_nav: false, sort_order: 1, published_document: { slug: "tips", title: "Tips", kind: "article", inNav: false, sortOrder: 1, summary: "S", date: "2026-10-01", blocks: [] } },
@@ -848,7 +865,7 @@ test("the public read serves the published copy only, with each page's published
     return [];
   });
   try {
-    const home = await readPublishedSite("riverside", "");
+    const home = await readPublishedSite("riverside", "riverside", "");
     assert.ok(home);
     assert.equal(home.settings.theme.preset, "fairway", "the published theme, not the draft");
     assert.equal(home.page?.slug, "home", "the published address wins over the draft's");
@@ -862,7 +879,7 @@ test("the public read serves the published copy only, with each page's published
       ],
       "a copy from before meta rode along falls back to the columns",
     );
-    const missing = await readPublishedSite("riverside", "nowhere");
+    const missing = await readPublishedSite("riverside", "riverside", "nowhere");
     assert.equal(missing?.page, null);
   } finally {
     setDatabaseForTests(null);
@@ -872,29 +889,75 @@ test("the public read serves the published copy only, with each page's published
 test("a hostname only answers for a business once it is live, and cannot be claimed twice", async () => {
   const issued = fakeDatabase((text, values) => {
     if (text.includes("FROM site_domains WHERE hostname = $1 AND status = 'active'")) {
-      return values[0] === "www.live.example" ? [{ account_id: "riverside" }] : [];
+      return values[0] === "www.live.example" ? [{ account_id: "riverside", site_id: "site-juniors" }] : [];
     }
     if (text.includes("FROM site_domains WHERE hostname = $1")) {
-      return values[0] === "www.live.example" ? [{ id: "domain-1", account_id: "riverside", hostname: "www.live.example", verification_token: "t", status: "active", created_at: now }] : [];
+      return values[0] === "www.live.example" ? [{ id: "domain-1", account_id: "riverside", site_id: "site-juniors", hostname: "www.live.example", verification_token: "t", status: "active", created_at: now }] : [];
     }
     if (text.startsWith("INSERT INTO site_domains")) {
-      return [{ id: values[0], account_id: values[1], hostname: values[2], verification_token: values[3], status: "pending", created_at: now }];
+      return [{ id: values[0], account_id: values[1], site_id: values[2], hostname: values[3], verification_token: values[4], status: "pending", created_at: now }];
     }
     return [];
   });
   try {
-    assert.equal(await accountIdForHostname("www.live.example"), "riverside");
-    assert.equal(await accountIdForHostname("www.pending.example"), "");
-    assert.equal(await accountIdForHostname(""), "");
+    assert.deepEqual(await siteForHostname("www.live.example"), { accountId: "riverside", siteId: "site-juniors" }, "a hostname names one website of one business");
+    assert.equal(await siteForHostname("www.pending.example"), null);
+    assert.equal(await siteForHostname(""), null);
 
-    const mine = await claimSiteDomain("riverside", "www.live.example");
+    const mine = await claimSiteDomain("riverside", "site-juniors", "www.live.example");
     assert.equal(mine.id, "domain-1", "claiming your own domain again is the same domain");
-    await assert.rejects(() => claimSiteDomain("other-club", "www.live.example"), (error: any) => error?.status === 409);
-    const fresh = await claimSiteDomain("other-club", "www.new.example");
+    await assert.rejects(() => claimSiteDomain("riverside", "riverside", "www.live.example"), /another of your websites/, "one hostname, one website");
+    await assert.rejects(() => claimSiteDomain("other-club", "other-club", "www.live.example"), (error: any) => error?.status === 409);
+    const fresh = await claimSiteDomain("other-club", "other-club", "www.new.example");
     assert.equal(fresh.accountId, "other-club");
+    assert.equal(fresh.siteId, "other-club");
     assert.equal(fresh.status, "pending");
     assert.ok(fresh.verificationToken.length >= 20);
     assert.ok(issued.every((statement) => !statement.text.includes("site_domains") || statement.text.includes("account_id") || statement.text.includes("hostname = $1")));
+  } finally {
+    setDatabaseForTests(null);
+  }
+});
+
+test("a business has a main website and may add more, up to the limit", async () => {
+  const extra = { id: "site-juniors", name: "Juniors", slug: "juniors", published_at: null, updated_at: now, is_published: false, started: false };
+  let rowsNow: unknown[] = [];
+  const issued = fakeDatabase((text, values) => {
+    if (text.startsWith("SELECT id, name, slug, published_at")) return values[0] === "riverside" ? rowsNow : [];
+    if (text.startsWith("SELECT site_id, hostname FROM site_domains")) return [{ site_id: "site-juniors", hostname: "juniors.example" }];
+    if (text.startsWith("SELECT slug FROM sites")) return [{ slug: "" }, { slug: "juniors" }];
+    if (text.startsWith("DELETE FROM sites")) return [{ id: values[1] }];
+    return [];
+  });
+  try {
+    assert.deepEqual(
+      (await listSites("riverside")).map((site) => [site.id, site.isMain, site.started]),
+      [["riverside", true, false]],
+      "the main website is always listed, even before it is started",
+    );
+
+    rowsNow = [extra, { ...extra, id: "riverside", name: "", slug: "", is_published: true, started: true }];
+    const sites = await listSites("riverside");
+    assert.deepEqual(sites.map((site) => site.id), ["riverside", "site-juniors"], "the main website first");
+    assert.deepEqual(sites[1].domains, ["juniors.example"]);
+    assert.deepEqual(sites[0].domains, []);
+
+    assert.equal(cleanSiteSlug("  The Juniors' Academy! "), "the-juniors-academy");
+    await assert.rejects(() => createSite("riverside", "   "), /Give the website a name/);
+    await createSite("riverside", "Juniors");
+    const made = issued.find((statement) => statement.text.startsWith("INSERT INTO sites"));
+    assert.match(String(made?.values[0]), /^site-/);
+    assert.deepEqual(made?.values.slice(1), ["riverside", "Juniors", "juniors-2"], "a taken address gets a number");
+
+    await assert.rejects(() => updateSite("riverside", "site-juniors", { name: "Juniors", slug: "!!" }), /Give the website an address/);
+    await assert.rejects(() => updateSite("other-club", "site-juniors", { name: "Mine now" }), (error: any) => error?.status === 404, "not another business's website");
+
+    assert.equal(await deleteSite("riverside", "riverside"), false, "the main website cannot be deleted");
+    assert.equal(await deleteSite("riverside", "site-juniors"), true);
+    assert.ok(issued.some((statement) => statement.text.startsWith("DELETE FROM site_domains WHERE account_id = $1 AND site_id = $2")), "its domains go with it");
+
+    rowsNow = Array.from({ length: 10 }, (_, index) => ({ ...extra, id: index ? `site-${index}` : "riverside", slug: index ? `s${index}` : "" }));
+    await assert.rejects(() => createSite("riverside", "One more"), /up to 10 websites/);
   } finally {
     setDatabaseForTests(null);
   }

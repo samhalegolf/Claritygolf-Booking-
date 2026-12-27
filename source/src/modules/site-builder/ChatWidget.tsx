@@ -18,6 +18,7 @@ export function ChatWidget({
   greeting: ownGreeting,
   theme,
   business,
+  site = "",
   name,
   host,
   sitePage,
@@ -25,6 +26,8 @@ export function ChatWidget({
   greeting: string;
   theme: SiteTheme;
   business: string;
+  /** Which of the business's websites the chat is on: "" is its main one. */
+  site?: string;
   /** The business's name: the chat is its own, and says so at the top. */
   name: string;
   host?: string;
@@ -32,8 +35,8 @@ export function ChatWidget({
   sitePage: (url: string) => ChatSitePage | null;
 }) {
   const [open, setOpen] = useState(false);
-  const { lines, draft, setDraft, sending, error, send } = useChatConversation(`clarity-chat:${business || host || ""}`, (session, message) =>
-    sendChatMessage({ business, host, session, message }),
+  const { lines, draft, setDraft, sending, error, send } = useChatConversation(`clarity-chat:${business || host || ""}${site ? `/${site}` : ""}`, (session, message) =>
+    sendChatMessage({ business, site, host, session, message }),
   );
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);

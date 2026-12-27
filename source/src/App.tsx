@@ -581,7 +581,7 @@ const AccountSettingsPanel = lazy(() =>
 const BookingSettingsPanel = lazy(() =>
   import("./modules/settings/BookingSettingsPanel").then((module) => ({ default: module.BookingSettingsPanel })),
 );
-const SiteBuilderPanel = lazy(() => import("./modules/site-builder/SiteBuilderPanel"));
+const WebsitesPanel = lazy(() => import("./modules/site-builder/WebsitesPanel"));
 const ChatAssistantPanel = lazy(() => import("./modules/site-builder/ChatAssistantPanel"));
 const PlayerBookingEmbedPanel = lazy(() =>
   import("./modules/settings/PlayerBookingEmbedPanel").then((module) => ({ default: module.PlayerBookingEmbedPanel })),
@@ -16250,7 +16250,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           onOpenWebsite={() => {
             setActiveView("settings");
             setSettingsTab("website");
-            setWebsiteEditing(true);
           }}
           openProductId={productToOpen}
           onOpenedProduct={() => setProductToOpen("")}
@@ -18106,8 +18105,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                   logo on mount, and mounts a preview frame nobody on Booking
                   asked for. */}
               {isAdminUser && settingsTab === "website" ? (
-                <Suspense fallback={<Loading what={t("your website")} />}>
-                  <SiteBuilderPanel
+                <Suspense fallback={<Loading what={t("your websites")} />}>
+                  <WebsitesPanel
                     onToast={(message) => setToast({ message })}
                     brandLogo={brandSettings.logoPreview}
                     brandShowLogo={brandSettings.showLogo}

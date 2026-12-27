@@ -52,6 +52,37 @@ own look, and every "Book" button can point at the site's own Book page.
    coach types it (a subdomain such as `www.theirclub.com` is recommended),
    adds the two DNS records shown, and presses "Check DNS".
 
+## More than one website
+
+A business has a main website and may add more (up to ten): a second brand,
+a junior academy, an event. Settings › Website opens on the list of them
+(`WebsitesPanel.tsx`); opening one mounts the ordinary builder pointed at it
+(`setCoachWebsite` in `siteApi.ts` adds `?website=<id>` to every editing
+call).
+
+Each website is its own site: its own pages, theme, header and footer, its
+own draft and published copy, and its own domains. All of a business's
+websites can be public at once.
+
+| | Main website | Any other |
+| --- | --- | --- |
+| `sites.id` | the account's id (`mainSiteId`) | `site-…` |
+| On Clarity's address | `/<business>/site[/<page>]` | `/<business>/sites/<name>[/<page>]` |
+| Made | by its first save | by "New website" (`POST /api/site/sites`) |
+| Deleted | never; it can be taken down | from its "Name and address" settings |
+
+`site_pages.site_id` and `site_domains.site_id` say which website a page or
+a hostname belongs to (migration `20261227000100_multiple_websites`, which
+carried everything that existed onto each business's main website). Every
+store function takes the account and the site and matches both, and the
+routes check a named website is the asker's own (`findSite`) before doing
+anything. A hostname belongs to one website (`siteForHostname`).
+
+What stays the business's, shared by all its websites: the booking page, the
+shop and its cart, the pictures folder, the contact form's inbox and the
+chat assistant's settings. The chat answers with the pages of the website it
+is opened on. Clarity's own sites (below) are one website each.
+
 ## The shop, from the site
 
 A Shop block (or the Shop page preset) sells what the business already
@@ -378,7 +409,8 @@ inert: a click lands on the block, not inside the frame.
 | Templates (a whole starting site) | `netlify/functions/_shared/site/templates.mts` |
 | Hostname rules, DNS check, Netlify attach | `netlify/functions/_shared/site/domains.mts` |
 | Image uploads to the `site-media` bucket | `netlify/functions/_shared/site/media.mts` |
-| Tables | `netlify/functions/_shared/site/store.mts`, migrations `20261031000300_create_site_pages`, `20261031000400_site_multiple_pages`, `20261031000500_site_form_messages` and `20261101000100_site_video_pages` |
+| Tables | `netlify/functions/_shared/site/store.mts`, migrations `20261031000300_create_site_pages`, `20261031000400_site_multiple_pages`, `20261031000500_site_form_messages`, `20261101000100_site_video_pages` and `20261227000100_multiple_websites` |
+| The list of a business's websites | `src/modules/site-builder/WebsitesPanel.tsx` |
 | Routes | `netlify/functions/site.mts` |
 | Renderer (editor preview and public page share it) | `src/modules/site-builder/SiteRenderer.tsx`, `site.css` |
 | Editor | `src/modules/site-builder/SiteBuilderPanel.tsx`, `Inspectors.tsx`, `fields.tsx` |
@@ -398,7 +430,7 @@ inert: a click lands on the block, not inside the frame.
 | The builder inside Clarity Studio | `src/modules/site-builder/StudioSitesPage.tsx`, routed from `src/boot.tsx` at `/studio-sites` |
 
 `sites` holds the parts every page shares (theme, header, footer), one row
-per business; `site_pages` holds one row per page (address, title, kind,
+per website; `site_pages` holds one row per page (address, title, kind,
 whether it sits in the menu, order) with its blocks in `document`. Both
 have a draft and a published copy; Publish copies every draft at once and
 stamps each page's meta into its published copy, so a title changed
