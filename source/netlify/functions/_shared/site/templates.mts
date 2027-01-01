@@ -33,7 +33,10 @@ import {
 } from "./document.mts";
 import { HOUSE_SITE_TEMPLATES } from "./house-templates.mts";
 
-export type SiteTemplateInput = SitePagePresetInput;
+export type SiteTemplateInput = SitePagePresetInput & {
+  /** What the header says beside the logo: the website's name, or the business-name marker for a main website nobody has named. */
+  siteName: string;
+};
 
 export type SiteTemplateSite = {
   settings: SiteSettings;
@@ -56,12 +59,12 @@ export type SiteTemplate = {
 const book = (label: string, href: string, style: "primary" | "secondary" = "primary") => ({ label, href, style });
 const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
-function settings(preset: string, options: { sticky?: boolean; transparent?: boolean; buttonHref?: string; shopPage?: string } = {}): SiteSettings {
+function settings(input: SiteTemplateInput, preset: string, options: { sticky?: boolean; transparent?: boolean; buttonHref?: string; shopPage?: string } = {}): SiteSettings {
   return cleanSiteSettings({
     theme: themeFromPreset(preset),
     header: {
       showLogo: true,
-      showName: true,
+      name: input.siteName,
       links: [],
       button: book("Book now", options.buttonHref ?? pageHref("book")),
       sticky: options.sticky ?? true,
@@ -95,7 +98,7 @@ export const SITE_TEMPLATES: readonly SiteTemplate[] = [
       // The anchor the hero's second button jumps to.
       const offerId = golf ? "lessons" : "services";
       return {
-        settings: settings("fairway"),
+        settings: settings(input, "fairway"),
         pages: [
           page(
             HOME_PAGE_SLUG,
@@ -196,7 +199,7 @@ export const SITE_TEMPLATES: readonly SiteTemplate[] = [
       const { words } = input;
       const { golf } = words;
       return {
-        settings: settings("slate"),
+        settings: settings(input, "slate"),
         pages: [
           page(
             HOME_PAGE_SLUG,
@@ -244,7 +247,7 @@ export const SITE_TEMPLATES: readonly SiteTemplate[] = [
       const { words } = input;
       const { golf } = words;
       return {
-        settings: settings("midnight"),
+        settings: settings(input, "midnight"),
         pages: [
           page(
             HOME_PAGE_SLUG,
@@ -311,7 +314,7 @@ export const SITE_TEMPLATES: readonly SiteTemplate[] = [
       const { words } = input;
       const { golf } = words;
       return {
-        settings: settings("ember", { sticky: true, transparent: true, buttonHref: pageHref("book"), shopPage: "shop-page" }),
+        settings: settings(input, "ember", { sticky: true, transparent: true, buttonHref: pageHref("book"), shopPage: "shop-page" }),
         pages: [
           page(
             HOME_PAGE_SLUG,
@@ -459,7 +462,7 @@ export const SITE_TEMPLATES: readonly SiteTemplate[] = [
       const { words } = input;
       const { golf } = words;
       return {
-        settings: settings("ivory", { sticky: false }),
+        settings: settings(input, "ivory", { sticky: false }),
         pages: [
           page(
             HOME_PAGE_SLUG,

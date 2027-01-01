@@ -740,7 +740,10 @@ export type SiteSocialLink = { kind: SiteSocialKind; url: string };
 
 export type SiteHeader = {
   showLogo: boolean;
-  showName: boolean;
+  /** A logo of this website's own. Empty means the business's logo, which it follows. */
+  logo: string;
+  /** The words beside the logo: a new site starts with its own name here. Empty means none, unless there is no logo to stand alone. */
+  name: string;
   links: SiteLink[];
   button: SiteButton | null;
   sticky: boolean;
@@ -1342,7 +1345,8 @@ export function cleanHeader(value: unknown): SiteHeader {
   const input = (value || {}) as Record<string, unknown>;
   return {
     showLogo: input.showLogo !== false,
-    showName: input.showName !== false,
+    logo: cleanImageUrl(input.logo),
+    name: text(input.name, 80),
     links: cleanLinks(input.links, 6),
     button: cleanButton(input.button),
     sticky: input.sticky !== false,

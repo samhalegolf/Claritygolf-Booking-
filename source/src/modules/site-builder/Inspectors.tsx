@@ -36,7 +36,7 @@ import {
 import { activeTerminology } from "../../lib/activeMarket";
 import { t } from "../../lib/i18n";
 import { BOOKING_SCREENS } from "../public-booking/bookingScreens";
-import { ButtonInput, ColorInput, DateInput, ImageInput, LinkInput, LinkedTextArea, ListEditor, NumberInput, SelectInput, TextArea, TextInput, ToggleInput, type PageOption } from "./fields";
+import { ButtonInput, ColorInput, DateInput, ImageInput, LinkInput, LogoInput, LinkedTextArea, ListEditor, NumberInput, SelectInput, TextArea, TextInput, ToggleInput, type PageOption } from "./fields";
 import { SHOP_CHANGED_EVENT, fetchCoachShop, updateCoachShop, type CoachShop } from "./siteApi";
 import { ProductCatalogDoor, ShopListingEditor } from "./ShopListingEditor";
 import { money } from "./ShopBlock";
@@ -215,14 +215,14 @@ export function PageInspector({
   );
 }
 
-export function HeaderInspector({ header, onChange, pages, bookingHref }: { header: SiteHeader; onChange: (next: SiteHeader) => void; pages: PageOption[]; bookingHref: string }) {
+export function HeaderInspector({ header, onChange, pages, bookingHref, businessLogo, onError }: { header: SiteHeader; onChange: (next: SiteHeader) => void; pages: PageOption[]; bookingHref: string; businessLogo: string; onError: (message: string) => void }) {
   return (
     <>
       <ToggleInput label={t("Show your logo")} checked={header.showLogo} onChange={(showLogo) => onChange({ ...header, showLogo })} />
-      <ToggleInput label={t("Show your business name")} checked={header.showName} onChange={(showName) => onChange({ ...header, showName })} />
+      {header.showLogo ? <LogoInput value={header.logo} businessLogo={businessLogo} onChange={(logo) => onChange({ ...header, logo })} onError={onError} /> : null}
+      <TextInput label={t("Name in the header")} value={header.name} maxLength={80} onChange={(name) => onChange({ ...header, name })} help={t("Starts as your website's name. Type over it here or on the page; leave it empty to show the logo alone.")} />
       <ToggleInput label={t("Stays at the top while scrolling")} checked={header.sticky} onChange={(sticky) => onChange({ ...header, sticky })} />
       <ToggleInput label={t("Sits over the first block, with no background of its own")} checked={header.transparent} onChange={(transparent) => onChange({ ...header, transparent })} />
-      <p className="site-field-help">{t("The logo is the one under Settings › Business › Business branding.")}</p>
       <h4 className="site-inspector-subtitle">{t("Social")}</h4>
       <SocialList links={header.social} onChange={(social) => onChange({ ...header, social })} />
       <p className="site-field-help">{t("The menu lists every page marked \"Show in the menu\", in the order of the page list. Add extra links here.")}</p>

@@ -264,6 +264,15 @@ colour unless a preset or the coach picks another), applied to the large
 headings; the Ember preset is slate with light-blue text and orange
 headings, the look of samhalegolf.com.
 
+The header's brand is a logo and a name, and each starts filled in and can
+be changed. The name starts as the website's own name (the business-name
+marker for a main website nobody has named) and is typed over in the Site
+header panel or where it stands on the page; empty means the logo alone.
+The logo is the business's (Settings › Business › Business branding) until
+another is uploaded for that website alone, and goes back to the business's
+with one button. A header with neither falls back to the business's name,
+so there is always something that leads home.
+
 The header can be transparent: it sits over the first block with no
 background of its own, in light text when that block is dark, and scrolls
 away with it (a transparent header is never sticky). The header and
