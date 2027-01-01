@@ -15,25 +15,10 @@ import { publicApi, publicBookingPath, publicHireBusiness } from "../public-book
 import { t, tn } from "../../lib/i18n";
 import { resolvedMarketFromWire } from "../../../netlify/functions/_shared/market-profile.mts";
 import { hireDays, hireTotal, MAX_HIRE_DAYS } from "../../../netlify/functions/_shared/hire-dates.mts";
-import { hireDatesLabel, hireIsFree, type TakenDays } from "./hireModel";
+import { hireDatesLabel, hireIsFree, type HireBooked as Booked, type HirePublicPage as HirePageData } from "./hireModel";
 import HireExtrasPicker from "./HireExtrasPicker";
-import { extrasTotal, hireExtraLines, type HireExtra, type HireExtraChoice } from "../../../netlify/functions/_shared/hire-extras.mts";
+import { extrasTotal, hireExtraLines, type HireExtraChoice } from "../../../netlify/functions/_shared/hire-extras.mts";
 
-type PublicItem = { id: string; name: string; description: string; dayPrice: number; bond: number };
-type HirePageData = {
-  open: boolean;
-  businessName: string;
-  today: string;
-  currency: string;
-  taxName: string;
-  taxRate: number;
-  taxInclusive: boolean;
-  cardPayments: boolean;
-  items: PublicItem[];
-  extras: HireExtra[];
-  taken: TakenDays[];
-};
-type Booked = { booking: { itemName: string; startDate: string; endDate: string; days: number; bond: number }; amountDue: number; payUrl: string };
 type Details = { name: string; email: string; phone: string; licence: string; note: string };
 
 const VALID_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

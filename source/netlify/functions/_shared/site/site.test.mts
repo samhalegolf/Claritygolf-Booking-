@@ -442,6 +442,7 @@ for (const preset of SITE_PAGE_PRESETS) {
     }
     if (preset.id === "book") assert.equal(page.content.blocks[0].type, "booking");
     if (preset.id === "shop") assert.equal(page.content.blocks[0].type, "shop");
+    if (preset.id === "hire") assert.equal(page.content.blocks[0].type, "hire");
   });
 }
 

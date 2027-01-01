@@ -365,15 +365,15 @@ export async function listSitePages(accountId: string, siteId: string): Promise<
 /**
  * Every picture in the business's site-media folder that something still shows:
  * a page of any of its websites, in its draft or its published copy (including pages the draft has
- * dropped), a product in the shop, or the gift card artwork.
+ * dropped), a product in the shop, something to hire, or the gift card artwork.
  *
- * The bucket is shared. Billing's product pictures and the gift card are
- * uploaded to it too, so the sweep after a site save has to know about them,
+ * The bucket is shared. Billing's product pictures, the photos of what is
+ * hired out and the gift card are uploaded to it too, so the sweep after a site save has to know about them,
  * or it deletes a shop's pictures an hour after they were added.
  */
 export async function siteImageUrlsInUse(accountId: string): Promise<string[]> {
   if (!accountId) return [];
-  const [pages, products, giftCard] = await Promise.all([
+  const [pages, products, hireItems, giftCard] = await Promise.all([
     db().sql`
       SELECT document, published_document
       FROM site_pages
@@ -386,6 +386,11 @@ export async function siteImageUrlsInUse(accountId: string): Promise<string[]> {
         AND (image_urls <> '[]'::jsonb OR gift_card_design IS NOT NULL)
     ` as Promise<Array<{ image_urls: unknown; gift_card_design: unknown }>>,
     db().sql`
+      SELECT image_urls
+      FROM hire_items
+      WHERE account_id = ${accountId} AND image_urls <> '[]'::jsonb
+    ` as Promise<Array<{ image_urls: unknown }>>,
+    db().sql`
       SELECT value
       FROM settings
       WHERE account_id = ${accountId} AND key = ${GIFT_CARD_SETTING}
@@ -395,6 +400,7 @@ export async function siteImageUrlsInUse(accountId: string): Promise<string[]> {
   return [
     ...pages.flatMap((row) => [...urlsOf(row.document), ...urlsOf(row.published_document)]),
     ...products.flatMap((row) => [...cleanImageUrls(row.image_urls), cleanOwnGiftCardDesign(row.gift_card_design)?.imageUrl || ""]).filter(Boolean),
+    ...hireItems.flatMap((row) => cleanImageUrls(row.image_urls)),
     ...giftCard.map((row) => parseGiftCardDesign(row.value).imageUrl).filter(Boolean),
   ];
 }

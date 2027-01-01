@@ -867,6 +867,14 @@ export function BlockContentFields({ block, onChange, pages, bookingHref, onErro
           )}
         </>
       );
+    case "hire":
+      return (
+        <>
+          <TextInput label={t("Heading")} value={block.heading} maxLength={160} onChange={(heading) => set({ heading })} />
+          <TextArea label={t("Intro")} value={block.intro} rows={2} maxLength={600} onChange={(intro) => set({ intro })} />
+          <p className="site-field-help">{t("What can be hired, its prices, bonds and extras are set under Hire. A visitor picks one, chooses the days it is free, and books and pays on this page.")}</p>
+        </>
+      );
     case "shop":
       return (
         <>

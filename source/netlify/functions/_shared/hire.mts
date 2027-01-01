@@ -12,6 +12,7 @@ import { hireDays, hireTotal } from "./hire-dates.mts";
 
 import type { HireExtra, HireExtraLine } from "./hire-extras.mts";
 import { extrasTotal } from "./hire-extras.mts";
+import { cleanImageUrls } from "./online-shop.mts";
 
 export * from "./hire-dates.mts";
 export * from "./hire-extras.mts";
@@ -23,6 +24,8 @@ export type HireItem = {
   dayPrice: number;
   /** A refundable amount held while it is out. 0: none. */
   bond: number;
+  /** Its photos, in order; the first is the cover. */
+  imageUrls: string[];
   active: boolean;
 };
 
@@ -64,7 +67,7 @@ export type HireBooking = {
 /** due: not taken yet. held: the business has it. returned: it went back, less anything kept. */
 export type HireBondStatus = "none" | "due" | "held" | "returned";
 
-export type HireItemInput = Pick<HireItem, "name" | "description" | "dayPrice" | "bond" | "active">;
+export type HireItemInput = Pick<HireItem, "name" | "description" | "dayPrice" | "bond" | "imageUrls" | "active">;
 
 export type HireBookingInput = Pick<
   HireBooking,
@@ -86,6 +89,7 @@ function rowToItem(row: Record<string, unknown>): HireItem {
     description: String(row.description ?? ""),
     dayPrice: Number(row.day_price) || 0,
     bond: Number(row.bond) || 0,
+    imageUrls: cleanImageUrls(row.image_urls),
     active: row.active !== false,
   };
 }
@@ -137,12 +141,12 @@ export async function saveHireItem(accountId: string, id: string, input: HireIte
   const rows = id
     ? await db().sql`
         UPDATE hire_items SET name = ${input.name}, description = ${input.description}, day_price = ${input.dayPrice},
-          bond = ${input.bond}, active = ${input.active}, updated_at = NOW()
+          bond = ${input.bond}, image_urls = ${JSON.stringify(input.imageUrls)}::jsonb, active = ${input.active}, updated_at = NOW()
         WHERE account_id = ${accountId} AND id = ${id} RETURNING *`
     : await db().sql`
-        INSERT INTO hire_items (id, account_id, name, description, day_price, bond, active)
+        INSERT INTO hire_items (id, account_id, name, description, day_price, bond, image_urls, active)
         VALUES (${`hire-${randomBytes(8).toString("hex")}`}, ${accountId}, ${input.name}, ${input.description}, ${input.dayPrice},
-          ${input.bond}, ${input.active})
+          ${input.bond}, ${JSON.stringify(input.imageUrls)}::jsonb, ${input.active})
         RETURNING *`;
   return rows[0] ? rowToItem(rows[0]) : null;
 }

@@ -2208,3 +2208,118 @@ h3.site-heading {
   color: var(--site-text);
   white-space: pre-line;
 }
+
+/* --- Hire ------------------------------------------------------------------ */
+
+/* Hire is drawn with the shop's own cards and forms; these are the things it
+   has that the shop does not: a calendar of days, and extras with a quantity. */
+
+.site-hire-form {
+  width: min(560px, 100%);
+}
+
+.site-hire-summary {
+  margin: 0;
+}
+
+.site-hire-calendar {
+  display: grid;
+  gap: 10px;
+}
+
+.site-hire-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.site-hire-month strong {
+  font-family: var(--site-heading-font);
+}
+
+.site-hire-month button,
+.site-hire-days button {
+  border: 1px solid var(--site-line);
+  border-radius: calc(var(--site-radius) * 0.6);
+  background: var(--site-bg);
+  color: var(--site-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.site-hire-month button {
+  width: 40px;
+  height: 40px;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.site-hire-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.site-hire-days button {
+  aspect-ratio: 1;
+  min-height: 40px;
+  padding: 0;
+}
+
+.site-hire-days button.is-chosen {
+  border-color: var(--site-primary);
+  background: var(--site-primary);
+  color: var(--site-on-primary);
+}
+
+.site-hire-month button:disabled,
+.site-hire-days button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.site-hire-days button.is-out {
+  text-decoration: line-through;
+}
+
+.site-hire .hire-extras {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.site-hire .hire-extras legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.site-hire .hire-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.site-hire .hire-extra > span {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 2px;
+}
+
+.site-hire .hire-extra small {
+  color: var(--site-muted);
+  font-size: 0.85rem;
+}
+
+.site-hire .hire-extra input {
+  inline-size: 84px;
+}
+
+.site-hire .hire-extra em {
+  font-style: normal;
+  font-weight: 600;
+}

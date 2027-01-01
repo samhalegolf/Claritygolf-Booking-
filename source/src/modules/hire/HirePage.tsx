@@ -13,9 +13,11 @@ import { addHireDays, hireDays, hireTotal } from "../../../netlify/functions/_sh
 import { hireDatesLabel, hireDayRange, hireIsFree, hireOn, type HireBooking, type HireItem } from "./hireModel";
 import HireExtrasPicker, { extraPriceLabel } from "./HireExtrasPicker";
 import { extrasTotal, hireExtraLines, type HireExtra, type HireExtraChoice } from "../../../netlify/functions/_shared/hire-extras.mts";
+import { MAX_PRODUCT_PHOTOS } from "../../../netlify/functions/_shared/online-shop.mts";
+import { PhotoPicker } from "../shared/PhotoPicker";
 import "./hire.css";
 
-type ItemDraft = { id: string; name: string; description: string; dayPrice: string; bond: string; active: boolean };
+type ItemDraft = { id: string; name: string; description: string; dayPrice: string; bond: string; imageUrls: string[]; active: boolean };
 type BondReturn = { id: string; kept: string; note: string };
 type ExtraDraft = { id: string; name: string; description: string; price: string; priceMode: "day" | "hire"; stock: string; active: boolean };
 type BookingDraft = { itemId: string; startDate: string; endDate: string; customerName: string; customerPhone: string; customerEmail: string; licenceNumber: string; note: string; invoice: boolean; extras: HireExtraChoice[] };
@@ -95,7 +97,7 @@ export default function HirePage() {
       () =>
         request(draft.id ? `/api/hire/items/${draft.id}` : "/api/hire/items", {
           method: draft.id ? "PUT" : "POST",
-          body: JSON.stringify({ name: draft.name.trim(), description: draft.description.trim(), dayPrice: Number(draft.dayPrice) || 0, bond: Number(draft.bond) || 0, active: draft.active }),
+          body: JSON.stringify({ name: draft.name.trim(), description: draft.description.trim(), dayPrice: Number(draft.dayPrice) || 0, bond: Number(draft.bond) || 0, imageUrls: draft.imageUrls, active: draft.active }),
         }),
       () => setItemDraft(null),
     );
@@ -185,7 +187,7 @@ export default function HirePage() {
           <Plus size={16} aria-hidden="true" />
           {t("New hire booking")}
         </button>
-        <button className="outline-button" onClick={() => setItemDraft({ id: "", name: "", description: "", dayPrice: "", bond: "", active: true })} type="button">
+        <button className="outline-button" onClick={() => setItemDraft({ id: "", name: "", description: "", dayPrice: "", bond: "", imageUrls: [], active: true })} type="button">
           <Plus size={16} aria-hidden="true" />
           {t("Add something to hire")}
         </button>
@@ -232,6 +234,11 @@ export default function HirePage() {
             <span>{t("Description")}</span>
             <textarea onChange={(event) => setItemDraft({ ...itemDraft, description: event.target.value })} value={itemDraft.description} />
           </label>
+          <PhotoPicker
+            photos={itemDraft.imageUrls}
+            onChange={(imageUrls) => setItemDraft((current) => (current ? { ...current, imageUrls } : current))}
+            help={t("Up to {max} photos, shown where it is hired on your website. The first is the cover.", { max: MAX_PRODUCT_PHOTOS })}
+          />
           <label className="hire-check">
             <input checked={itemDraft.active} onChange={(event) => setItemDraft({ ...itemDraft, active: event.target.checked })} type="checkbox" />
             {t("Available to hire online")}
@@ -489,7 +496,7 @@ export default function HirePage() {
                 </div>
                 <div className="hire-list-side">
                   {item.active ? null : <span className="hire-tag">{t("Not online")}</span>}
-                  <button aria-label={t("Edit {name}", { name: item.name })} className="icon-button" onClick={() => setItemDraft({ id: item.id, name: item.name, description: item.description, dayPrice: String(item.dayPrice), bond: item.bond ? String(item.bond) : "", active: item.active })} type="button"><Pencil size={16} /></button>
+                  <button aria-label={t("Edit {name}", { name: item.name })} className="icon-button" onClick={() => setItemDraft({ id: item.id, name: item.name, description: item.description, dayPrice: String(item.dayPrice), bond: item.bond ? String(item.bond) : "", imageUrls: item.imageUrls, active: item.active })} type="button"><Pencil size={16} /></button>
                   <button aria-label={t("Delete {name}", { name: item.name })} className="icon-button" disabled={saving} onClick={() => deleteItem(item)} type="button"><Trash2 size={16} /></button>
                 </div>
               </li>

@@ -9,8 +9,10 @@ import { checkRateLimit } from "./_shared/public-api/http.mts";
 import { cleanString } from "./_shared/values.mts";
 
 /**
- * The public hire page's two calls. Nobody signs in, so the business always
- * comes from the page's own address (?business=<slug>), as the shop's does.
+ * The two calls behind hiring online, made by the hire page at
+ * /<business>/hire and by a Hire block on a page of the business's website.
+ * Nobody signs in, so the business is always named (?business=<slug>), as the
+ * shop's is.
  *
  *   GET  /api/public-hire    what can be hired, and the days each is already out
  *   POST /api/public-hire    book it; answers with a card link when the business takes cards
@@ -42,7 +44,7 @@ export default async function handler(req: Request, context: Context) {
         taxRate: business.taxRate,
         taxInclusive: business.taxInclusive,
         cardPayments: business.cardPayments,
-        items: items.filter((item) => item.active).map(({ id, name, description, dayPrice, bond }) => ({ id, name, description, dayPrice, bond })),
+        items: items.filter((item) => item.active).map(({ id, name, description, dayPrice, bond, imageUrls }) => ({ id, name, description, dayPrice, bond, imageUrls })),
         extras: extras.filter((extra) => extra.active).map(({ id, name, description, price, priceMode, stock }) => ({ id, name, description, price, priceMode, stock, active: true })),
         // Only which days and extras are gone. Nothing about who has them.
         taken: bookings

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hireDatesLabel, hireDayRange, hireIsFree, hireOn, type HireBooking } from "./hireModel";
+import { hireDatesLabel, hireDayRange, hireIsFree, hireMonthDays, hireMonthLabel, hireMonthOf, hireMonthShift, hireOn, type HireBooking } from "./hireModel";
 
 const taken = [{ itemId: "van-1", startDate: "2026-12-24", endDate: "2026-12-26", extras: [] }];
 
@@ -25,4 +25,17 @@ test("the planner finds who has an item on a day", () => {
   assert.equal(hireOn([booking], "van-1", "2026-12-27"), undefined);
   assert.equal(hireOn([{ ...booking, status: "cancelled" }], "van-1", "2026-12-25"), undefined);
   assert.deepEqual(hireDayRange("2026-12-30", 3), ["2026-12-30", "2026-12-31", "2027-01-01"]);
+});
+
+test("a calendar month knows its days, where its first falls and its neighbours", () => {
+  // 1 December 2026 is a Tuesday: one empty square before it in a Monday week.
+  const december = hireMonthDays("2026-12");
+  assert.equal(december.blanks, 1);
+  assert.equal(december.days.length, 31);
+  assert.deepEqual([december.days[0], december.days[30]], ["2026-12-01", "2026-12-31"]);
+  assert.equal(hireMonthDays("2028-02").days.length, 29);
+  assert.equal(hireMonthOf("2026-12-24"), "2026-12");
+  assert.equal(hireMonthShift("2026-12", 1), "2027-01");
+  assert.equal(hireMonthShift("2027-01", -1), "2026-12");
+  assert.equal(hireMonthLabel("2026-12", "en-NZ"), "December 2026");
 });

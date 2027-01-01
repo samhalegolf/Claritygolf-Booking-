@@ -8,12 +8,11 @@
 // off: the options and nothing else.
 
 import { useRef, useState } from "react";
-import { Plus, Star, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 
 import { MAX_PRODUCT_PHOTOS } from "../../../netlify/functions/_shared/online-shop.mts";
 import { t } from "../../lib/i18n";
-import { prepareImage } from "../site-builder/imagePrep";
-import { uploadSiteImage } from "../site-builder/siteApi";
+import { PhotoPicker } from "../shared/PhotoPicker";
 import { PRODUCT_FILE_ACCEPT, fileFormat, fileSizeLabel, uploadProductFile, type ProductFile } from "./productFiles";
 import { newVariantId, type ProductFormValues, type VariantDraft } from "./productForm";
 
@@ -46,31 +45,8 @@ export function ProductListingFields({
   // one adds to what is there now, not to what was there when it started.
   const latest = useRef(value);
   latest.current = value;
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState("");
   const [uploadingFile, setUploadingFile] = useState(false);
   const [fileError, setFileError] = useState("");
-
-  // Photos go where the website's pictures go: shrunk in the browser, into
-  // the public site-media bucket, so the shop can show them to strangers.
-  async function uploadPhotos(files: FileList | null) {
-    const chosen = Array.from(files || []).slice(0, MAX_PRODUCT_PHOTOS - latest.current.imageUrls.length);
-    if (!chosen.length) return;
-    setUploading(true);
-    setUploadError("");
-    try {
-      for (const file of chosen) {
-        const prepared = await prepareImage(file);
-        const url = await uploadSiteImage(prepared.type, prepared.dataBase64);
-        onChange({ imageUrls: [...latest.current.imageUrls, url] });
-        latest.current = { ...latest.current, imageUrls: [...latest.current.imageUrls, url] };
-      }
-    } catch (error) {
-      setUploadError(error instanceof Error && error.message !== "unreadable" && error.message !== "not-an-image" ? error.message : t("Could not read that picture. Try a JPG or PNG."));
-    } finally {
-      setUploading(false);
-    }
-  }
 
   // A download's file goes straight to private storage (see productFiles.ts).
   // One file per format: a new PDF replaces the PDF, so uploading a corrected
@@ -89,59 +65,18 @@ export function ProductListingFields({
     }
   }
 
-  const photos = value.imageUrls;
-
   return (
     <>
       {onWebsite && (
-        <div className="settings-field product-notes-field">
-          <span>{t("Photos")}</span>
-          {photos.length ? (
-            <ul className="product-photos">
-              {photos.map((url, index) => (
-                <li key={url} className={index === 0 ? "is-cover" : undefined}>
-                  <img src={url} alt="" />
-                  {index === 0 ? (
-                    <em>{t("Cover")}</em>
-                  ) : (
-                    <button
-                      type="button"
-                      className="product-photo-cover"
-                      aria-label={t("Make this the cover photo")}
-                      title={t("Make this the cover photo")}
-                      onClick={() => onChange({ imageUrls: [url, ...photos.filter((entry) => entry !== url)] })}
-                    >
-                      <Star size={14} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="product-photo-remove"
-                    aria-label={t("Remove photo")}
-                    title={t("Remove photo")}
-                    onClick={() => onChange({ imageUrls: photos.filter((entry) => entry !== url) })}
-                  >
-                    <X size={14} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {photos.length < MAX_PRODUCT_PHOTOS && (
-            <div className="product-picture-actions">
-              <label className="outline-button logo-upload">
-                {uploading ? t("Uploading…") : t("Add photos")}
-                <input accept="image/*" type="file" multiple disabled={uploading} onChange={(event) => { void uploadPhotos(event.target.files); event.target.value = ""; }} />
-              </label>
-            </div>
-          )}
-          <p className="field-help">
-            {isVoucher && !photos.length
+        <PhotoPicker
+          photos={value.imageUrls}
+          onChange={(imageUrls) => onChange({ imageUrls })}
+          help={
+            isVoucher && !value.imageUrls.length
               ? t("Leave it empty and the store shows this voucher's own gift card artwork, when it has one.")
-              : t("Up to {max} photos. The cover is the one on the shelf; the rest show on the product's own page.", { max: MAX_PRODUCT_PHOTOS })}
-          </p>
-          {uploadError && <p className="field-help">{uploadError}</p>}
-        </div>
+              : t("Up to {max} photos. The cover is the one on the shelf; the rest show on the product's own page.", { max: MAX_PRODUCT_PHOTOS })
+          }
+        />
       )}
       {onWebsite && (
         <label className="settings-field product-notes-field">

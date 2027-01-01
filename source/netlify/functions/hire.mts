@@ -13,6 +13,7 @@ import {
   saveHireItem,
 } from "./_shared/hire.mts";
 import { json } from "./_shared/http.mts";
+import { cleanImageUrls } from "./_shared/online-shop.mts";
 import { cleanString } from "./_shared/values.mts";
 
 /**
@@ -37,6 +38,7 @@ function itemFromBody(body: Record<string, unknown>) {
     description: cleanString(body?.description, "", 500),
     dayPrice: money(body?.dayPrice),
     bond: money(body?.bond),
+    imageUrls: cleanImageUrls(body?.imageUrls),
     active: body?.active !== false,
   };
 }

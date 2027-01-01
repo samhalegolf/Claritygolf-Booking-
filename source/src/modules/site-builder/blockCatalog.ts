@@ -21,6 +21,7 @@ import {
   Newspaper,
   Play,
   ShoppingBag,
+  Truck,
   Tag,
   Type,
 } from "lucide-react";
@@ -50,6 +51,7 @@ export const BLOCK_CATALOG: readonly BlockCatalogEntry[] = [
   { type: "venues", label: t("Venues"), hint: t("Each place you work: map, hours and booking, side by side."), Icon: Map },
   { type: "form", label: t("Contact form"), hint: t("A message to you, emailed and kept."), Icon: Mail },
   { type: "shop", label: t("Shop"), hint: t("Your packages, gift vouchers and goods, bought on the page."), Icon: ShoppingBag },
+  { type: "hire", label: t("Hire"), hint: t("What you hire out by the day: picked, dated and paid for on the page."), Icon: Truck },
   { type: "articles", label: t("Articles"), hint: t("Your article pages, newest first."), Icon: Newspaper },
   { type: "videos", label: t("Videos"), hint: t("Your video pages, newest first: a course or a library."), Icon: ListVideo },
   { type: "instagram", label: t("Instagram"), hint: t("A grid of your posts and a Follow button."), Icon: Instagram },
