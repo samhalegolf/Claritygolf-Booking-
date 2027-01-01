@@ -96,7 +96,8 @@ create table if not exists public.admin_sessions (
 create table if not exists public.admin_password_resets (
   id text primary key,
   token_hash text unique not null,
-  user_id text not null,
+  user_id text,
+  auth_user_id uuid,
   expires_at timestamptz not null,
   used_at timestamptz,
   created_at timestamptz not null default now()

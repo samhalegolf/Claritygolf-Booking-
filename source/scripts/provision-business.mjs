@@ -181,7 +181,7 @@ async function main() {
     console.log(`Created business "${businessName}" (${slug}).`);
     console.log(`Owner: ${ownerEmail} (${authUserId}).`);
     console.log("");
-    console.log("They sign in with their Supabase Auth password at the normal coach login.");
+    console.log("They sign in at the normal coach login. To set a first password they use \"Forgot password\" there.");
     console.log(`Their public booking page is ?business=${slug}.`);
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
