@@ -888,8 +888,8 @@ export async function importSquarespaceSite(input: ImportInput): Promise<Importe
     theme: themeFromPreset(input.preset),
     header: {
       showLogo: true,
-      // The old header showed a logo; the name is there for a business without one.
-      showName: false,
+      // The old header showed a logo alone; a business without one still gets its name.
+      name: "",
       links: extraLinks.slice(0, 6),
       button: headerButton?.href ? headerButton : null,
       sticky: true,

@@ -1,5 +1,5 @@
 // The inspector's fields. Small, and the same everywhere in the editor.
-import { ArrowDown, ArrowUp, ImagePlus, Link as LinkIcon, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Link as LinkIcon, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { cleanSiteHref, pageHref, pageSlugFromHref, type SiteButton, type SiteImage } from "../../../netlify/functions/_shared/site/document.mts";
@@ -269,6 +269,47 @@ export function LinkInput({
  * A picture: uploaded from the coach's computer (shrunk first), or pasted
  * as an address. Either way the block only ever holds an https URL.
  */
+/** The website's logo: the business's until another is uploaded for this website alone. `value` is "" while it follows the business. */
+export function LogoInput({ value, businessLogo, onChange, onError }: { value: string; businessLogo: string; onChange: (next: string) => void; onError: (message: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const shown = value || businessLogo;
+
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    try {
+      const prepared = await prepareImage(file);
+      onChange(await uploadSiteImage(prepared.type, prepared.dataBase64));
+    } catch (error) {
+      onError(error instanceof Error && error.message !== "unreadable" && error.message !== "not-an-image" ? error.message : t("Could not read that picture. Try a JPG or PNG."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="site-image-field">
+      <span className="site-image-field-label">{value ? t("This website's own logo") : t("Your business logo")}</span>
+      {shown ? <img className="site-image-field-preview" src={shown} alt="" /> : null}
+      <div className="site-image-field-actions">
+        <label className="outline-button logo-upload">
+          <ImagePlus size={16} />
+          {busy ? t("Uploading…") : t("Upload a different logo")}
+          <input accept="image/*" type="file" disabled={busy} onChange={(event) => void upload(event)} />
+        </label>
+        {value ? (
+          <button className="outline-button" type="button" onClick={() => onChange("")}>
+            <RotateCcw size={16} />
+            {t("Use your business logo")}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function ImageInput({
   label,
   value,

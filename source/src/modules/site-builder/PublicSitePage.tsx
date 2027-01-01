@@ -203,9 +203,10 @@ export default function PublicSitePage({
     } else {
       link?.remove();
     }
-    if (site.business.logo) {
+    const logo = site.settings.header.logo || site.business.logo;
+    if (logo) {
       const icon = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
-      if (icon) icon.href = site.business.logo;
+      if (icon) icon.href = logo;
     }
     document.documentElement.style.background = site.settings.theme.colors.background;
   }, [site]);

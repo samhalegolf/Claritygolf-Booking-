@@ -18,6 +18,7 @@
  */
 
 import {
+  BUSINESS_NAME,
   HOME_PAGE_SLUG,
   cleanSitePageContent,
   cleanSiteSettings,
@@ -76,7 +77,7 @@ function caddySettings(): SiteSettings {
     },
     header: {
       showLogo: true,
-      showName: true,
+      name: BUSINESS_NAME,
       links: [],
       button: button("Open Clarity Caddy", CADDY_APP),
       sticky: true,
@@ -570,7 +571,7 @@ function bookingSettings(): SiteSettings {
     theme: themeFromPreset("slate"),
     header: {
       showLogo: true,
-      showName: true,
+      name: BUSINESS_NAME,
       links: [],
       button: button("Sign in", `${BOOKING_APP}/login`),
       sticky: true,

@@ -96,6 +96,8 @@ export type SiteEditorHooks = {
   duplicateSection: (blockId: string) => void;
   removeSection: (blockId: string) => void;
   editHeader: () => void;
+  /** The name in the header, typed over where it stands. */
+  editHeaderName: (value: string) => void;
   editFooter: () => void;
   /** Turn a hero, text, call to action or picture section into a free layout (canArrangeFreely). */
   arrangeFreely: (blockId: string) => void;
@@ -509,7 +511,11 @@ export function SiteRenderer({
     );
   };
 
-  const showBrand = header.showLogo && business.showLogo && business.logo;
+  // The website's own logo if it has one; otherwise the business's, where the business shows it.
+  const logo = header.logo || (business.showLogo ? business.logo : "");
+  const showBrand = header.showLogo && logo;
+  // A header with neither a logo nor a name would have nothing to lead home, so the business's name stands in.
+  const brandName = header.name || (showBrand ? "" : business.name);
   const menu = pages.filter((candidate) => candidate.inNav).sort((a, b) => a.sortOrder - b.sortOrder);
   const returnPath = pagePath(page.slug);
   const firstBlock = page.content.blocks[0];
@@ -532,8 +538,12 @@ export function SiteRenderer({
         `site-header${header.sticky && !header.transparent ? " is-sticky" : ""}${header.transparent ? " is-transparent" : ""}${headerOnDark ? " is-on-dark" : ""}`,
         <div className="site-container site-header-inner">
           <a className="site-brand" {...linkProps(`page:${HOME_PAGE_SLUG}`)}>
-            {showBrand ? <img className="site-brand-logo" src={business.logo} alt="" /> : null}
-            {header.showName || !showBrand ? <span className="site-brand-name">{business.name}</span> : null}
+            {showBrand ? <img className="site-brand-logo" src={logo} alt="" /> : null}
+            {editor && header.name ? (
+              <EditableText as="span" className="site-brand-name" value={storedSettings.header.name} shown={header.name} onCommit={editor.editHeaderName} />
+            ) : brandName ? (
+              <span className="site-brand-name">{brandName}</span>
+            ) : null}
           </a>
           {menu.length > 1 || header.links.length ? (
             <nav className="site-nav" aria-label="Site">

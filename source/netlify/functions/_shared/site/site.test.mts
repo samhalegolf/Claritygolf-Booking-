@@ -260,6 +260,7 @@ const presetInput = {
   email: "hello@riverside.example",
   phone: "+64 21 000 0000",
   words: GOLF_SITE_WORDS,
+  siteName: BUSINESS_NAME,
 };
 // A business that is not a golf one, in its own words.
 const tradeWords = siteWordsFor({ serviceSingular: "Job", servicePlural: "Jobs", customerSingular: "Customer", customerPlural: "Customers" }, false);
@@ -370,6 +371,10 @@ test("a header may carry an announcement strip and name the page its bag icon op
   assert.equal(header.announcementHref, "page:group-coaching");
   assert.equal(header.shopPage, "shop-page");
   assert.deepEqual([cleanHeader({}).announcement, cleanHeader({}).shopPage], ["", ""]);
+  // The brand: a name typed for this website, and a logo of its own (https only).
+  const brand = cleanHeader({ name: "  Active Van Hire  ", logo: "https://cdn.example/logo.png" });
+  assert.deepEqual([brand.name, brand.logo], ["Active Van Hire", "https://cdn.example/logo.png"]);
+  assert.deepEqual([cleanHeader({}).name, cleanHeader({ logo: "javascript:alert(1)" }).logo], ["", ""]);
   assert.equal(cleanHeader({ shopPage: "shop" }).shopPage, "", "a reserved address is not a page");
 });
 

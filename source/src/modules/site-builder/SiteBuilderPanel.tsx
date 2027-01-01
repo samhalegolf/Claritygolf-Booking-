@@ -24,6 +24,7 @@ import { ArrowDown, ArrowUp, Check, Eye, FilePlus, Globe, Monitor, MoreHorizonta
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  BUSINESS_NAME,
   BUSINESS_ONLY_BLOCKS,
   GOLF_SITE_WORDS,
   HOME_PAGE_SLUG,
@@ -37,10 +38,9 @@ import {
   type SiteBlock,
   type SitePage,
   type SitePageCard,
-  type SitePagePresetInput,
   type SiteSettings,
 } from "../../../netlify/functions/_shared/site/document.mts";
-import { findSiteTemplate } from "../../../netlify/functions/_shared/site/templates.mts";
+import { findSiteTemplate, type SiteTemplateInput } from "../../../netlify/functions/_shared/site/templates.mts";
 import { t } from "../../lib/i18n";
 import { ClarityPlayerPortal } from "../shared/ClarityIcons";
 import { Loading } from "../shared/Loading";
@@ -162,12 +162,13 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
   // A hook, so it sits here with the others, above the early returns.
   const pageTree = useMemo(() => (draft ? sitePageTree(draft.pages) : []), [draft]);
   const currentGroup = currentPage ? pageTree.find((group) => group.page === currentPage || group.inside.includes(currentPage)) || null : null;
-  const presetInput: SitePagePresetInput = {
+  const presetInput: SiteTemplateInput = {
     bookingHref,
     venueName: state?.business.venueName || "",
     email: state?.business.email || "",
     phone: "",
     words,
+    siteName: state?.website.name || BUSINESS_NAME,
   };
 
   /**
@@ -471,6 +472,9 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
     editHeader: () => {
       setSelected("header");
       setPanel("header");
+    },
+    editHeaderName: (name) => {
+      if (draft) update({ ...draft, settings: { ...draft.settings, header: { ...draft.settings.header, name } } });
     },
     editFooter: () => {
       setSelected("footer");
@@ -972,7 +976,7 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
               ) : null}
               {panel === "styles" ? <SiteInspector settings={draft.settings} onChange={(settings) => update({ ...draft, settings })} /> : null}
               {panel === "header" ? (
-                <HeaderInspector header={draft.settings.header} onChange={(header) => update({ ...draft, settings: { ...draft.settings, header } })} pages={pageOptions} bookingHref={bookingHref} />
+                <HeaderInspector header={draft.settings.header} onChange={(header) => update({ ...draft, settings: { ...draft.settings, header } })} pages={pageOptions} bookingHref={bookingHref} businessLogo={brandShowLogo ? brandLogo : ""} onError={onToast} />
               ) : null}
               {panel === "footer" ? (
                 <FooterInspector footer={draft.settings.footer} onChange={(footer) => update({ ...draft, settings: { ...draft.settings, footer } })} pages={pageOptions} bookingHref={bookingHref} />
