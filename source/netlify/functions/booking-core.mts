@@ -612,6 +612,9 @@ async function ensureCoreTables() {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `;
+  // The Supabase Auth login the reset is for. A business owner's password lives
+  // there, and most owners have no admin_users row at all.
+  ddl.sql`ALTER TABLE admin_password_resets ADD COLUMN IF NOT EXISTS auth_user_id UUID`;
   await ddl.run(db().pool);
 }
 
@@ -705,6 +708,9 @@ async function ensureAuthTables() {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `;
+  // The Supabase Auth login the reset is for. A business owner's password lives
+  // there, and most owners have no admin_users row at all.
+  ddl.sql`ALTER TABLE admin_password_resets ADD COLUMN IF NOT EXISTS auth_user_id UUID`;
   await ddl.run(db().pool);
 }
 
@@ -4940,6 +4946,15 @@ async function cleanupExpiredPasswordResets() {
   `;
 }
 
+/**
+ * Start a password reset for a coach login.
+ *
+ * A coach is anyone with an active membership on a business: their password
+ * lives in Supabase Auth. The original workspace's login also has an
+ * admin_users row, which is kept in step. An address that is neither gets
+ * null, and the route goes on to try it as a portal player -- players share
+ * the same auth store, and the membership is what tells the two apart.
+ */
 async function createPasswordReset(email) {
   const cleanedEmail = cleanEmail(email, "");
   if (!cleanedEmail) return null;
@@ -4950,18 +4965,29 @@ async function createPasswordReset(email) {
     WHERE LOWER(email) = LOWER(${cleanedEmail})
     LIMIT 1
   `;
-  const user = rows[0];
-  if (!user) return null;
+  const legacyUser = rows[0];
+  const authUserId = await findSupabaseAuthUserId(cleanedEmail);
+  const membership = authUserId ? await resolveMembershipForAuthUser(authUserId) : null;
+  if (!legacyUser && !membership) return null;
 
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(
     Date.now() + passwordResetMinutes * 60 * 1000,
   ).toISOString();
   await db().sql`
-    INSERT INTO admin_password_resets (id, token_hash, user_id, expires_at, created_at)
-    VALUES (${randomUUID()}, ${hashToken(token)}, ${user.id}, ${expiresAt}, NOW())
+    INSERT INTO admin_password_resets (id, token_hash, user_id, auth_user_id, expires_at, created_at)
+    VALUES (
+      ${randomUUID()}, ${hashToken(token)}, ${legacyUser?.id || authUserId},
+      ${authUserId || null}::uuid, ${expiresAt}, NOW()
+    )
   `;
-  return { token, expiresAt, email: user.email };
+  return {
+    token,
+    expiresAt,
+    email: legacyUser?.email || cleanedEmail,
+    // Only for the branding on the email.
+    accountId: membership?.accountId || "",
+  };
 }
 
 function passwordResetUrl(req, token) {
@@ -5037,6 +5063,15 @@ async function resendBookingConfirmation(appointmentId, context, state = null) {
   };
 }
 
+/**
+ * Finish a password reset from its link.
+ *
+ * The new password lands in Supabase Auth, which is what login checks first,
+ * and in the admin_users row when the original workspace's login has one --
+ * the same two stores changeAdminPassword keeps in step, for the same reason:
+ * a reset that reached only one of them left the old password still working
+ * through the other.
+ */
 async function resetAdminPassword(token, password) {
   const cleanToken = cleanString(token, "", 500);
   if (!cleanToken) return { error: "invalid_token" };
@@ -5045,10 +5080,11 @@ async function resetAdminPassword(token, password) {
 
   const rows = await db().sql`
     SELECT admin_password_resets.id AS reset_id,
-           admin_users.id AS user_id,
-           admin_users.email AS email
+           admin_password_resets.auth_user_id AS auth_user_id,
+           admin_users.id AS legacy_user_id,
+           admin_users.email AS legacy_email
     FROM admin_password_resets
-    JOIN admin_users ON admin_users.id = admin_password_resets.user_id
+    LEFT JOIN admin_users ON admin_users.id = admin_password_resets.user_id
     WHERE admin_password_resets.token_hash = ${hashToken(cleanToken)}
       AND admin_password_resets.used_at IS NULL
       AND admin_password_resets.expires_at > NOW()
@@ -5057,25 +5093,36 @@ async function resetAdminPassword(token, password) {
   const row = rows[0];
   if (!row) return { error: "invalid_token" };
 
+  const legacyUserId = cleanString(row.legacy_user_id, "", 80);
+  const authUserId = cleanString(row.auth_user_id, "", 80);
+  const email = cleanEmail(row.legacy_email, "") || (await supabaseAuthEmail(authUserId));
+  if (!email || (!legacyUserId && !authUserId)) return { error: "invalid_token" };
+
   const { passwordHash, salt } = hashPassword(password);
   const client = await db().pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query(
-      `UPDATE admin_users
-       SET password_hash = $1,
-           password_salt = $2,
-           updated_at = NOW()
-       WHERE id = $3`,
-      [passwordHash, salt, row.user_id],
-    );
+    if (legacyUserId) {
+      await client.query(
+        `UPDATE admin_users
+         SET password_hash = $1,
+             password_salt = $2,
+             updated_at = NOW()
+         WHERE id = $3`,
+        [passwordHash, salt, legacyUserId],
+      );
+    }
     await client.query(
       "UPDATE admin_password_resets SET used_at = NOW() WHERE id = $1",
       [row.reset_id],
     );
-    await client.query("DELETE FROM admin_sessions WHERE user_id = $1", [
-      row.user_id,
-    ]);
+    await client.query(
+      "DELETE FROM admin_sessions WHERE user_id = $1 OR ($2 <> '' AND auth_user_id::text = $2)",
+      [legacyUserId || authUserId, authUserId],
+    );
+    // Last, so a Supabase refusal rolls everything back: the link stays usable
+    // and the two stores never disagree.
+    if (authUserId) await setSupabaseAuthPassword(authUserId, password);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -5084,7 +5131,7 @@ async function resetAdminPassword(token, password) {
     client.release();
   }
 
-  return { user: { id: row.user_id, email: row.email, password_hash: passwordHash, password_salt: salt } };
+  return { user: { id: legacyUserId || authUserId, email }, authUserId };
 }
 
 /**
@@ -9675,14 +9722,11 @@ async function routeBookingApiRequest(
       const body = await parseBody(req);
       const reset = await createPasswordReset(body.email || "");
       if (reset) {
-        // Only for the branding on the email (business name, from address).
-        // The reset itself is keyed on the admin_users row, and this route
-        // deliberately answers the same way whether or not the address exists.
-        const resetMembership = await resolveMembershipForAuthUser(
-          await findCoachAuthUserId(reset.email),
-        );
+        // The account is only for the branding on the email (business name,
+        // from address). This route deliberately answers the same way whether
+        // or not the address exists.
         const emailResult = await sendPasswordResetEmail(
-          resetMembership?.accountId || legacyOriginalWorkspaceId(),
+          reset.accountId || legacyOriginalWorkspaceId(),
           reset,
           req,
         );
@@ -9696,13 +9740,12 @@ async function routeBookingApiRequest(
           );
         }
       } else {
-        // Not an admin, so try the player portal. This used to stop at the line
+        // Not a coach, so try the player portal. This used to stop at the line
         // above, which meant every player reset returned "sent" and sent
         // nothing -- the screen said the mail was on its way and it never was.
         //
-        // Players are looked up second because the admin table is the smaller,
-        // older set: an address in both is the coach, and the coach login is
-        // the one that opens the workspace.
+        // Players are looked up second: an address that is both is the coach,
+        // and the coach login is the one that opens the workspace.
         //
         // A request that cannot name a business is not an error here, just a
         // lookup with nowhere to look: once a second business goes live,
@@ -9760,7 +9803,7 @@ async function routeBookingApiRequest(
       // Supabase identity and checked against a membership. Without the link
       // the session carries no auth_user_id, so requireCoachActor refuses every
       // request after it -- a reset that "succeeds" and then cannot do anything.
-      const resetAuthUserId = await findCoachAuthUserId(result.user.email);
+      const resetAuthUserId = result.authUserId;
       const resetMembership = resetAuthUserId
         ? await resolveMembershipForAuthUser(resetAuthUserId)
         : null;
