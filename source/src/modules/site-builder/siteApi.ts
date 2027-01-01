@@ -62,7 +62,6 @@ export type SiteState = {
   dns: { cnameTarget: string; apexIp: string };
   customDomainsConfigured: boolean;
   templates: Array<{ id: string; label: string; summary: string; preset: string }>;
-  presets: Array<{ id: string; label: string; summary: string }>;
 };
 
 export type SavedSite = { site: SiteView; pages: SitePageView[] };

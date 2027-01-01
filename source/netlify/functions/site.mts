@@ -15,7 +15,7 @@ import { db, readSettingsMap, setSetting } from "./_shared/settings-store.mts";
 import { cleanEmail, cleanString } from "./_shared/values.mts";
 import type { BusinessTerminology } from "./_shared/business-terminology.mts";
 import { marketProfileFor } from "./_shared/market-profile.mts";
-import { BUSINESS_ONLY_PRESETS, HOME_PAGE_SLUG, SITE_PAGE_PRESETS, chooserCard, cleanPageSlug, fillSiteNames, sitePageFaqSchema, sitePageMeta, siteWordsFor } from "./_shared/site/document.mts";
+import { HOME_PAGE_SLUG, chooserCard, cleanPageSlug, fillSiteNames, sitePageFaqSchema, sitePageMeta, siteWordsFor } from "./_shared/site/document.mts";
 import { bringPictures, importSquarespaceSite, replacePictureUrls } from "./_shared/site/import-squarespace.mts";
 import {
   attachDomainToSite,
@@ -211,7 +211,6 @@ async function coachState(accountId: string, website: SiteSummary, templates: re
     dns: { cnameTarget: cnameTarget(), apexIp: NETLIFY_APEX_IPS[0] },
     customDomainsConfigured: customDomainsConfigured(),
     templates: templates.map((template) => ({ ...chooserCard(template, words), preset: template.preset })),
-    presets: SITE_PAGE_PRESETS.filter((preset) => forBusiness || !BUSINESS_ONLY_PRESETS.includes(preset.id)).map((preset) => chooserCard(preset, words)),
     // False for one of Clarity's own sites: no booking page, no shop.
     forBusiness,
   };
