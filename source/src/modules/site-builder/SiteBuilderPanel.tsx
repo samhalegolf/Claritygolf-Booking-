@@ -22,13 +22,16 @@
 // to throw them away.
 import { ArrowDown, ArrowUp, Check, Eye, FilePlus, Globe, Monitor, MoreHorizontal, Paintbrush, PanelBottom, PanelTop, Pencil, Plus, Settings2, Smartphone, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import {
   BUSINESS_NAME,
   BUSINESS_ONLY_BLOCKS,
+  BUSINESS_ONLY_PRESETS,
   GOLF_SITE_WORDS,
   HOME_PAGE_SLUG,
   SITE_PAGE_PRESETS,
+  chooserCard,
   googleFontsUrl,
   siteId,
   sitePageCard,
@@ -162,6 +165,12 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
   // A hook, so it sits here with the others, above the early returns.
   const pageTree = useMemo(() => (draft ? sitePageTree(draft.pages) : []), [draft]);
   const currentGroup = currentPage ? pageTree.find((group) => group.page === currentPage || group.inside.includes(currentPage)) || null : null;
+  // The pages that can be added, in the business's own kind of words. Listed
+  // from the same presets addPage builds from, so every one offered can be made.
+  const pagePresets = useMemo(
+    () => SITE_PAGE_PRESETS.filter((preset) => state?.forBusiness !== false || !BUSINESS_ONLY_PRESETS.includes(preset.id)).map((preset) => chooserCard(preset, words)),
+    [state?.forBusiness, words],
+  );
   const presetInput: SiteTemplateInput = {
     bookingHref,
     venueName: state?.business.venueName || "",
@@ -867,19 +876,30 @@ export default function SiteBuilderPanel({ onToast, brandLogo, brandShowLogo, ed
                   <Plus size={18} />
                 </button>
               </div>
-              {pageMenuOpen ? (
-                <div className="site-add-menu" role="menu">
-                  {state.presets.map((preset) => (
-                    <button type="button" role="menuitem" key={preset.id} onClick={() => addPage(preset.id)}>
-                      <FilePlus size={16} />
-                      <span>
-                        <strong>{preset.label}</strong>
-                        <em>{preset.summary}</em>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
+              {pageMenuOpen
+                ? createPortal(
+                    <div className="site-listing-backdrop" onClick={() => setPageMenuOpen(false)}>
+                      <div className="site-listing-dialog site-add-page" role="dialog" aria-modal="true" aria-label={t("Add page")} onClick={(event) => event.stopPropagation()}>
+                        <header className="site-listing-head">
+                          <h3>{t("Add page")}</h3>
+                          <button type="button" className="icon-button small" aria-label={t("Close")} onClick={() => setPageMenuOpen(false)}>
+                            <X size={18} />
+                          </button>
+                        </header>
+                        <div className="site-add-page-grid">
+                          {pagePresets.map((preset) => (
+                            <button type="button" key={preset.id} onClick={() => addPage(preset.id)}>
+                              <FilePlus size={18} />
+                              <strong>{preset.label}</strong>
+                              <em>{preset.summary}</em>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>,
+                    document.body,
+                  )
+                : null}
               <h4 className="site-outline-title">{t("Main navigation")}</h4>
               <ol className="site-outline-list">{pageTree.filter((group) => group.page.inNav).map(pageGroup)}</ol>
               <h4 className="site-outline-title">{t("Not linked")}</h4>

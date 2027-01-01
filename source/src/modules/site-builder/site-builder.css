@@ -219,6 +219,45 @@
   color: var(--c-muted);
 }
 
+/* The pages that can be added, as cards in a window of their own. */
+.site-add-page {
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(880px, 100%);
+}
+
+.site-add-page-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.site-add-page-grid button {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--c-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.site-add-page-grid button:hover {
+  border-color: var(--c-text);
+  background: var(--c-hover);
+}
+
+.site-add-page-grid em {
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--c-muted);
+}
+
 /* --- Preview --------------------------------------------------------------- */
 
 .site-preview {
@@ -880,13 +919,6 @@
 .site-sq-panel-head h3 {
   margin: 0;
   font-size: 16px;
-}
-
-.site-sq-side .site-add-menu {
-  position: static;
-  width: auto;
-  max-height: none;
-  box-shadow: none;
 }
 
 .site-sq-tabs {
