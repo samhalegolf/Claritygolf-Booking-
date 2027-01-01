@@ -70,7 +70,7 @@ export default function PublicSitePage({
   const [site, setSite] = useState<PublicSite | null>(null);
   const [error, setError] = useState<{ status: number; message: string; code: string } | null>(null);
   const [loading, setLoading] = useState(true);
-  // The query the page was opened with: a shop order on its way back carries its id here.
+  // The query the page was opened with: a shop order on its way back carries its id here, and a paid hire says so.
   const returnQuery = useRef(new URLSearchParams(window.location.search));
 
   const pagePath = useCallback(

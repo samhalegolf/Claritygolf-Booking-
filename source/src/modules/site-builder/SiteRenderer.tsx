@@ -75,6 +75,7 @@ import { canArrangeFreely } from "./canvasLayout";
 import { EditableText } from "./EditableText";
 import { LinkedLine, TextLinks } from "./LinkedText";
 import { FormBlock } from "./FormBlock";
+import { HireBlock } from "./HireBlock";
 import { ShopBlock } from "./ShopBlock";
 import { CART_EVENT, cartCount, readCart } from "./siteCart";
 import { blockStyleVars, bookingPageUrl, siteThemeClassName, siteThemeStyle } from "./siteTheme";
@@ -181,7 +182,7 @@ export type SiteRendererProps = {
   onSelect?: (selection: SiteSelection) => void;
   /** The words on the stand-in boxes, in the coach's language. Preview only. */
   previewLabels?: PreviewLabels;
-  /** Public only: the query the page was opened with, so the shop can pick up a returning order. */
+  /** Public only: the query the page was opened with, so the shop or a hire can pick up a returning order. */
   returnQuery?: URLSearchParams;
   /** Public only: the address names no page. The header and footer still draw around a note. */
   missingPage?: boolean;
@@ -971,6 +972,13 @@ function Block({
         <section className="site-container site-shop">
           {sectionHead(block.heading, block.intro)}
           <ShopBlock block={block} business={business} preview={preview} returnPath={returnPath} returnQuery={returnQuery} />
+        </section>
+      );
+    case "hire":
+      return (
+        <section className="site-container site-shop">
+          {sectionHead(block.heading, block.intro)}
+          <HireBlock block={block} business={business} preview={preview} returnPath={returnPath} returnQuery={returnQuery} />
         </section>
       );
     case "articles": {

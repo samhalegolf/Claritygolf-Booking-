@@ -75,7 +75,7 @@ export const SECTION_CATEGORIES = [
   t("Contact"),
   t("Video and media"),
   t("Articles and videos"),
-  t("Booking and shop"),
+  t("Booking, shop and hire"),
   t("Layout"),
 ] as const;
 
@@ -126,6 +126,7 @@ export const SECTION_LIBRARY: readonly SectionChoice[] = [
   { id: "booking-button", category: BOOKING, label: t("Booking button"), type: "booking", patch: { mode: "button" }, sketch: <Col centre><H /><B /></Col> },
   { id: "venues", category: BOOKING, label: t("Venues with maps"), type: "venues", sketch: <Col><H />{columns(2, () => <><I /><L /><L short /></>)}</Col> },
   { id: "shop", category: BOOKING, label: t("Shop"), type: "shop", sketch: <Col><H />{columns(3, () => <><I /><L short /><B /></>)}</Col> },
+  { id: "hire", category: BOOKING, label: t("Hire"), type: "hire", sketch: <Col><H />{columns(3, () => <><L /><L short /><B /></>)}</Col> },
 
   { id: "canvas-blank", category: LAYOUT, label: t("An empty free layout"), type: "canvas", rows: 20, items: () => [], sketch: <span className="site-sketch-gap" /> },
   { id: "divider-line", category: LAYOUT, label: t("A line"), type: "divider", patch: { line: "line" }, sketch: <Col centre><L /></Col> },

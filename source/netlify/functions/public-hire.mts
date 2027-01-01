@@ -9,8 +9,10 @@ import { checkRateLimit } from "./_shared/public-api/http.mts";
 import { cleanString } from "./_shared/values.mts";
 
 /**
- * The public hire page's two calls. Nobody signs in, so the business always
- * comes from the page's own address (?business=<slug>), as the shop's does.
+ * The two calls behind hiring online, made by the hire page at
+ * /<business>/hire and by a Hire block on a page of the business's website.
+ * Nobody signs in, so the business is always named (?business=<slug>), as the
+ * shop's is.
  *
  *   GET  /api/public-hire    what can be hired, and the days each is already out
  *   POST /api/public-hire    book it; answers with a card link when the business takes cards

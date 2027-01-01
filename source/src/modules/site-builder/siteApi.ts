@@ -1,5 +1,5 @@
 // The client half of Settings › Website, the public page's reads, and the
-// shop block's calls. Every editing call goes to the editor's target: by
+// shop and hire blocks' calls. Every editing call goes to the editor's target: by
 // default /api/site with the coach's own session, or, when the builder is
 // opened from Clarity Studio for one of Clarity's own sites, /api/studio-sites
 // with a Studio pass (see setSiteEditorTarget). The builder itself does not
@@ -10,6 +10,8 @@ import { t } from "../../lib/i18n";
 import type { SitePage, SitePageCard, SitePageContent, SitePageMeta, SiteSettings, SiteWords } from "../../../netlify/functions/_shared/site/document.mts";
 import type { ChatAssistant } from "../../../netlify/functions/_shared/chat/settings.mts";
 import type { OnlineGiftCard } from "../../../netlify/functions/_shared/online-shop.mts";
+import type { HireExtraChoice } from "../../../netlify/functions/_shared/hire-extras.mts";
+import type { HireBooked, HirePublicPage } from "../hire/hireModel";
 
 export type SiteDomainView = {
   id: string;
@@ -326,6 +328,38 @@ export async function confirmShopOrder(business: string, orderId: string): Promi
 
 export async function cancelShopOrder(business: string, orderId: string): Promise<void> {
   await shopCall(business, "/cancel", { orderId });
+}
+
+// --- Hire ----------------------------------------------------------------------
+//
+// The hire page's own two calls (public-hire.mts), from a page of the site.
+
+async function hireCall<T>(business: string, body?: unknown): Promise<T> {
+  return readJson(await apiFetch(`/api/public-hire?business=${encodeURIComponent(business)}`, body === undefined ? undefined : jsonInit("POST", body)));
+}
+
+/** What can be hired, what it costs and the days already gone. */
+export async function fetchHire(business: string): Promise<HirePublicPage> {
+  return hireCall(business);
+}
+
+export type SiteHireRequest = {
+  itemId: string;
+  startDate: string;
+  endDate: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  licenceNumber: string;
+  note: string;
+  extras: HireExtraChoice[];
+  /** This page's path, where the hirer comes back to after paying. */
+  returnPath: string;
+};
+
+/** Book it. The days are held from here on, paid for or not. */
+export async function bookSiteHire(business: string, request: SiteHireRequest): Promise<HireBooked> {
+  return hireCall(business, request);
 }
 
 /** Whether the shop can sell, and its shipping fee: Settings › Website edits the fee from the shop block. */

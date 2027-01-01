@@ -583,6 +583,11 @@ export type SiteInstagramBlock = BlockBase & { type: "instagram"; heading: strin
  * here; "embed" frames Clarity's shop page instead.
  */
 export type SiteShopBlock = BlockBase & { type: "shop"; heading: string; intro: string; mode: "cards" | "embed"; height: number };
+/**
+ * What the business hires out by the day, on the page: the things as cards,
+ * then the days, the hirer's details and the payment, all without leaving it.
+ */
+export type SiteHireBlock = BlockBase & { type: "hire"; heading: string; intro: string };
 
 // --- Free layout ---------------------------------------------------------------
 
@@ -705,6 +710,7 @@ export type SiteBlock =
   | SiteDividerBlock
   | SiteArticlesBlock
   | SiteShopBlock
+  | SiteHireBlock
   | SiteVideosBlock
   | SiteInstagramBlock
   | SiteCanvasBlock;
@@ -733,6 +739,7 @@ export const SITE_BLOCK_TYPES: readonly SiteBlockType[] = [
   "videos",
   "instagram",
   "shop",
+  "hire",
   "canvas",
 ];
 
@@ -775,11 +782,11 @@ export type SiteSettings = {
 
 /**
  * What only a business's site can carry: blocks and page presets that draw
- * its booking page or its shop. One of Clarity's own sites (a house site) has
- * neither, so its editor does not offer them.
+ * its booking page, its shop or what it hires out. One of Clarity's own sites
+ * (a house site) has none of them, so its editor does not offer them.
  */
-export const BUSINESS_ONLY_BLOCKS: readonly string[] = ["booking", "venues", "shop"];
-export const BUSINESS_ONLY_PRESETS: readonly string[] = ["venues", "lessons", "book", "shop"];
+export const BUSINESS_ONLY_BLOCKS: readonly string[] = ["booking", "venues", "shop", "hire"];
+export const BUSINESS_ONLY_PRESETS: readonly string[] = ["venues", "lessons", "book", "shop", "hire"];
 
 /**
  * Clarity Booking's own site (a house site, see site/house.mts). Its Home,
@@ -1312,6 +1319,8 @@ function cleanBlockFields(input: Record<string, unknown>, id: string): SiteBlock
         height: Number.isFinite(height) ? Math.min(MAX_BOOKING_HEIGHT, Math.max(MIN_BOOKING_HEIGHT, Math.round(height))) : 900,
       };
     }
+    case "hire":
+      return { id, type: "hire", heading: text(input.heading, 160), intro: text(input.intro, 600) };
     case "canvas": {
       const seen = new Set<string>();
       const items = cleanList(input.items, MAX_CANVAS_ITEMS, cleanCanvasItem).map((item, itemIndex) => {
@@ -1605,6 +1614,8 @@ function newBlockFields(type: SiteBlockType, words: SiteWords): SiteBlockInput {
       return { id, type, heading: "Follow on Instagram", handle: "", items: [], columns: 4 };
     case "shop":
       return { id, type, heading: "Shop", intro: golf ? "Lesson packages, gift vouchers and gear." : "Packages, gift vouchers and products.", mode: "cards", height: 900 };
+    case "hire":
+      return { id, type, heading: "Hire", intro: "Pick what you need and the days you need it." };
     case "canvas": {
       const heading = { ...newCanvasItem("text", 2, { text: "A heading you can move" }), x: 2, w: 14, h: 6, size: "h2" as const };
       const lede = { ...newCanvasItem("text", 9, { text: "Drag anything to move it, and pull its edges to make it bigger or smaller." }), x: 2, w: 10, h: 4 };
@@ -1836,6 +1847,12 @@ export const SITE_PAGE_PRESETS: readonly SitePagePreset[] = [
       page("shop-page", "Shop", [
         { id: "shop", type: "shop", heading: "Shop", intro: words.golf ? "Lesson packages, gift vouchers and gear. Paid online." : "Packages, gift vouchers and products. Paid online.", mode: "cards", height: 900 },
       ]),
+  },
+  {
+    id: "hire",
+    label: "Hire",
+    summary: "What you hire out by the day: picked, dated and paid for on the page.",
+    build: () => page("hire", "Hire", [{ id: "hire", type: "hire", heading: "Hire", intro: "Pick what you need and the days you need it. Booked online." }]),
   },
   {
     id: "gallery",
