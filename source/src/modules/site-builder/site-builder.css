@@ -618,6 +618,16 @@
   margin-right: 4px;
 }
 
+.site-domain-connect {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.site-domain-connect .field-help {
+  margin: 0;
+}
+
 .site-domain-note {
   margin: 0;
   font-size: 13px;

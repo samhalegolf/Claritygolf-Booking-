@@ -1,0 +1,29 @@
+{
+  "providerId": "claritygolf.app",
+  "providerName": "Clarity Golf",
+  "serviceId": "website",
+  "serviceName": "Clarity website",
+  "version": 1,
+  "logoUrl": "https://claritygolf.app/assets/clarity-golf-logo-208.png",
+  "description": "Serves a Clarity Golf website from a subdomain such as www.",
+  "variableDescription": "token: the code that proves this Clarity business controls the domain",
+  "syncBlock": false,
+  "syncPubKeyDomain": "claritygolf.app",
+  "syncRedirectDomain": "claritygolf.app",
+  "hostRequired": true,
+  "records": [
+    {
+      "type": "TXT",
+      "host": "_clarity-verify",
+      "data": "clarity-site=%token%",
+      "ttl": 3600,
+      "txtConflictMatchingMode": "All"
+    },
+    {
+      "type": "CNAME",
+      "host": "@",
+      "pointsTo": "clarity-golf-booking.netlify.app",
+      "ttl": 3600
+    }
+  ]
+}

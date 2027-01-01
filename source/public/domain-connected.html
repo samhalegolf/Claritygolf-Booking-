@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Clarity</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif; color: #1c2420; background: #f6f7f5; }
+      p { max-width: 28ch; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <!-- Where a domain provider sends its window back to after a coach approves
+         (or declines) Clarity's DNS records. It tells the Clarity tab that
+         is waiting and closes; the words are only seen if closing is refused. -->
+    <p>All done. You can close this window and go back to Clarity.</p>
+    <script>
+      // A broadcast rather than a message to the opener: some providers' pages
+      // cut the link back to the tab that opened the window.
+      var error = new URLSearchParams(window.location.search).get("error") || "";
+      try {
+        var channel = new BroadcastChannel("clarity-domain-connect");
+        channel.postMessage({ error: error });
+        channel.close();
+      } catch (ignored) {}
+      window.close();
+    </script>
+  </body>
+</html>
