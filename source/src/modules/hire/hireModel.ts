@@ -6,7 +6,7 @@ import { activeLocale } from "../../lib/activeCountry";
 import { addHireDays, hireDays, hireOverlaps } from "../../../netlify/functions/_shared/hire-dates.mts";
 import type { HireExtra, HireExtraChoice, HireExtraLine } from "../../../netlify/functions/_shared/hire-extras.mts";
 
-export type HireItem = { id: string; name: string; description: string; dayPrice: number; bond: number; active: boolean };
+export type HireItem = { id: string; name: string; description: string; dayPrice: number; bond: number; imageUrls: string[]; active: boolean };
 
 export type HireBooking = {
   id: string;
@@ -37,7 +37,7 @@ export type HireBooking = {
 };
 
 /** Something a visitor can hire, as the public pages are told about it. */
-export type HirePublicItem = { id: string; name: string; description: string; dayPrice: number; bond: number };
+export type HirePublicItem = { id: string; name: string; description: string; dayPrice: number; bond: number; imageUrls: string[] };
 
 /** What a public hire page is given: what can be hired, what it costs and the days already gone. */
 export type HirePublicPage = {

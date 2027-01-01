@@ -1,7 +1,7 @@
 // What the business hires out, on a page of its site.
 //
 // The visitor goes through it the way they go through the shop, without
-// leaving the page: the things to hire as cards, then a calendar of the days
+// leaving the page: the things to hire as cards with their photos, then a calendar of the days
 // the chosen one is free and the extras that can go out with it, then their
 // details. Booking holds the days at once. A business that takes cards sends
 // the hirer to Stripe's page to pay and back here to a thank you; one that
@@ -121,6 +121,8 @@ export function HireBlock({
   const [hire, setHire] = useState<"loading" | "error" | HirePublicPage>("loading");
   const [stage, setStage] = useState<"catalogue" | "dates" | "details">("catalogue");
   const [itemId, setItemId] = useState("");
+  // Which of the chosen thing's photos is the big one.
+  const [photo, setPhoto] = useState(0);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [extraChoices, setExtraChoices] = useState<HireExtraChoice[]>([]);
@@ -165,6 +167,7 @@ export function HireBlock({
 
   function choose(id: string) {
     setItemId(id);
+    setPhoto(0);
     setStartDate("");
     setEndDate("");
     setExtraChoices([]);
@@ -262,7 +265,12 @@ export function HireBlock({
       {stage === "catalogue" && items.length ? (
         <div className="site-shop-grid">
           {items.map((entry) => (
-            <div className="site-shop-card" key={entry.id}>
+            <div className={`site-shop-card${entry.imageUrls[0] ? " has-image" : ""}`} key={entry.id}>
+              {entry.imageUrls[0] ? (
+                <button type="button" className="site-shop-open" aria-label={entry.name} onClick={() => choose(entry.id)}>
+                  <img className="site-shop-image" src={entry.imageUrls[0]} alt="" loading="lazy" />
+                </button>
+              ) : null}
               <strong>{entry.name}</strong>
               {entry.bond > 0 ? <span className="site-shop-detail">{t("{amount} refundable bond", { amount: plain(entry.bond) })}</span> : null}
               {entry.description ? <p>{entry.description}</p> : null}
@@ -289,6 +297,20 @@ export function HireBlock({
               {t("See everything")}
             </button>
           </div>
+          {item.imageUrls.length ? (
+            <div className="site-shop-photos">
+              <img className="site-shop-photo" src={item.imageUrls[photo] || item.imageUrls[0]} alt={item.name} />
+              {item.imageUrls.length > 1 ? (
+                <div className="site-shop-thumbs">
+                  {item.imageUrls.map((url, index) => (
+                    <button type="button" key={url} className={index === photo ? "is-current" : undefined} aria-label={t("Photo {number}", { number: index + 1 })} onClick={() => setPhoto(index)}>
+                      <img src={url} alt="" loading="lazy" />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {item.description ? <p className="site-shop-note">{item.description}</p> : null}
           <HireCalendar
             today={page?.today || ""}

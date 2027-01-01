@@ -44,7 +44,7 @@ export default async function handler(req: Request, context: Context) {
         taxRate: business.taxRate,
         taxInclusive: business.taxInclusive,
         cardPayments: business.cardPayments,
-        items: items.filter((item) => item.active).map(({ id, name, description, dayPrice, bond }) => ({ id, name, description, dayPrice, bond })),
+        items: items.filter((item) => item.active).map(({ id, name, description, dayPrice, bond, imageUrls }) => ({ id, name, description, dayPrice, bond, imageUrls })),
         extras: extras.filter((extra) => extra.active).map(({ id, name, description, price, priceMode, stock }) => ({ id, name, description, price, priceMode, stock, active: true })),
         // Only which days and extras are gone. Nothing about who has them.
         taken: bookings

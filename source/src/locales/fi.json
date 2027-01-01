@@ -5885,5 +5885,6 @@
   "Nothing is booked from the editor. On your published page this button books the hire.": "Editorista ei varata mitään. Julkaistulla sivullasi tämä painike varaa vuokrauksen.",
   "What can be hired, its prices, bonds and extras are set under Hire. A visitor picks one, chooses the days it is free, and books and pays on this page.": "Vuokrattavat, niiden hinnat, pantit ja lisävarusteet asetetaan kohdassa Vuokraus. Kävijä valitsee kohteen, valitsee vapaat päivät ja varaa ja maksaa tällä sivulla.",
   "What you hire out by the day: picked, dated and paid for on the page.": "Mitä vuokraat päiväksi: valitaan, päivätään ja maksetaan sivulla.",
-  "Booking, shop and hire": "Varaukset, kauppa ja vuokraus"
+  "Booking, shop and hire": "Varaukset, kauppa ja vuokraus",
+  "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Enintään {max} kuvaa, jotka näkyvät siellä, missä kohde vuokrataan verkkosivustollasi. Ensimmäinen on kansikuva."
 }
