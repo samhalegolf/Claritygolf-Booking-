@@ -193,7 +193,7 @@ import {
   addManualPlayer,
   type PlayerProfilesLocalState,
 } from "./modules/player-profiles/playerProfilesStore";
-import "./modules/player-profiles/members.css";
+import "./modules/player-profiles/playerProfiles.css";
 import type {
   InvoiceCustomField,
   InvoiceSettings,
