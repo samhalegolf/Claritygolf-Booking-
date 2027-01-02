@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 
 import "./practice.css";
 import { apiFetch } from "../auth/apiFetch";
+import { ImagePlus } from "lucide-react";
+import { ReviewPhotoStrip } from "../swing-review/ReviewBlockViews";
+import { attachPracticePhoto, coachPracticePhotoSource } from "../swing-review/reviewDocumentApi";
 import { listClarityCloudImportTransfers, type ClarityCloudImportTransfer } from "../video-analysis/utils/savedVideoLibrary";
 import { PracticeBlockBuilder } from "./PracticeBlockBuilder";
 import { PracticeWall } from "./PracticeWall";
@@ -10,6 +13,7 @@ import {
   practiceBlockMeta,
   practiceExpiryLabel,
   practiceOfferedTypes,
+  MAX_PRACTICE_PHOTOS,
   practiceSteps,
   practiceTypeHasField,
   practiceTypeList,
@@ -254,6 +258,7 @@ export function PracticeBlockPanel({ player, onUnauthorized, onToast }: Practice
           // first moment.
           expiryDate: expiryType === "set_date" ? `${candidate.expiryDate}T23:59:59Z` : undefined,
           linkedVideoId: practiceTypeHasField(meta, "video") ? candidate.linkedVideoId || undefined : undefined,
+          photos: candidate.photos,
         };
         const data = await request("/api/practice-blocks", {
           method: candidate.id ? "PUT" : "POST",
@@ -441,6 +446,30 @@ export function PracticeBlockPanel({ player, onUnauthorized, onToast }: Practice
    * coach loses work.
    */
 
+  /* Photos go up one after another while the coach may still be typing, so
+   * each is added to the draft as it is now, not as it was when it started. */
+  const photoSource = useMemo(() => coachPracticePhotoSource(playerId), [playerId]);
+  const photoPicker = useRef<HTMLInputElement | null>(null);
+  const [attachingPhoto, setAttachingPhoto] = useState(false);
+  const latestDraft = useRef(draft);
+  latestDraft.current = draft;
+  const attachPhotos = async (files: FileList | null) => {
+    const chosen = Array.from(files || []).slice(0, MAX_PRACTICE_PHOTOS - latestDraft.current.photos.length);
+    if (!chosen.length) return;
+    setAttachingPhoto(true);
+    setError("");
+    try {
+      for (const file of chosen) {
+        const photo = await attachPracticePhoto(playerId, file);
+        setDraft({ ...latestDraft.current, photos: [...latestDraft.current.photos, photo] });
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t("Could not attach this photo."));
+    } finally {
+      setAttachingPhoto(false);
+    }
+  };
+
   const videoControl = (
     <div className="practice-video-field">
       {draft.linkedVideoId ? (
@@ -485,6 +514,37 @@ export function PracticeBlockPanel({ player, onUnauthorized, onToast }: Practice
     </div>
   );
 
+  const photoRoom = MAX_PRACTICE_PHOTOS - draft.photos.length;
+  const photoControl = (
+    <div className="practice-photos">
+      <ReviewPhotoStrip
+        photos={draft.photos}
+        source={photoSource}
+        onRemove={(photoId) => setDraft({ ...draft, photos: draft.photos.filter((photo) => photo.id !== photoId) })}
+      />
+      <input
+        ref={photoPicker}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(event) => {
+          void attachPhotos(event.target.files);
+          // The same picture can be chosen again after being removed.
+          event.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        className="practice-clear"
+        disabled={attachingPhoto || photoRoom <= 0}
+        onClick={() => photoPicker.current?.click()}
+      >
+        <ImagePlus size={14} /> {attachingPhoto ? t("Adding photo…") : t("Add photo")}
+      </button>
+    </div>
+  );
+
   return (
     <div className="practice-panel">
       <PracticeBlockBuilder
@@ -507,6 +567,7 @@ export function PracticeBlockPanel({ player, onUnauthorized, onToast }: Practice
         onDismissSuggestion={(suggestion) => void dismissSuggestion(suggestion)}
         loading={firstLoad}
         videoControl={videoControl}
+        photoControl={photoControl}
       />
 
       {warning && (
@@ -563,6 +624,7 @@ export function PracticeBlockPanel({ player, onUnauthorized, onToast }: Practice
               <li key={index}>{line}</li>
             ))}
           </ol>
+          <ReviewPhotoStrip photos={openBlock.photos || []} source={photoSource} />
 
           <div className="practice-detail-actions">
             <span className={`practice-status-badge practice-status-${openBlock.status}`}>

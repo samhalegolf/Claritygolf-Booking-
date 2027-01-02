@@ -2972,7 +2972,6 @@
   "Your swing review": "Din swinganalys",
   "From {sentBy}.": "Från {sentBy}.",
   "A note from your coach": "Ett meddelande från din tränare",
-  "Practice from this review": "Träning från den här genomgången",
   "Sign in to your player portal": "Logga in på din spelarportal",
   "Your portal keeps every review, video and practice block for good, and it is where you send your own swings in.": "Din portal sparar alla genomgångar, videor och träningspass permanent, och det är där du skickar in dina egna swingar.",
   " This link stops working on {expiresAt}.": " Länken slutar fungera {expiresAt}.",
@@ -5898,5 +5897,11 @@
   "Swing arc": "Svingbåge",
   "Toward / away from target": "Mot / bort från målet",
   "Tilt toward / away from target": "Luta mot / bort från målet",
-  "Tilt left / right": "Luta vänster / höger"
+  "Tilt left / right": "Luta vänster / höger",
+  "Practice block": "Träningsblock",
+  "One from their practice wall, shown as it stands": "Ett från deras träningsvägg, visat som det ser ut nu",
+  "Loading practice blocks…": "Läser in träningsblock…",
+  "Every practice block is already on this page.": "Alla träningsblock finns redan på den här sidan.",
+  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "Inga träningsblock för {playerName} ännu. Skriv ett under Träning och lägg sedan till det här.",
+  "This practice block has been removed from their practice wall.": "Det här träningsblocket har tagits bort från deras träningsvägg."
 }

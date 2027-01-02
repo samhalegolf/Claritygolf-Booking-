@@ -4,15 +4,17 @@
 // else on the page looks the same wherever it is read.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Dumbbell, ExternalLink, X } from "lucide-react";
+import { Dumbbell, ExternalLink, ListChecks, X } from "lucide-react";
 import { t } from "../../lib/i18n";
 import {
   visibleReviewBlocks,
   youtubeEmbedUrl,
   type ReviewBlock,
   type ReviewPhoto,
+  type ReviewPractice,
 } from "../../../netlify/functions/_shared/review-document.mts";
 import type { ReviewPhotoSource } from "./reviewDocumentApi";
+import { practiceSteps } from "../practice/practiceModel";
 import { formatClock } from "./clock";
 import "./reviewBlocks.css";
 
@@ -22,6 +24,12 @@ export type ReviewBlocksViewProps = {
   renderVideo: (savedVideoId: string) => ReactNode;
   /** Where this reader's note photos come from. */
   photoSource: ReviewPhotoSource;
+  /** The practice blocks the page may link to, as they stand now. */
+  practice: ReviewPractice[];
+  /** Where this reader's photos for one practice block come from. */
+  practicePhotoSource: (practiceBlockId: string) => ReviewPhotoSource;
+  /** Drawn at the foot of a practice block: the portal's way onto the wall. */
+  practiceFooter?: (practice: ReviewPractice) => ReactNode;
 };
 
 function ReviewPhotoImage({ photo, source, onOpen }: { photo: ReviewPhoto; source: ReviewPhotoSource; onOpen: (src: string) => void }) {
@@ -94,7 +102,52 @@ export function ReviewPhotoStrip({
   );
 }
 
-export function ReviewBlocksView({ blocks, renderVideo, photoSource }: ReviewBlocksViewProps) {
+/**
+ * A practice block on a review page: what to do, how much of it, and any
+ * photos. The same card for the coach laying the page out and the player
+ * reading it.
+ */
+export function ReviewPracticeCard({
+  practice,
+  photoSource,
+  footer,
+}: {
+  practice: ReviewPractice;
+  photoSource: ReviewPhotoSource;
+  footer?: ReactNode;
+}) {
+  const steps = practiceSteps(practice.content);
+  return (
+    <section className="rbv-card rbv-practice">
+      <span className="rbv-eyebrow">
+        <ListChecks size={13} /> {t("Practice")}
+        {practice.dose ? ` · ${practice.dose}` : ""}
+        {practice.status === "completed" ? ` · ${t("Completed")}` : ""}
+      </span>
+      <strong>{practice.title}</strong>
+      {steps.length > 1 ? (
+        <ol className="rbv-steps">
+          {steps.map((step, index) => (
+            <li key={index}>{step}</li>
+          ))}
+        </ol>
+      ) : steps.length ? (
+        <p className="rbv-text">{steps[0]}</p>
+      ) : null}
+      <ReviewPhotoStrip photos={practice.photos || []} source={photoSource} />
+      {footer}
+    </section>
+  );
+}
+
+export function ReviewBlocksView({
+  blocks,
+  renderVideo,
+  photoSource,
+  practice,
+  practicePhotoSource,
+  practiceFooter,
+}: ReviewBlocksViewProps) {
   return (
     <>
       {visibleReviewBlocks(blocks).map((block) => {
@@ -110,6 +163,18 @@ export function ReviewBlocksView({ blocks, renderVideo, photoSource }: ReviewBlo
               <ReviewPhotoStrip photos={block.photos || []} source={photoSource} />
             </section>
           );
+        }
+        if (block.type === "practice") {
+          // A block the coach has since removed from the wall leaves the page too.
+          const linked = practice.find((entry) => entry.id === block.practiceBlockId);
+          return linked ? (
+            <ReviewPracticeCard
+              key={block.id}
+              practice={linked}
+              photoSource={practicePhotoSource(linked.id)}
+              footer={practiceFooter?.(linked)}
+            />
+          ) : null;
         }
         if (block.type === "link") {
           let host = "";

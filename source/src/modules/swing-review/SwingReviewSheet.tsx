@@ -24,6 +24,7 @@ import {
   ImageIcon,
   ImagePlus,
   Link2,
+  ListChecks,
   NotebookPen,
   Plus,
   Trash2,
@@ -40,7 +41,9 @@ import {
   type ReviewDrillBlock,
 } from "../../../netlify/functions/_shared/review-document.mts";
 import { newBlockId, type ReviewPhoto, type ReviewPhotoSource } from "./reviewDocumentApi";
-import { ReviewPhotoStrip } from "./ReviewBlockViews";
+import { ReviewPhotoStrip, ReviewPracticeCard } from "./ReviewBlockViews";
+import { usePlayerPracticeBlocks } from "../practice/practiceStore";
+import { practiceBlockMeta, type PracticeBlock } from "../practice/practiceModel";
 import { formatClock, parseClock } from "./clock";
 import "./swingReview.css";
 
@@ -85,6 +88,9 @@ export type SwingReviewSheetProps = {
   /** Store a photo for this review; the note it was added to keeps the result. */
   onAttachPhoto: (file: File) => Promise<ReviewPhoto>;
   photoSource: ReviewPhotoSource;
+  /** Whose practice wall this page can link blocks from. */
+  practicePlayerId: string;
+  practicePhotoSource: ReviewPhotoSource;
   /** Send and share controls, at the foot of the page. */
   actions?: ReactNode;
 };
@@ -94,6 +100,7 @@ const blockChoices = (): Array<{ type: ReviewBlockType; label: string; hint: str
   { type: "note", label: t("Note"), hint: t("A heading and what you want them to know"), icon: <NotebookPen size={18} /> },
   { type: "link", label: t("Link"), hint: t("A web page worth reading or watching"), icon: <Link2 size={18} /> },
   { type: "drill", label: t("Drill"), hint: t("From your drill library, yours to adapt"), icon: <Dumbbell size={18} /> },
+  { type: "practice", label: t("Practice block"), hint: t("One from their practice wall, shown as it stands"), icon: <ListChecks size={18} /> },
 ];
 
 function formatDay(value: string) {
@@ -106,6 +113,9 @@ function formatDay(value: string) {
 export function SwingReviewSheet(props: SwingReviewSheetProps) {
   const { blocks, title } = props;
   const [menuAt, setMenuAt] = useState<number | null>(null);
+  // Where a practice block is being chosen for, once "Practice block" is picked.
+  const [practiceAt, setPracticeAt] = useState<number | null>(null);
+  const practice = usePlayerPracticeBlocks(props.practicePlayerId);
 
   const update = (next: ReviewBlock[]) => props.onChange({ title, blocks: next });
   const replace = (block: ReviewBlock) => update(blocks.map((entry) => (entry.id === block.id ? block : entry)));
@@ -116,6 +126,7 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
     // library -- and are placed when they arrive.
     if (type === "video") return props.onAddVideo(index);
     if (type === "drill") return props.onAddDrill(index);
+    if (type === "practice") return setPracticeAt(index);
     const block: ReviewBlock =
       type === "note"
         ? { id: newBlockId(), type: "note", title: "", body: "", photos: [] }
@@ -137,7 +148,42 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
     update(blocks.filter((entry) => entry.id !== block.id));
   }
 
-  const choices = (index: number) => (
+  function insertPractice(practiceBlockId: string, index: number) {
+    setPracticeAt(null);
+    const block: ReviewBlock = { id: newBlockId(), type: "practice", practiceBlockId };
+    update([...blocks.slice(0, index), block, ...blocks.slice(index)]);
+  }
+
+  // A block is linked once: the page shows it as it stands, so a second copy
+  // would only ever be the same card twice.
+  const onPage = new Set(blocks.flatMap((block) => (block.type === "practice" ? [block.practiceBlockId] : [])));
+  const practiceOptions = practice.blocks.filter((block) => !onPage.has(block.id));
+
+  const practicePicker = (index: number) => (
+    <div className="srs-choices" role="menu">
+      {practiceOptions.map((block) => (
+        <button key={block.id} type="button" role="menuitem" className="srs-choice" onClick={() => insertPractice(block.id, index)}>
+          <ListChecks size={18} />
+          <span>
+            <strong>{block.title}</strong>
+            <small>{practiceBlockMeta(block)}</small>
+          </span>
+        </button>
+      ))}
+      {practiceOptions.length === 0 ? (
+        <p className="srs-missing">
+          {practice.loading
+            ? t("Loading practice blocks…")
+            : practice.blocks.length
+              ? t("Every practice block is already on this page.")
+              : t("No practice blocks for {playerName} yet. Write one in Practice, then add it here.", { playerName: props.playerName })}
+        </p>
+      ) : null}
+      <button type="button" className="text-button" onClick={() => setPracticeAt(null)}>{t("Cancel")}</button>
+    </div>
+  );
+
+  const choices = (index: number) => practiceAt === index ? practicePicker(index) : (
     <div className="srs-choices" role="menu">
       {blockChoices().map((choice) => (
         <button key={choice.type} type="button" role="menuitem" className="srs-choice" onClick={() => insert(choice.type, index)}>
@@ -152,10 +198,18 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
   );
 
   const inserter = (index: number) =>
-    menuAt === index ? (
+    menuAt === index || practiceAt === index ? (
       <div className="srs-insert is-open">
         {choices(index)}
-        <button type="button" className="srs-insert-close" onClick={() => setMenuAt(null)} aria-label={t("Close")}>
+        <button
+          type="button"
+          className="srs-insert-close"
+          onClick={() => {
+            setMenuAt(null);
+            setPracticeAt(null);
+          }}
+          aria-label={t("Close")}
+        >
           <X size={14} />
         </button>
       </div>
@@ -238,7 +292,7 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
                       <Trash2 size={14} />
                     </button>
                   </div>
-                  <BlockEditor block={block} onChange={replace} sheet={props} />
+                  <BlockEditor block={block} onChange={replace} sheet={props} practice={practice} />
                 </section>
                 {inserter(index + 1)}
               </div>
@@ -275,13 +329,27 @@ function BlockEditor({
   block,
   onChange,
   sheet,
+  practice,
 }: {
   block: ReviewBlock;
   onChange: (block: ReviewBlock) => void;
   sheet: SwingReviewSheetProps;
+  practice: { blocks: PracticeBlock[]; loading: boolean };
 }) {
   if (block.type === "note") {
     return <NoteEditor block={block} onChange={onChange} sheet={sheet} />;
+  }
+
+  if (block.type === "practice") {
+    // Shown, not edited: the block is the one on the practice wall, and
+    // changing it there changes it here.
+    const linked = practice.blocks.find((entry) => entry.id === block.practiceBlockId);
+    if (linked) return <ReviewPracticeCard practice={linked} photoSource={sheet.practicePhotoSource} />;
+    return (
+      <p className="srs-missing">
+        {practice.loading ? t("Loading practice blocks…") : t("This practice block has been removed from their practice wall.")}
+      </p>
+    );
   }
 
   if (block.type === "link") {

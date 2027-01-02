@@ -12,6 +12,9 @@
  *   note   -- a heading, some text, and any photos attached to it. A photo
  *             is an id here and bytes in storage (review-photos.mts).
  *   link   -- a web address with a label.
+ *   practice -- one of the player's practice blocks, by id. A link, not a
+ *             copy: the block lives on the player's practice wall, and the
+ *             page shows it as it is now, ticked off or not.
  *   drill  -- a copy of a drill from the library. Either a YouTube clip (with
  *             its own start/end and timestamped notes) or the review's own
  *             copy of the drill's video, saved like any other review video.
@@ -31,6 +34,19 @@ export type ReviewPhoto = { id: string; width: number; height: number };
 export const MAX_NOTE_PHOTOS = 8;
 export type ReviewNoteBlock = { id: string; type: "note"; title: string; body: string; photos: ReviewPhoto[] };
 export type ReviewLinkBlock = { id: string; type: "link"; url: string; label: string };
+export type ReviewPracticeBlock = { id: string; type: "practice"; practiceBlockId: string };
+
+/** A practice block as a review page shows it. Read from the practice wall
+ *  each time the page is opened, never stored on the page. */
+export type ReviewPractice = {
+  id: string;
+  title: string;
+  /** One step per line. */
+  content: string;
+  dose: string;
+  status: string;
+  photos: ReviewPhoto[];
+};
 
 export type DrillMarker = { id: string; time: number; note: string };
 
@@ -55,7 +71,12 @@ export type ReviewDrillBlock = {
   savedVideoId: string;
 };
 
-export type ReviewBlock = ReviewVideoBlock | ReviewNoteBlock | ReviewLinkBlock | ReviewDrillBlock;
+export type ReviewBlock =
+  | ReviewVideoBlock
+  | ReviewNoteBlock
+  | ReviewLinkBlock
+  | ReviewPracticeBlock
+  | ReviewDrillBlock;
 export type ReviewBlockType = ReviewBlock["type"];
 
 export type ReviewDocument = {
@@ -192,8 +213,9 @@ const pixels = (value: unknown) => {
   return Number.isFinite(number) && number > 0 ? Math.min(number, 20000) : 0;
 };
 
-/** Only ids the server itself could have issued (see safeReviewPhotoId). */
-function cleanPhotos(value: unknown): ReviewPhoto[] {
+/** Only ids the server itself could have issued (see safeReviewPhotoId).
+ *  Shared by review notes and practice blocks, which keep photos the same way. */
+export function cleanPhotos(value: unknown): ReviewPhoto[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   return value.flatMap((photo): ReviewPhoto[] => {
@@ -229,6 +251,10 @@ export function cleanReviewBlock(value: unknown, index = 0): ReviewBlock | null 
       };
     case "link":
       return { id, type: "link", url: cleanLinkUrl(input.url), label: text(input.label, 180) };
+    case "practice": {
+      const practiceBlockId = text(input.practiceBlockId, 120);
+      return practiceBlockId ? { id, type: "practice", practiceBlockId } : null;
+    }
     case "drill": {
       const youtubeId = youtubeIdFrom(input.youtubeId);
       const start = seconds(input.start);
@@ -277,6 +303,11 @@ export function reviewBlockVideoIds(blocks: readonly ReviewBlock[]): string[] {
  *  list is no longer on the page. */
 export function reviewBlockPhotoIds(blocks: readonly ReviewBlock[]): string[] {
   return blocks.flatMap((block) => (block.type === "note" ? (block.photos || []).map((photo) => photo.id) : []));
+}
+
+/** The practice blocks a page links to. */
+export function reviewBlockPracticeIds(blocks: readonly ReviewBlock[]): string[] {
+  return blocks.flatMap((block) => (block.type === "practice" ? [block.practiceBlockId] : []));
 }
 
 /**

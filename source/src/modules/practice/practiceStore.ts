@@ -19,12 +19,14 @@
  * the whole point is to not depend on the console's render tree.
  */
 
+import { useEffect, useState } from "react";
 import { apiFetch } from "../auth/apiFetch";
 import {
   practiceSteps,
   type ExpiryType,
   type PracticeBlock,
   type PracticeBlockType,
+  type PracticePhoto,
   type PracticePreset,
   type PracticeSuggestion,
   type PracticeTypeMeta,
@@ -174,6 +176,7 @@ export type PracticeDraft = {
   /** yyyy-mm-dd, only meaningful when expiryType === "set_date". */
   expiryDate: string;
   linkedVideoId: string;
+  photos: PracticePhoto[];
   nextStepId: number;
 };
 
@@ -189,6 +192,7 @@ export function emptyPracticeDraft(blockType: PracticeBlockType = "drill"): Prac
     expiryType: "next_lesson",
     expiryDate: "",
     linkedVideoId: "",
+    photos: [],
     nextStepId: 2,
   };
 }
@@ -204,6 +208,7 @@ export function practiceDraftFromBlock(block: PracticeBlock): PracticeDraft {
     expiryType: block.expiryType,
     expiryDate: block.expiryType === "set_date" && block.expiryDate ? block.expiryDate.slice(0, 10) : "",
     linkedVideoId: block.linkedVideoId || "",
+    photos: block.photos || [],
     nextStepId: Math.max(steps.length, 1) + 1,
   };
 }
@@ -213,7 +218,7 @@ export function practiceDraftContent(draft: PracticeDraft) {
 }
 
 export function practiceDraftIsWritten(draft: PracticeDraft) {
-  return Boolean(draft.title.trim()) || draft.steps.some((step) => step.text.trim());
+  return Boolean(draft.title.trim()) || draft.steps.some((step) => step.text.trim()) || draft.photos.length > 0;
 }
 
 const drafts = new Map<string, PracticeDraft>();
@@ -232,3 +237,32 @@ export function writePracticeDraft(playerId: string, draft: PracticeDraft) {
   else drafts.delete(playerId);
 }
 
+
+/* --- For readers other than the panel ---------------------------------------
+ *
+ * A swing review can link to a player's practice blocks, so it needs the same
+ * list the panel has. It reads through the same cache, and asks again whenever
+ * it is shown, so a block written a moment ago in Practice is there to pick.
+ */
+export function usePlayerPracticeBlocks(playerId: string): { blocks: PracticeBlock[]; loading: boolean } {
+  const [state, setState] = useState(() => ({
+    blocks: cachedPractice(playerId)?.blocks || [],
+    loading: true,
+  }));
+  useEffect(() => {
+    let live = true;
+    setState({ blocks: cachedPractice(playerId)?.blocks || [], loading: true });
+    if (!playerId) {
+      setState({ blocks: [], loading: false });
+      return;
+    }
+    invalidatePractice(playerId);
+    loadPractice(playerId)
+      .then((snapshot) => live && setState({ blocks: snapshot.blocks, loading: false }))
+      .catch(() => live && setState((current) => ({ ...current, loading: false })));
+    return () => {
+      live = false;
+    };
+  }, [playerId]);
+  return state;
+}

@@ -1,4 +1,9 @@
 import { t, readerLocale } from "../../lib/i18n";
+import type { ReviewPhoto } from "../../../netlify/functions/_shared/review-document.mts";
+
+/** A photo on a block: kept and served the way a review note's photos are. */
+export type PracticePhoto = ReviewPhoto;
+export const MAX_PRACTICE_PHOTOS = 8;
 /* Practice blocks: the shapes, and small pure display helpers.
  *
  * Shared by the coach's builder and the player's Practice section, so the two
@@ -132,6 +137,7 @@ export type PracticeBlock = {
   expiryType: ExpiryType;
   expiryDate: string | null;
   linkedVideoId: string | null;
+  photos: PracticePhoto[];
   status: PracticeBlockStatus;
   completedAt: string | null;
   createdBy: string;
@@ -180,6 +186,7 @@ export type PlayerPracticeBlock = Pick<
   | "expiryType"
   | "expiryDate"
   | "linkedVideoId"
+  | "photos"
   | "status"
   | "completedAt"
 >;

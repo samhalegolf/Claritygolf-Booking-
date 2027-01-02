@@ -63,6 +63,8 @@ export type PracticeBlockBuilderProps = {
   loading?: boolean;
   /** Rendered into the action row -- the video picker, which is the panel's. */
   videoControl?: React.ReactNode;
+  /** The block's photos and the button that adds one, under the steps. */
+  photoControl?: React.ReactNode;
 };
 
 export function PracticeBlockBuilder({
@@ -80,6 +82,7 @@ export function PracticeBlockBuilder({
   onDismissSuggestion,
   loading = false,
   videoControl,
+  photoControl,
 }: PracticeBlockBuilderProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -534,6 +537,8 @@ export function PracticeBlockBuilder({
             )}
           </div>
         </div>
+
+        {photoControl}
 
         <div className="practice-actions">
           {showExpiry ? (
