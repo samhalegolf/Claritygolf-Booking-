@@ -1,4 +1,4 @@
-import { Download, Share2 } from "lucide-react";
+import { Download, Share2, ZoomIn } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { DRAWING_COLORS, DrawingTool } from "../models/Drawing";
 import type { PhaseDetectionState } from "../hooks/useSwingPhaseMarkers";
@@ -124,6 +124,10 @@ export type PlayerToolRailProps = {
    *  It is also the only way to reach a capture from a tablet. */
   onCapture?: () => void;
   captureTooltip?: string;
+  /** Coach-only. Puts the zoom tool in hand: click the picture to zoom in,
+   *  drag to move around it. The slider by the timeline sets the amount. */
+  onToggleZoom?: () => void;
+  zoomActive?: boolean;
 };
 
 /**
@@ -148,6 +152,8 @@ export function PlayerToolRail({
   onFocusOpen,
   onCapture,
   captureTooltip = "Screenshot (Space)",
+  onToggleZoom,
+  zoomActive = false,
 }: PlayerToolRailProps) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   // A palette left open behind a closed rail would be the first thing seen
@@ -232,6 +238,21 @@ export function PlayerToolRail({
       >
         <IconTrash />
       </button>
+      {onToggleZoom ? (
+        <>
+          <span className="va-rail-rule" aria-hidden="true" />
+          <button
+            type="button"
+            className={`va-rail-btn${zoomActive ? " is-active" : ""}`}
+            aria-label={t("Zoom: click to zoom in, drag to move")}
+            title={t("Zoom: click to zoom in, drag to move")}
+            aria-pressed={zoomActive}
+            onClick={onToggleZoom}
+          >
+            <ZoomIn />
+          </button>
+        </>
+      ) : null}
       {onFocusOpen ? (
         <>
           <span className="va-rail-rule" aria-hidden="true" />

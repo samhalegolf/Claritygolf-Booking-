@@ -4,6 +4,15 @@ import { Dimensions, DrawingEngine } from "../engines/DrawingEngine";
 import { DrawingPoint } from "../models/Drawing";
 import { t } from "../../../lib/i18n";
 import { getVideoVisualPreset, type VideoVisualPresetId } from "../utils/videoVisualPreset";
+import {
+  IDENTITY_ZOOM,
+  isZoomed,
+  panBy,
+  sharpenPixels,
+  toPicturePoint,
+  zoomAt,
+  type PictureZoom,
+} from "../utils/pictureZoom";
 
 export interface VideoCanvasProps {
   sourceUrl: string | null;
@@ -42,7 +51,20 @@ export interface VideoCanvasProps {
   underlay?: React.ReactNode;
   /** Non-destructive viewing enhancement. Never changes the source media. */
   visualPreset?: VideoVisualPresetId;
+  /** The window onto the picture. Everything handed back out of here -- every
+   *  press, every hover -- is already in the unzoomed picture's coordinates. */
+  zoom?: PictureZoom;
+  /** The zoom tool is in hand: a click zooms in, a drag moves the picture, the
+   *  wheel zooms at the cursor. Nothing is drawn while it is. */
+  zoomToolActive?: boolean;
+  onZoomChange?: (zoom: PictureZoom) => void;
 }
+
+/** A press has to travel this far before it is a drag rather than a click. */
+const ZOOM_PAN_SLOP = 4;
+const ZOOM_CLICK_STEP = 1.5;
+/** The sharpened still is capped here so settling on a frame stays instant. */
+const SHARP_MAX_PIXELS = 3_000_000;
 
 const toPath = (points: DrawingPoint[], width: number, height: number) => {
   if (!points.length) return "";
@@ -172,8 +194,20 @@ export function VideoCanvas({
   onTogglePlay,
   underlay,
   visualPreset = "original",
+  zoom = IDENTITY_ZOOM,
+  zoomToolActive = false,
+  onZoomChange,
 }: VideoCanvasProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const sharpRef = useRef<HTMLCanvasElement>(null);
+  const [sharpReady, setSharpReady] = useState(false);
+  const zoomed = isZoomed(zoom);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+  const panRef = useRef<{ x: number; y: number; zoom: PictureZoom; moved: boolean } | null>(null);
+  const canZoomByHand = zoomToolActive && Boolean(onZoomChange);
   const dimensionsRef = useRef(overlayDimensions);
   dimensionsRef.current = overlayDimensions;
   const pointerSamplesRef = useRef<PointerSample[]>([]);
@@ -300,33 +334,164 @@ export function VideoCanvas({
     ? [...objects.filter((entry) => entry.id !== draftObject.id), draftObject]
     : objects;
 
-  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+  // Where the wheel zooms. React's own wheel handler is passive, so it could
+  // not stop the page scrolling underneath.
+  useEffect(() => {
+    const element = overlayRef.current;
+    if (!element || !canZoomByHand) return;
+    const onWheel = (event: WheelEvent) => {
+      const change = onZoomChangeRef.current;
+      if (!change) return;
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      const current = zoomRef.current;
+      change(
+        zoomAt(current, current.scale * Math.exp(-event.deltaY * 0.0025), {
+          x: (event.clientX - rect.left) / Math.max(1, rect.width),
+          y: (event.clientY - rect.top) / Math.max(1, rect.height),
+        })
+      );
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [canZoomByHand]);
+
+  /**
+   * A sharpened still of the part being looked at.
+   *
+   * Zooming with a transform already shows the clip's real pixels, which is
+   * most of the gain. This adds the rest: once the picture has stopped on a
+   * frame, that part of it is redrawn from the source and its edges crisped.
+   * While the video is playing or being scrubbed it steps aside, so moving
+   * through the swing is never held up by it.
+   */
+  useEffect(() => {
+    const video = videoRef.current;
+    const canvas = sharpRef.current;
+    setSharpReady(false);
+    if (!video || !canvas || liveStream || !zoomed) return;
+    let timer = 0;
+    const render = () => {
+      const frame = overlayRef.current;
+      if (!frame || !video.paused || video.seeking || video.readyState < 2 || !video.videoWidth) return;
+      const current = zoomRef.current;
+      const cropWidth = video.videoWidth / current.scale;
+      const cropHeight = video.videoHeight / current.scale;
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      // Never more pixels than the source has for this crop: sharpening works
+      // on what was recorded, and the browser scales the result up.
+      let width = Math.min(cropWidth, frame.clientWidth * ratio);
+      let height = (width * cropHeight) / cropWidth;
+      const oversize = Math.sqrt((width * height) / SHARP_MAX_PIXELS);
+      if (oversize > 1) {
+        width /= oversize;
+        height /= oversize;
+      }
+      canvas.width = Math.max(1, Math.round(width));
+      canvas.height = Math.max(1, Math.round(height));
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return;
+      try {
+        context.imageSmoothingQuality = "high";
+        context.drawImage(
+          video,
+          current.x * video.videoWidth,
+          current.y * video.videoHeight,
+          cropWidth,
+          cropHeight,
+          0,
+          0,
+          canvas.width,
+          canvas.height
+        );
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+        sharpenPixels(pixels);
+        context.putImageData(pixels, 0, 0);
+        setSharpReady(true);
+      } catch {
+        // A clip the browser will not let us read stays on the plain video.
+        setSharpReady(false);
+      }
+    };
+    const hide = () => {
+      window.clearTimeout(timer);
+      setSharpReady(false);
+    };
+    const settle = () => {
+      hide();
+      timer = window.setTimeout(render, 140);
+    };
+    settle();
+    video.addEventListener("seeking", hide);
+    video.addEventListener("play", hide);
+    video.addEventListener("seeked", settle);
+    video.addEventListener("pause", settle);
+    video.addEventListener("loadeddata", settle);
+    return () => {
+      window.clearTimeout(timer);
+      video.removeEventListener("seeking", hide);
+      video.removeEventListener("play", hide);
+      video.removeEventListener("seeked", settle);
+      video.removeEventListener("pause", settle);
+      video.removeEventListener("loadeddata", settle);
+    };
+  }, [
+    liveStream,
+    videoRef,
+    sourceUrl,
+    zoomed,
+    zoom.scale,
+    zoom.x,
+    zoom.y,
+    overlayDimensions.width,
+    overlayDimensions.height,
+  ]);
+
+  /** Where the pointer is in the frame, and the same spot on the picture. */
+  const readPointer = (event: React.PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    const raw = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    const size = { width: Math.max(1, rect.width), height: Math.max(1, rect.height) };
+    return { raw, size, point: zoomed ? toPicturePoint(zoom, raw, size) : raw };
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const { raw, point } = readPointer(event);
     event.currentTarget.setPointerCapture(event.pointerId);
+    if (canZoomByHand) {
+      panRef.current = { x: raw.x, y: raw.y, zoom, moved: false };
+      event.preventDefault();
+      return;
+    }
     isPressedRef.current = true;
     pointerSamplesRef.current = [];
-    trackPointerSample(point);
+    trackPointerSample(raw);
     onPointerDown(point, { pointerType: event.pointerType });
     event.preventDefault();
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const point = {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-    };
+    const { raw, size, point } = readPointer(event);
+    const pan = panRef.current;
+    if (pan) {
+      const deltaX = raw.x - pan.x;
+      const deltaY = raw.y - pan.y;
+      if (!pan.moved && Math.hypot(deltaX, deltaY) < ZOOM_PAN_SLOP) return;
+      pan.moved = true;
+      onZoomChange?.(panBy(pan.zoom, deltaX / size.width, deltaY / size.height));
+      event.preventDefault();
+      return;
+    }
     // Nothing pressed: this is a cursor crossing the picture, and the only
     // thing that cares is whether it is over something it could pick up.
     if (!isPressedRef.current) {
-      onPointerHover?.(point);
+      onPointerHover?.(canZoomByHand ? null : point);
       return;
     }
-    trackPointerSample(point);
+    trackPointerSample(raw);
     onPointerMove(point);
     if (isTrashDropEnabled) {
-      const isOverTrash = isPointOverTrash(point);
+      const isOverTrash = isPointOverTrash(raw);
       setIsTrashHovered(isOverTrash);
     } else if (isTrashHovered) {
       setIsTrashHovered(false);
@@ -335,14 +500,30 @@ export function VideoCanvas({
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const point = {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-    };
-    trackPointerSample(point);
+    const { raw, size, point } = readPointer(event);
+    const pan = panRef.current;
+    if (pan) {
+      panRef.current = null;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      // A press that never became a drag is a click: in one step, or back out
+      // one with Shift or Alt held.
+      if (!pan.moved) {
+        const out = event.shiftKey || event.altKey;
+        onZoomChange?.(
+          zoomAt(zoom, out ? zoom.scale / ZOOM_CLICK_STEP : zoom.scale * ZOOM_CLICK_STEP, {
+            x: raw.x / size.width,
+            y: raw.y / size.height,
+          })
+        );
+      }
+      event.preventDefault();
+      return;
+    }
+    trackPointerSample(raw);
     isPressedRef.current = false;
-    const wantsTrash = isPointOverTrash(point) || isFlickTowardTrash();
+    const wantsTrash = isPointOverTrash(raw) || isFlickTowardTrash();
     if (isTrashDropEnabled && draggedObjectId && onTrashDrop && wantsTrash) {
       const wasDeleted = onTrashDrop(draggedObjectId);
       if (wasDeleted) {
@@ -370,14 +551,29 @@ export function VideoCanvas({
     <div
       className={`video-frame${hoverGrabbable ? " is-grabbable" : ""}${
         drawingToolActive ? " is-drawing" : ""
-      }`}
+      }${canZoomByHand ? " is-zoom-tool" : ""}`}
       ref={overlayRef}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={() => {
+        panRef.current = null;
+      }}
       onPointerLeave={() => onPointerHover?.(null)}
       onDoubleClick={onTogglePlay}
     >
+      {/* Video and markings are zoomed as one, so a line drawn on the shaft
+          stays on the shaft. The frame around them is the window and clips. */}
+      <div
+        className="video-zoom-layer"
+        style={
+          zoomed
+            ? {
+                transform: `translate(${-zoom.x * zoom.scale * 100}%, ${-zoom.y * zoom.scale * 100}%) scale(${zoom.scale})`,
+              }
+            : undefined
+        }
+      >
       <video
         ref={videoRef}
         src={liveStream ? undefined : sourceUrl ?? undefined}
@@ -389,6 +585,21 @@ export function VideoCanvas({
         onLoadedMetadata={liveStream ? undefined : onLoadMetadata}
         style={{ filter: getVideoVisualPreset(visualPreset).cssFilter }}
         data-visual-preset={visualPreset}
+      />
+      {/* Laid over exactly the part of the picture the window shows, so once
+          the layer is scaled it fills the frame. */}
+      <canvas
+        ref={sharpRef}
+        className="video-zoom-sharp"
+        aria-hidden="true"
+        style={{
+          display: sharpReady && zoomed ? "block" : "none",
+          left: `${zoom.x * 100}%`,
+          top: `${zoom.y * 100}%`,
+          width: `${100 / zoom.scale}%`,
+          height: `${100 / zoom.scale}%`,
+          filter: getVideoVisualPreset(visualPreset).cssFilter,
+        }}
       />
       <div className="video-overlay">
         {underlay}
@@ -590,44 +801,46 @@ export function VideoCanvas({
             );
           })}
         </svg>
-        {isTrashDropEnabled ? (
-          <div
-            className={`video-trash-target ${isTrashHovered ? "is-active" : ""}`}
-            style={{
-              width: `${trashTarget.size}px`,
-              height: `${trashTarget.size}px`,
-              left: `${trashTarget.x}px`,
-              top: `${trashTarget.y}px`,
-            }}
-          >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path
-                d="M4 6.5h12M7 6.5V5.5c0-.7.5-1.2 1.1-1.2h1.8c.6 0 1.1.5 1.1 1.2v1M8 6.5V17m4-10.5V17M11 6.5V17"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M6.4 6.5 6.8 17m6.4-10.5 0.4 10.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                opacity="0.6"
-              />
-              <path
-                d="M6.5 5.5h7M8.4 2.8h3.2"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
-        ) : null}
       </div>
+      </div>
+      {isTrashDropEnabled ? (
+        <div
+          className={`video-trash-target ${isTrashHovered ? "is-active" : ""}`}
+          style={{
+            width: `${trashTarget.size}px`,
+            height: `${trashTarget.size}px`,
+            left: `${trashTarget.x}px`,
+            top: `${trashTarget.y}px`,
+            zIndex: 3,
+          }}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path
+              d="M4 6.5h12M7 6.5V5.5c0-.7.5-1.2 1.1-1.2h1.8c.6 0 1.1.5 1.1 1.2v1M8 6.5V17m4-10.5V17M11 6.5V17"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M6.4 6.5 6.8 17m6.4-10.5 0.4 10.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              opacity="0.6"
+            />
+            <path
+              d="M6.5 5.5h7M8.4 2.8h3.2"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
+      ) : null}
     </div>
   );
 }

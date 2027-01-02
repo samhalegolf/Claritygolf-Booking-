@@ -2,11 +2,13 @@ import React, { useCallback, useRef, useState } from "react";
 import { MarkerPreview } from "./MarkerPreview";
 import { TimelineEngine } from "../engines/TimelineEngine";
 import { MARKER_LABEL_TEXT, TimelineMarker } from "../models/Timeline";
+import { MAX_PICTURE_ZOOM, MIN_PICTURE_ZOOM } from "../utils/pictureZoom";
 import { t } from "../../../lib/i18n";
 
 export interface TimelineProps {
   duration: number;
   currentTime: number;
+  /** How far the picture above is zoomed in. 1 is the whole frame. */
   zoom: number;
   markers: TimelineMarker[];
   hoverMarker: TimelineMarker | null;
@@ -201,12 +203,21 @@ export function Timeline({
             <span style={{ fontSize: 11, color: "#94a2c0" }}>{t("Zoom")}</span>
             <input
               type="range"
-              min={0.6}
-              max={1.8}
+              min={MIN_PICTURE_ZOOM}
+              max={MAX_PICTURE_ZOOM}
               step={0.1}
               value={zoom}
+              aria-label={t("Zoom")}
               onChange={(event) => onZoomChange(parseFloat(event.target.value))}
             />
+            <span style={{ fontSize: 11, color: "#c3cee6", minWidth: 30, fontVariantNumeric: "tabular-nums" }}>
+              {zoom.toFixed(1)}×
+            </span>
+            {zoom > MIN_PICTURE_ZOOM ? (
+              <button type="button" className="timeline-zoom-reset" onClick={() => onZoomChange(MIN_PICTURE_ZOOM)}>
+                {t("Reset")}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}

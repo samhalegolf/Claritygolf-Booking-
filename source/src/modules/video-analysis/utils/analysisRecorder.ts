@@ -112,23 +112,73 @@ export const drawAnalysisObject = (
   ctx.restore();
 };
 
-/** Captures the current review frame with the coach's drawn overlays. */
+/**
+ * What the widgets that are up on a picture add to a screenshot of it.
+ *
+ * A screenshot is a record of what the coach was looking at, and a read that
+ * was on screen at the time -- body markers, the ground-force card -- is part
+ * of that. Each widget says how to paint itself; nothing here knows what any
+ * of them are, so the next widget only has to describe itself the same way.
+ */
+export interface FrameWidgets {
+  /** Drawn over the picture. The box is the whole frame, whatever the crop. */
+  paintOverPicture?: (
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    strokeScale: number
+  ) => void;
+  /** Cards docked beside the picture, sized in screen pixels. */
+  cards?: Array<{ width: number; height: number; paint: (ctx: CanvasRenderingContext2D) => void }>;
+}
+
+export type CapturedFrame = { dataUrl: string; width: number; height: number };
+
+const CARD_GAP = 12;
+
+/**
+ * Captures the current review frame with the coach's drawn overlays and any
+ * widgets that are up. Cards go beside the picture, as they sit on screen,
+ * so they never cover the swing they describe.
+ */
 export const captureAnalysisFrame = (
   frame: AnalysisRecorderFrame,
-  crop?: { x: number; y: number; width: number; height: number }
-) => {
+  crop?: { x: number; y: number; width: number; height: number },
+  widgets?: FrameWidgets | null
+): CapturedFrame | null => {
   const { video, objects, overlay } = frame;
-  if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return "";
+  if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
   const sourceWidth = video.videoWidth;
   const sourceHeight = video.videoHeight;
   const sourceCrop = crop || { x: 0, y: 0, width: sourceWidth, height: sourceHeight };
   const maxWidth = 1280;
   const scale = Math.min(1, maxWidth / Math.max(1, sourceCrop.width));
+  const pictureWidth = Math.max(1, Math.round(sourceCrop.width * scale));
+  const pictureHeight = Math.max(1, Math.round(sourceCrop.height * scale));
+  const strokeScale = overlay.width > 0 ? (sourceWidth * scale) / overlay.width : scale;
+
+  // Cards keep the size they have next to the picture on screen, within
+  // reason: never smaller than life, never so big they dwarf a small crop.
+  const cards = widgets?.cards ?? [];
+  const cardScale = Math.min(4, Math.max(1, strokeScale));
+  const gap = Math.round(CARD_GAP * cardScale);
+  const cardsWidth = cards.length
+    ? Math.round(Math.max(...cards.map((card) => card.width)) * cardScale) + gap * 2
+    : 0;
+  const cardsHeight = cards.length
+    ? Math.round(cards.reduce((sum, card) => sum + card.height * cardScale + gap, gap))
+    : 0;
+
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(sourceCrop.width * scale));
-  canvas.height = Math.max(1, Math.round(sourceCrop.height * scale));
+  canvas.width = pictureWidth + cardsWidth;
+  canvas.height = Math.max(pictureHeight, cardsHeight);
   const ctx = canvas.getContext("2d");
-  if (!ctx) return "";
+  if (!ctx) return null;
+  const pictureTop = Math.round((canvas.height - pictureHeight) / 2);
+  if (cards.length) {
+    ctx.fillStyle = "#101010";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
   ctx.drawImage(
     video,
     sourceCrop.x,
@@ -136,16 +186,31 @@ export const captureAnalysisFrame = (
     sourceCrop.width,
     sourceCrop.height,
     0,
-    0,
-    canvas.width,
-    canvas.height
+    pictureTop,
+    pictureWidth,
+    pictureHeight
   );
   ctx.save();
-  ctx.translate(-sourceCrop.x * scale, -sourceCrop.y * scale);
-  const strokeScale = overlay.width > 0 ? (sourceWidth * scale) / overlay.width : scale;
+  // A line running off the edge of the crop must not spill onto the cards.
+  ctx.beginPath();
+  ctx.rect(0, pictureTop, pictureWidth, pictureHeight);
+  ctx.clip();
+  ctx.translate(-sourceCrop.x * scale, pictureTop - sourceCrop.y * scale);
+  widgets?.paintOverPicture?.(ctx, sourceWidth * scale, sourceHeight * scale, strokeScale);
   objects.forEach((object) => drawAnalysisObject(ctx, object, sourceWidth * scale, sourceHeight * scale, strokeScale));
   ctx.restore();
-  return canvas.toDataURL("image/jpeg", 0.86);
+
+  // Stacked against the bottom-right, where they dock on screen.
+  let cardTop = canvas.height - cardsHeight + gap;
+  cards.forEach((card) => {
+    ctx.save();
+    ctx.translate(pictureWidth + gap, cardTop);
+    ctx.scale(cardScale, cardScale);
+    card.paint(ctx);
+    ctx.restore();
+    cardTop += card.height * cardScale + gap;
+  });
+  return { dataUrl: canvas.toDataURL("image/jpeg", 0.86), width: canvas.width, height: canvas.height };
 };
 
 export class AnalysisViewRecorder {
