@@ -1567,6 +1567,22 @@
   font-size: 24px;
 }
 
+/* A person's silhouette that opens their full profile. Looks like the bare
+   icon it replaces, so the row around it keeps its layout. */
+.profile-silhouette-button {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.profile-silhouette-button:hover {
+  color: var(--c-text);
+}
+
 /* The full profile page: the Business Hub's wall of blocks, for one client. */
 .client-profile-page .client-page-back {
   justify-self: start;

@@ -106,7 +106,7 @@ export function ClientProfilePage({
 }: {
   clientProfile: ClientProfileController;
   records: ClientProfileRecords;
-  /** Back to the list, with this client's row still open. */
+  /** Back to wherever the page was opened from. */
   onBack: () => void;
   /** Open one of the tabs on the client's row in the list. */
   onOpenTab: (tab: ClientProfileTab) => void;
@@ -242,7 +242,7 @@ export function ClientProfilePage({
             className="outline-button"
             onClick={() => {
               // The edit form lives on the client's row in the list.
-              onBack();
+              onOpenTab("bookings");
               startClientEdit();
             }}
             type="button"

@@ -1060,7 +1060,19 @@ export function SellScreen({
 
         {customerName ? (
           <div className="sell-customer-chip">
-            <ClarityProfile size={15} />
+            {customerId && !customerId.startsWith("appointment-") ? (
+              <button
+                className="profile-silhouette-button"
+                onClick={() => onOpenClientProfile(customerId)}
+                type="button"
+                title={t("Open their profile")}
+                aria-label={t("Open their profile")}
+              >
+                <ClarityProfile size={15} />
+              </button>
+            ) : (
+              <ClarityProfile size={15} />
+            )}
             {customerId && !customerId.startsWith("appointment-") ? (
               <button
                 className="sell-customer-open"

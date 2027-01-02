@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ExternalLink, GitMerge, MapPin, Phone, Plus, Trash2, X } from "lucide-react";
+import { Check, ExternalLink, GitMerge, MapPin, Pencil, Phone, Plus, Trash2, X } from "lucide-react";
 import { Suspense, useState } from "react";
 import { readerLocale, t, tn } from "../../lib/i18n";
 import { activeTerminology } from "../../lib/activeMarket";
@@ -114,61 +114,7 @@ export function ClientProfileView({
       </div>
 
       {clientEditMode ? (
-        <div className="client-editor">
-          <label className="settings-field">
-            <span>{t("Name")}</span>
-            <input
-              value={clientEditor.name}
-              autoComplete="name"
-              onChange={(event) => setClientEditor((current) => ({ ...current, name: event.target.value }))}
-            />
-          </label>
-          <label className="settings-field">
-            <span>{t("Email")}</span>
-            <input
-              value={clientEditor.email}
-              autoComplete="email"
-              inputMode="email"
-              onChange={(event) => setClientEditor((current) => ({ ...current, email: event.target.value }))}
-              type="email"
-            />
-          </label>
-          <label className="settings-field">
-            <span>{t("Phone")}</span>
-            <input
-              value={clientEditor.phone}
-              autoComplete="tel"
-              inputMode="tel"
-              onChange={(event) => setClientEditor((current) => ({ ...current, phone: event.target.value }))}
-              type="tel"
-            />
-          </label>
-          <label className="settings-field">
-            <span>{t("Address")}</span>
-            <input
-              value={clientEditor.address ?? ""}
-              autoComplete="street-address"
-              maxLength={240}
-              onChange={(event) => setClientEditor((current) => ({ ...current, address: event.target.value }))}
-            />
-          </label>
-          <label className="settings-field">
-            <span>{t("Caddy profile URL")}</span>
-            <input
-              value={clientEditor.caddyProfileUrl}
-              onChange={(event) =>
-                setClientEditor((current) => ({ ...current, caddyProfileUrl: event.target.value }))
-              }
-            />
-          </label>
-          <label className="settings-field">
-            <span>{t("Profile notes")}</span>
-            <textarea
-              value={clientEditor.notes}
-              onChange={(event) => setClientEditor((current) => ({ ...current, notes: event.target.value }))}
-            />
-          </label>
-        </div>
+        <ClientEditorFields clientEditor={clientEditor} setClientEditor={setClientEditor} />
       ) : (
         <>
           <h2 id="client-profile-title">{selectedClient?.name}</h2>
@@ -582,10 +528,10 @@ export function ClientProfileView({
                 <ClarityPayments size={16} />{t("Checkout")}</button>
             )}
             <button className="primary-button" onClick={startClientEdit}>
-              <ClarityProfile size={16} />{t("Edit")}</button>
+              <Pencil size={16} />{t("Edit")}</button>
           {selectedClient && (
             <button className="outline-button" onClick={onOpenFullProfile} type="button">
-              <ArrowRight size={16} />{t("Full profile")}</button>
+              <ClarityProfile size={16} />{t("Full profile")}</button>
           )}
             {selectedClient && hasSelectedClientCaddyProfile ? (
               <a
@@ -615,5 +561,108 @@ export function ClientProfileView({
         )}
       </div>
     </section>
+  );
+}
+
+/** The client's editable details. `basicOnly` leaves out the Caddy link and notes. */
+function ClientEditorFields({
+  clientEditor,
+  setClientEditor,
+  basicOnly = false,
+}: Pick<ClientProfileController, "clientEditor" | "setClientEditor"> & { basicOnly?: boolean }) {
+  return (
+    <div className="client-editor">
+      <label className="settings-field">
+        <span>{t("Name")}</span>
+        <input
+          value={clientEditor.name}
+          autoComplete="name"
+          onChange={(event) => setClientEditor((current) => ({ ...current, name: event.target.value }))}
+        />
+      </label>
+      <label className="settings-field">
+        <span>{t("Email")}</span>
+        <input
+          value={clientEditor.email}
+          autoComplete="email"
+          inputMode="email"
+          onChange={(event) => setClientEditor((current) => ({ ...current, email: event.target.value }))}
+          type="email"
+        />
+      </label>
+      <label className="settings-field">
+        <span>{t("Phone")}</span>
+        <input
+          value={clientEditor.phone}
+          autoComplete="tel"
+          inputMode="tel"
+          onChange={(event) => setClientEditor((current) => ({ ...current, phone: event.target.value }))}
+          type="tel"
+        />
+      </label>
+      <label className="settings-field">
+        <span>{t("Address")}</span>
+        <input
+          value={clientEditor.address ?? ""}
+          autoComplete="street-address"
+          maxLength={240}
+          onChange={(event) => setClientEditor((current) => ({ ...current, address: event.target.value }))}
+        />
+      </label>
+      {basicOnly ? null : (
+        <>
+          <label className="settings-field">
+            <span>{t("Caddy profile URL")}</span>
+            <input
+              value={clientEditor.caddyProfileUrl}
+              onChange={(event) =>
+                setClientEditor((current) => ({ ...current, caddyProfileUrl: event.target.value }))
+              }
+            />
+          </label>
+          <label className="settings-field">
+            <span>{t("Profile notes")}</span>
+            <textarea
+              value={clientEditor.notes}
+              onChange={(event) => setClientEditor((current) => ({ ...current, notes: event.target.value }))}
+            />
+          </label>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The pencil on a booking card: the client's basic details, editable in a
+ * small dialog over the calendar so the booking stays in view behind it.
+ */
+export function ClientEditDialog({ clientProfile }: { clientProfile: ClientProfileController }) {
+  const { closeClientModal, clientEditor, setClientEditor, saveClientProfile, clientSaveState } = clientProfile;
+  return (
+    <div className="details-overlay" role="presentation" onPointerDown={closeClientModal}>
+      <aside
+        className="details-panel details-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("Edit client details")}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <div className="panel-header">
+          <span>{t("Edit client details")}</span>
+          <button className="icon-button small" onClick={closeClientModal} aria-label={t("Close")} type="button">
+            <X size={17} />
+          </button>
+        </div>
+        <ClientEditorFields clientEditor={clientEditor} setClientEditor={setClientEditor} basicOnly />
+        <div className="panel-actions">
+          <button className="primary-button" onClick={saveClientProfile} disabled={clientSaveState === "saving"} type="button">
+            <Check size={16} />
+            {clientSaveState === "saving" ? t("Saving") : t("Save")}
+          </button>
+          <button className="outline-button" onClick={closeClientModal} type="button">{t("Cancel")}</button>
+        </div>
+      </aside>
+    </div>
   );
 }
