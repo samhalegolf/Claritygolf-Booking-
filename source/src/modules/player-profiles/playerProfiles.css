@@ -6,12 +6,6 @@
   margin-bottom: 18px;
 }
 
-.player-profiles-heading p {
-  margin: 0;
-  color: var(--c-muted);
-  font-size: 13px;
-}
-
 .player-profiles-actions {
   display: flex;
   gap: 8px;
@@ -50,18 +44,10 @@
   min-height: var(--c-h-row);
   padding: 12px 14px;
   border-bottom: 1px solid var(--c-border-soft);
-  cursor: pointer;
-  transition: background var(--c-t-hover);
 }
 
 .player-profile-card:last-child {
   border-bottom: 0;
-}
-
-/* Rule 11: nothing animates position or size on hover. The old rule faded a
-   shadow in, which nudged the rows below it. */
-.player-profile-card:hover {
-  background: var(--c-hover);
 }
 
 /* Selected, not "outlined in blue". A row has no border to colour any more,
@@ -132,60 +118,6 @@
   font-size: 11px;
 }
 
-.player-profiles-empty {
-  padding: 32px;
-  text-align: center;
-  color: var(--c-muted);
-  border: 1px dashed var(--c-border);
-  border-radius: var(--c-radius-card);
-}
-
-/* The profile list is the shell. Remote/local activity sources enrich it in
-   place rather than replacing the whole surface with a loading panel. This
-   row occupies normal list geometry, so late notes/videos do not make the
-   surrounding page disappear and remount. */
-.player-profiles-progress {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: var(--c-h-row);
-  padding: 12px 14px;
-  color: var(--c-muted);
-  background: var(--c-surface);
-  font-size: 12px;
-}
-
-.player-profiles-progress > span:last-child {
-  display: grid;
-  gap: 2px;
-}
-
-.player-profiles-progress small {
-  color: var(--c-muted);
-  opacity: 0.75;
-  font-size: 11px;
-}
-
-.player-profiles-progress-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.45;
-  animation: player-profiles-progress-pulse 1.2s ease-in-out infinite alternate;
-}
-
-@keyframes player-profiles-progress-pulse {
-  from { opacity: 0.2; }
-  to { opacity: 0.65; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .player-profiles-progress-dot {
-    animation: none;
-  }
-}
-
 .player-profile-tool-panel {
   display: grid;
   /* Same reason as .player-profile-entry above -- min-width:0 on the grid
@@ -198,11 +130,6 @@
   border-top: 0;
   border-radius: 0 0 12px 12px;
   background: rgba(25, 118, 210, 0.025);
-}
-
-.player-profile-tool-panel.collapsed {
-  gap: 0;
-  display: none;
 }
 
 .player-tool-header {
@@ -1183,12 +1110,8 @@
   margin-bottom: 12px;
 }
 
-/* An open profile is a page of its own on a phone (is-phone-detail, App.tsx):
-   the list, the toolbar and the unassigned videos step out of the way, and the
-   topbar's Back or a swipe right brings them back. */
-.app-shell.is-phone .player-profiles-page.is-phone-detail > :not(.player-profiles-layout),
-.app-shell.is-phone .player-profiles-page.is-phone-detail .player-profile-entry:not(.is-expanded),
-.app-shell.is-phone .player-profiles-page.is-phone-detail .player-profiles-empty {
+/* On a phone the topbar's Back already leads to the client list. */
+.app-shell.is-phone .player-profiles-page > .player-profiles-toolbar {
   display: none;
 }
 

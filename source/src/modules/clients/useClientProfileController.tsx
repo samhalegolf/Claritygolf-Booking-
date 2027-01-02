@@ -7,7 +7,6 @@ import type { BillingInvoiceRecord, PosBookingPayment } from "../billing/types";
 import type { CalendarItem, QuickCreateState } from "../calendar/calendarModel";
 import type { NotificationRecord } from "../notifications/notificationModel";
 import type { CoverableService, InvoicedLesson, Pass, PassGrant, PassTemplate } from "../passes/PassesPanel";
-import { type PlayerProfilesLocalState, stampNotesUpdate } from "../player-profiles/playerProfilesStore";
 import type { PlayerProfileTool } from "../player-profiles/playerTools";
 import type { Service } from "../services/serviceModel";
 import type { View } from "../shared/appView";
@@ -57,7 +56,6 @@ export type ClientProfileControllerInputs = {
   setAuthStatus: (next: AuthStatus) => void;
   setPeople: (items: Person[]) => void;
   setSelectedClientId: Dispatch<SetStateAction<string>>;
-  setPlayerProfilesLocal: Dispatch<SetStateAction<PlayerProfilesLocalState>>;
   setIsAddingClient: Dispatch<SetStateAction<boolean>>;
   isAddingClient: boolean;
   clientEditMode: boolean;
@@ -128,7 +126,6 @@ export function useClientProfileController(app: ClientProfileControllerInputs) {
     setAuthStatus,
     setPeople,
     setSelectedClientId,
-    setPlayerProfilesLocal,
     setIsAddingClient,
   } = app;
 
@@ -321,12 +318,6 @@ export function useClientProfileController(app: ClientProfileControllerInputs) {
       const result = (await response.json()) as PeopleUpdateResult;
       if (Array.isArray(result.people)) setPeople(cleanPeople(result.people));
       if (result.person?.id) setSelectedClientId(result.person.id);
-      // Stamp a device-local timestamp so notes changes surface in the Player
-      // Profiles activity feed (person records carry no notes-updated time).
-      if (result.person?.id && clientEditor.notes.trim().length > 0) {
-        const savedId = result.person.id;
-        setPlayerProfilesLocal((current) => stampNotesUpdate(current, savedId));
-      }
       setIsAddingClient(false);
       setClientEditMode(false);
       setClientSaveState("saved");

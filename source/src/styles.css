@@ -1862,6 +1862,16 @@
   gap: 8px;
 }
 
+/* The way through to the member's profile sits at the far end of the tabs. */
+.profile-tab-list .profile-tab-action {
+  margin-left: auto;
+}
+
+/* All / Members / Non members, above the client list. */
+.client-membership-filter {
+  margin: 0 0 12px;
+}
+
 .profile-tab-list button {
   display: inline-flex;
   align-items: center;

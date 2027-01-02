@@ -188,11 +188,7 @@ import {
   type GoogleDriveTransferStatus,
   type LocalStorageAction,
 } from "./storageHealth";
-import {
-  loadPlayerProfilesState,
-  addManualPlayer,
-  type PlayerProfilesLocalState,
-} from "./modules/player-profiles/playerProfilesStore";
+import { clearLegacyManualMembers, readLegacyManualMemberIds } from "./modules/player-profiles/playerProfilesStore";
 import "./modules/player-profiles/playerProfiles.css";
 import type {
   InvoiceCustomField,
@@ -307,6 +303,7 @@ import {
   type BookingPullFilter,
 } from "./modules/billing/billingSections";
 import {
+  formatTimestampForDisplay,
   savedVideoCloudErrorLabel,
 } from "./modules/player-profiles/profileFormat";
 import type { CaddyStatus, PortalPlayer } from "./modules/player-profiles/portalAccess";
@@ -902,7 +899,8 @@ function formatBookingNoticeLabel(minutes: number) {
 function sectionTitle(view: View, terms: BusinessTerminology = terminologyFor()) {
   switch (view) {
     case "clients":
-      return terms.customerPlural;
+    case "players":
+      return t("Clients");
     case "sell":
       return t("Sell");
     case "billing":
@@ -911,8 +909,6 @@ function sectionTitle(view: View, terms: BusinessTerminology = terminologyFor())
       return t("Settings");
     case "video":
       return t("Video Analysis");
-    case "players":
-      return t("{customerSingular} Profiles", { customerSingular: terms.customerSingular });
     case "putting-lab":
       return t("Putting Lab");
     case "leads":
@@ -954,8 +950,8 @@ function getInitialView(): View {
   if (requestedView === "billing") return "billing";
   // Worth bookmarking on a counter device: opens straight onto the till.
   if (requestedView === "sell") return "sell";
-  if (requestedView === "notes") return "players";
-  if (requestedView === "players") return "players";
+  // Old links to the separate Player Profiles list land on the one client list.
+  if (requestedView === "notes" || requestedView === "players") return "clients";
   if (requestedView === "video") return "video";
   if (requestedView === "profile") return "profile";
   // Where a new-enquiry alert lands.
@@ -1660,7 +1656,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   useEffect(() => {
     if (!playerToolAllowed(playerProfileTool, capabilities)) setPlayerProfileTool("bookings");
   }, [playerProfileTool, capabilities]);
-  const [playerToolExpanded, setPlayerToolExpanded] = useState(true);
   /** Whether the tab bar is showing the five record tabs as well as the three. */
   const [playerToolTabsExpanded, setPlayerToolTabsExpanded] = useState(false);
   const [playerVideoView, setPlayerVideoView] = useState<"ledger" | "shelf">("ledger");
@@ -1732,11 +1727,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     lessonTitle?: string;
     initialVideoFile?: File;
   } | null>(null);
-  const [playerProfilesLocal, setPlayerProfilesLocal] = useState<PlayerProfilesLocalState>(() => ({
-    manualIds: [],
-    notesStamps: {},
-    createdStamps: {},
-  }));
   // Player Profiles promotes a client when a lesson note, portal access, saved
   // video, or cloud import references them -- but those sources load
   // independently and at different speeds. Track when each has settled at
@@ -1775,9 +1765,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [playerAddSearch, setPlayerAddSearch] = useState("");
   const [playerAddNew, setPlayerAddNew] = useState({ name: "", email: "", phone: "" });
   const [playerAddSaving, setPlayerAddSaving] = useState(false);
-  // Set while the dialog is answering "whose video is this?" for an unassigned
-  // save in the video workspace. Closing the dialog answers null.
-  const [playerAddForVideoSave, setPlayerAddForVideoSave] = useState(false);
   const videoSavePlayerResolverRef = useRef<((choice: VideoWorkspacePlayerChoice | null) => void) | null>(null);
   const videoStoreRef = useRef<VideoBlobStore | null>(null);
   if (videoStoreRef.current === null) {
@@ -1798,10 +1785,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       })),
     [],
   );
-
-  useEffect(() => {
-    setPlayerProfilesLocal(loadPlayerProfilesState());
-  }, []);
 
   const refreshSavedVideoLibrary = useCallback(() => {
     const transientStore = videoStoreRef.current;
@@ -1850,7 +1833,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // Refresh player-profile derived data whenever the view opens, so uploads
   // and lesson notes made during this session show up without a reload.
   useEffect(() => {
-    if (activeView === "players") {
+    if (activeView === "clients" || activeView === "players") {
       refreshSavedVideoLibrary();
       // Notes written this session already replaced the list as they were
       // saved, so a list fresh from the last half minute is not asked for again.
@@ -1858,6 +1841,35 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       void refreshPortalPlayers();
     }
   }, [activeView, refreshSavedVideoLibrary]);
+
+  // Members made by hand on this device, before they were saved to the
+  // account: sent up once the client list is in, then forgotten here. A failed
+  // send leaves them for the next visit.
+  useEffect(() => {
+    if (authStatus !== "authenticated" || !people.length) return;
+    const legacyIds = readLegacyManualMemberIds();
+    if (!legacyIds.length) return;
+    const known = new Set(people.map((person) => person.id));
+    const toSend = legacyIds.filter((id) => known.has(id));
+    if (!toSend.length) {
+      clearLegacyManualMembers();
+      return;
+    }
+    void makeClientsMembers(toSend)
+      .then((saved) => {
+        if (saved) clearLegacyManualMembers();
+      })
+      .catch(() => {});
+    // Once per load of the client list, not on every change to it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authStatus, people.length > 0]);
+
+  // A member's profile is a page about one person. With nobody picked (an old
+  // bookmark, a Back onto it after a reload) there is nothing to draw, so it
+  // is the client list instead.
+  useEffect(() => {
+    if (activeView === "players" && !notesContext) setActiveView("clients");
+  }, [activeView, notesContext]);
 
   // The client list is lazy-loaded (peopleDeferred on the initial workspace
   // load) and that single deferred fetch is allowed to fail silently — it is
@@ -2726,7 +2738,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     // with a second effect gated on its result calling refreshClarityCloudImports
     // afterwards), which stacked a full extra round trip onto how long it took
     // a cloud-only saved video to become eligible for a player profile.
-    if ((activeView === "settings" && settingsTab === "developer") || activeView === "players") {
+    if ((activeView === "settings" && settingsTab === "developer") || activeView === "clients" || activeView === "players") {
       void refreshGoogleDriveTransferStatus();
       void refreshClarityCloudImports();
     }
@@ -3265,6 +3277,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     closeClientMergeReview,
     confirmClientMerge,
     moveExternalClientToMain,
+    makeClientsMembers,
     handlePeopleImportFile,
     importPeopleFromText,
   } = clientsData;
@@ -4079,31 +4092,31 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     return ids;
   }, [portalPlayers]);
 
-  // A client becomes a player profile when they have a lesson note, portal
-  // access, a stored video, or were manually added. Booking notes do not
-  // promote profiles.
-  const playerProfiles = useMemo(() => {
-    const manual = new Set(playerProfilesLocal.manualIds);
+  // A client is a member when they have a lesson note, portal access, a stored
+  // video, or were made one by hand. Booking notes do not make a member.
+  const members = useMemo(() => {
     return clients.filter(
       (client) =>
         hasAnyProfileId(lessonNotePlayerIds, client) ||
         portalPlayerIds.has(client.id) ||
         hasAnyProfileId(videoPlayerIds, client) ||
-        manual.has(client.id),
+        client.member === true,
     );
-  }, [clients, lessonNotePlayerIds, playerProfilesLocal.manualIds, portalPlayerIds, videoPlayerIds]);
+  }, [clients, lessonNotePlayerIds, portalPlayerIds, videoPlayerIds]);
+
+  const memberIds = useMemo(() => new Set(members.map((client) => client.id)), [members]);
 
   // The video workspace's "From library" search: everyone with a saved video,
   // with every id their videos are filed under.
   const videoLibraryPlayers = useMemo(
     () =>
-      playerProfiles
+      members
         .map((client) => ({
           playerName: client.name,
           playerIds: [...profileIdsForClient(client)].filter((id) => videoPlayerIds.has(id)),
         }))
         .filter((player) => player.playerIds.length > 0),
-    [playerProfiles, videoPlayerIds],
+    [members, videoPlayerIds],
   );
 
   // Videos saved before the workspace asked whose they were. Device copies and
@@ -4286,7 +4299,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         !transfer.coachSeenAt,
     );
     if (!unseen.length) return counts;
-    for (const player of playerProfiles) {
+    for (const player of members) {
       const playerIds = profileIdsForClient(player);
       const count = unseen.filter(
         (transfer) => transfer.savedVideo?.playerId && playerIds.has(transfer.savedVideo.playerId),
@@ -4294,7 +4307,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       if (count) counts.set(player.id, count);
     }
     return counts;
-  }, [clarityCloudImports, playerProfiles]);
+  }, [clarityCloudImports, members]);
   /** Unopened submissions for whoever the profile is open on, for the tab count. */
   const playerUnseenSubmissions = notesWorkspaceClient
     ? unseenSubmissionCounts.get(notesWorkspaceClient.id) || 0
@@ -7150,24 +7163,15 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     prefetchPracticeForPlayer(client.id);
     setNotesContext({ playerId: client.id, playerName: client.name });
     setPlayerProfileTool(tool);
-    setPlayerToolExpanded(true);
     // Opening straight onto one of the record tabs has to open the bar with
     // it, or the profile lands on a tab whose pill is not on screen.
     if (SECONDARY_PLAYER_TOOLS.has(tool)) setPlayerToolTabsExpanded(true);
-  }
-
-  function openPlayerAddDialog() {
-    setPlayerAddSearch("");
-    setPlayerAddNew({ name: "", email: "", phone: "" });
-    setPlayerAddForVideoSave(false);
-    setShowPlayerAddDialog(true);
   }
 
   function chooseVideoSavePlayer(): Promise<VideoWorkspacePlayerChoice | null> {
     videoSavePlayerResolverRef.current?.(null);
     setPlayerAddSearch("");
     setPlayerAddNew({ name: "", email: "", phone: "" });
-    setPlayerAddForVideoSave(true);
     setShowPlayerAddDialog(true);
     return new Promise((resolve) => {
       videoSavePlayerResolverRef.current = resolve;
@@ -7207,9 +7211,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   }
 
   function promoteExistingPlayer(client: Pick<Person, "id" | "name" | "email" | "phone">) {
-    setPlayerProfilesLocal((current) => addManualPlayer(current, client.id));
     closePlayerAddDialog(client);
-    if (!playerAddForVideoSave) setToast({ message: t("{name} added to {customerSingular} profiles.", { customerSingular: terms.customerSingular.toLowerCase(), name: client.name }) });
+  }
+
+  async function makeMember(client: Pick<Person, "id" | "name">) {
+    const saved = await makeClientsMembers([client.id]).catch(() => false);
+    setToast({ message: saved ? t("{name} is now a member.", { name: client.name }) : t("{name} could not be made a member. Try again.", { name: client.name }) });
   }
 
   async function createNewPlayer() {
@@ -7242,11 +7249,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       const result = (await response.json()) as PeopleUpdateResult;
       if (Array.isArray(result.people)) setPeople(cleanPeople(result.people));
       const person = result.person;
-      if (person?.id) {
-        setPlayerProfilesLocal((current) => addManualPlayer(current, person.id));
-      }
       closePlayerAddDialog(person?.id ? person : null);
-      setToast({ message: name ? t("{name} added to {customerSingular} profiles.", { customerSingular: terms.customerSingular.toLowerCase(), name }) : t("{customerSingular} added.", { customerSingular: terms.customerSingular }) });
+      setToast({ message: t("{customerSingular} added.", { customerSingular: terms.customerSingular }) });
     } catch (error) {
       setToast({ message: error instanceof Error ? error.message : t("Could not add {customerSingular}.", { customerSingular: terms.customerSingular.toLowerCase() }) });
     } finally {
@@ -14944,12 +14948,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
    * over a screen (popovers, sheets, overlays) close with their own X, which
    * is sized for a thumb on a phone.
    */
-  // On a phone a player's profile is a page of its own over the list, rather
-  // than opening under its row; closing it keeps the player picked, so the
-  // swipe forward can open them again.
-  const phonePlayerOpen = phoneLayout && activeView === "players" && Boolean(notesWorkspaceClient) && playerToolExpanded;
   const phoneSellSaleOpen = phoneLayout && activeView === "sell" && sellSaleOpen;
-  const playerProfilesTitle = t("{customerSingular} Profiles", { customerSingular: terms.customerSingular });
   // The invoice editor's one main action, for the bar a phone pins along the
   // bottom with the total: the same button the action bar leads with.
   const invoicePhonePrimary: { label: string; icon: ReactNode; run: () => void; disabled: boolean } = invoiceEditing
@@ -14990,8 +14989,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           : { label: t("Billing"), go: () => setBillingSection("none") }
         : activeView === "book" && quickCreate
           ? { label: t("Book"), go: () => setQuickCreate(null) }
-          : phonePlayerOpen
-            ? { label: playerProfilesTitle, go: () => setPlayerToolExpanded(false) }
+          : activeView === "players"
+            ? { label: t("Clients"), go: () => switchView("clients") }
             : phoneSellSaleOpen
               ? { label: t("Sell"), go: () => setSellSaleOpen(false) }
               : null;
@@ -15022,9 +15021,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         ? resumeInvoice
         : activeView === "sell" && !sellSaleOpen
         ? { label: t("Current sale"), go: () => setSellSaleOpen(true) }
-        : activeView === "players" && notesWorkspaceClient && !playerToolExpanded
-          ? { label: notesWorkspaceClient.name, go: () => setPlayerToolExpanded(true) }
-          : null;
+        : null;
 
   // Browser Back moves between the screens the coach has actually been on,
   // rather than leaving the app: it closes whatever is open over the workspace
@@ -15042,7 +15039,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     depth: (snapshot) =>
       snapshot.layers.length +
       (phoneLayout &&
-      (snapshot.playerOpen ||
+      (snapshot.view === "players" ||
         snapshot.sellSale ||
         (snapshot.view === "settings" && snapshot.settingsTab !== "none") ||
         (snapshot.view === "billing" && snapshot.billingSection !== "none"))
@@ -15059,7 +15056,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       settingsGroup: requestedSettingsGroup,
       overlay: workspaceOverlay,
       layers: backLayerIds,
-      playerOpen: phonePlayerOpen,
       sellSale: phoneSellSaleOpen,
       // Only while the editor is open, so a list reads the same before an
       // invoice is opened from it and after Back returns to it.
@@ -15081,7 +15077,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       // An entry saved before a section was renamed falls back to the menu.
       setBillingSection(isBillingSection(snapshot.billingSection) ? snapshot.billingSection : "none");
       setRequestedSettingsGroup(snapshot.settingsGroup);
-      if (phoneLayout && snapshot.view === "players") setPlayerToolExpanded(Boolean(snapshot.playerOpen));
       if (phoneLayout && snapshot.view === "sell") setSellSaleOpen(Boolean(snapshot.sellSale));
       if (snapshot.billingSection === "new-invoice") setInvoiceReturnSection(snapshot.invoiceFrom ?? "none");
       // Only when the overlay is staying: closing it is the layer's job above,
@@ -15301,19 +15296,10 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         id: "clients",
         category: `${terms.customerSingular} portal`,
         label: t("Client list"),
-        summary: t("Everyone who has booked with you."),
+        summary: t("Everyone who has booked with you, and your members' notes, videos and practice."),
         path: t("Clients"),
         target: { kind: "view", view: "clients" },
         // A client list has no settings to show. The card is the way in.
-        facts: [],
-      },
-      {
-        id: "players",
-        category: `${terms.customerSingular} portal`,
-        label: t("{customerSingular} profiles", { customerSingular: terms.customerSingular }),
-        summary: t("Notes, videos, practice and passes per {customerSingular}.", { customerSingular: terms.customerSingular.toLowerCase() }),
-        path: t("{customerSingular} Profiles", { customerSingular: terms.customerSingular }),
-        target: { kind: "view", view: "players" },
         facts: [],
       },
       {
@@ -15564,7 +15550,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     setAuthStatus,
     setPeople,
     setSelectedClientId,
-    setPlayerProfilesLocal,
     setIsAddingClient,
     isAddingClient,
     clientEditMode,
@@ -15602,14 +15587,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const workspaceDestinations: (PhoneDestination & { className?: string; show?: boolean })[] = [
     { key: "profile", label: hubLabel, Icon: ClarityDashboardHome, active: activeView === "profile", onSelect: () => switchView("profile"), className: "nav-home" },
     { key: "calendar", label: t("Calendar"), Icon: ClarityCalendar, active: activeView === "calendar", onSelect: () => switchView("calendar"), show: capabilities.calendar },
-    { key: "clients", label: terms.customerPlural, Icon: ClarityClientsPlayers, active: activeView === "clients", onSelect: () => switchView("clients") },
-    {
-      key: "players",
-      label: t("{customerSingular} Profiles", { customerSingular: terms.customerSingular }),
-      Icon: ClarityProfile,
-      active: activeView === "players",
-      onSelect: () => switchView("players"),
-    },
+    // A member's profile is a page inside Clients, so it keeps Clients lit.
+    { key: "clients", label: t("Clients"), Icon: ClarityClientsPlayers, active: activeView === "clients" || activeView === "players", onSelect: () => switchView("clients") },
     { key: "leads", label: t("Leads"), Icon: Inbox, active: activeView === "leads", onSelect: () => switchView("leads") },
     { key: "hire", label: t("Hire"), Icon: Truck, active: activeView === "hire", onSelect: () => switchView("hire"), show: capabilities.hire },
     { key: "putting-lab", label: t("Putting Lab"), Icon: ClarityAssessments, active: activeView === "putting-lab", onSelect: () => switchView("putting-lab"), show: capabilities.puttingLab },
@@ -17031,7 +17010,43 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               addingClient={isAddingClient}
               profile={
                 selectedClient || isAddingClient ? (
-                  <ClientProfileView clientProfile={clientProfile} onOpenFullProfile={() => selectedClient && openFullProfile(selectedClient)} />
+                  <ClientProfileView
+                    clientProfile={clientProfile}
+                    onOpenFullProfile={() => selectedClient && openFullProfile(selectedClient)}
+                    isMember={Boolean(selectedClient && memberIds.has(selectedClient.id))}
+                    onOpenMemberProfile={() => selectedClient && openPlayerToolForClient(selectedClient, "bookings")}
+                    onMakeMember={() => selectedClient && void makeMember(selectedClient)}
+                  />
+                ) : null
+              }
+              memberIds={memberIds}
+              membersReady={playerProfilesDataReady}
+              newVideoCounts={unseenSubmissionCounts}
+              notice={
+                unassignedVideos.length > 0 ? (
+                  <div className="player-unassigned-videos">
+                    <p>
+                      {unassignedVideos.length === 1
+                        ? t("1 video was saved without a {customerSingular}.", { customerSingular: terms.customerSingular.toLowerCase() })
+                        : t("{length} videos were saved without a {customerSingular}.", { length: unassignedVideos.length, customerSingular: terms.customerSingular.toLowerCase() })}
+                    </p>
+                    {unassignedVideos.map((video) => (
+                      <div className="player-unassigned-video" key={video.savedVideoId}>
+                        <span>
+                          {video.title || t("Saved video")}
+                          <span className="muted"> · {formatTimestampForDisplay(video.createdAt)}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="outline-button"
+                          disabled={Boolean(assigningVideoId)}
+                          onClick={() => void assignUnassignedVideo(video.savedVideoId)}
+                        >
+                          {assigningVideoId === video.savedVideoId ? t("Moving…") : t("Assign to {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() })}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 ) : null
               }
               importOpen={showClientImport}
@@ -17052,21 +17067,18 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         )}
 
         {adminWorkspaceReady && activeView === "players" && (
-          <Suspense fallback={<Loading size="panel" what={terms.customerPlural.toLowerCase()} />}>
+          <Suspense fallback={<Loading size="panel" what={t("clients")} />}>
             <PlayerProfilesScreen
               notesWorkspaceClient={notesWorkspaceClient}
               playerProfileTool={playerProfileTool}
-              playerToolExpanded={playerToolExpanded}
               terms={terms}
               playerToolTabsExpanded={playerToolTabsExpanded}
               videoPlayerIds={videoPlayerIds}
               openVideoAnalysisForClient={openVideoAnalysisForClient}
               playerVideoView={playerVideoView}
               switchView={switchView}
-              unassignedVideos={unassignedVideos}
               setToast={setToast}
               managedLocalLibraryStatus={managedLocalLibraryStatus}
-              playerProfilesSourcesReady={playerProfilesSourcesReady}
               capabilities={capabilities}
               setPlayerProfileTool={setPlayerProfileTool}
               playerToolAppointments={playerToolAppointments}
@@ -17079,10 +17091,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               playerToolVideos={playerToolVideos}
               setPlayerPracticeComposer={setPlayerPracticeComposer}
               activePlayerPracticeBlocks={activePlayerPracticeBlocks}
-              assigningVideoId={assigningVideoId}
-              playerProfiles={playerProfiles}
               openFullProfile={openFullProfile}
-              playerProfilesDataReady={playerProfilesDataReady}
               selectPlayerProfileTool={selectPlayerProfileTool}
               unseenSubmissionCounts={unseenSubmissionCounts}
               playerUnseenSubmissions={playerUnseenSubmissions}
@@ -17108,10 +17117,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               clarityCloudHealth={clarityCloudHealth}
               googleDriveTransfer={googleDriveTransfer}
               setOpenSavedVideoMenuId={setOpenSavedVideoMenuId}
-              phonePlayerOpen={phonePlayerOpen}
-              openPlayerAddDialog={openPlayerAddDialog}
               setVideoCameraRequested={setVideoCameraRequested}
-              setPlayerToolExpanded={setPlayerToolExpanded}
               lessonNotePlayerIds={lessonNotePlayerIds}
               setPlayerToolTabsExpanded={setPlayerToolTabsExpanded}
               services={services}
@@ -17143,7 +17149,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               clarityCloudImportActionIds={clarityCloudImportActionIds}
               refreshCaddyStatus={refreshCaddyStatus}
               runManagedLibraryAction={runManagedLibraryAction}
-              assignUnassignedVideo={assignUnassignedVideo}
               makeDrillCopy={makeDrillCopy}
               discardEmptyReview={discardEmptyReview}
               sendSwingReviewToPlayer={sendSwingReviewToPlayer}
@@ -17177,7 +17182,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         {adminWorkspaceReady && showPlayerAddDialog && (
           <Suspense fallback={null}>
             <PlayerAddDialog
-              playerAddForVideoSave={playerAddForVideoSave}
               playerAddSearch={playerAddSearch}
               playerAddNew={playerAddNew}
               setPlayerAddNew={setPlayerAddNew}
@@ -17185,7 +17189,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               playerAddSaving={playerAddSaving}
               setPlayerAddSearch={setPlayerAddSearch}
               clients={clients}
-              playerProfiles={playerProfiles}
+              members={members}
               promoteExistingPlayer={promoteExistingPlayer}
               createNewPlayer={createNewPlayer}
             />

@@ -546,17 +546,13 @@ function sourceFiles(dir: string): string[] {
 }
 
 /**
- * The two that are meant to start open, and why.
- *
- * playerToolExpanded — the panel it controls only exists once a player has been
- * clicked, so the click IS the request to open it. False would mean clicking a
- * player and getting a shut box.
+ * The one that is meant to start open, and why.
  *
  * openPublicBookingSection — the customer's booking flow, not an admin screen.
  * It opens on "Appointment" because a booking page showing three shut bars
  * looks like a page with nothing on it.
  */
-const MEANT_TO_START_OPEN = new Set(["playerToolExpanded", "openPublicBookingSection"]);
+const MEANT_TO_START_OPEN = new Set(["openPublicBookingSection"]);
 
 test("expandable sections arrive closed", () => {
   const offenders: string[] = [];

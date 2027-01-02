@@ -36,10 +36,18 @@ import type { ClientProfileController } from "./useClientProfileController";
 export function ClientProfileView({
   clientProfile,
   onOpenFullProfile,
+  isMember,
+  onOpenMemberProfile,
+  onMakeMember,
 }: {
   clientProfile: ClientProfileController;
   /** Open the full-page profile: the wall of blocks. */
   onOpenFullProfile: () => void;
+  /** A member has notes, video or portal access, or was made one by hand. */
+  isMember: boolean;
+  /** Open this member's profile: reviews, practice, videos and the rest. */
+  onOpenMemberProfile: () => void;
+  onMakeMember: () => void;
 }) {
   const {
     closeClientModal,
@@ -269,6 +277,10 @@ export function ClientProfileView({
               aria-selected={clientProfileTab === "passes"}
             >
               <ClarityPassesCredits size={16} />{t("Passes")}</button>
+            {selectedClient && !selectedClient.id.startsWith("appointment-") && (
+              <button className="profile-tab-action" onClick={isMember ? onOpenMemberProfile : onMakeMember} type="button">
+                <ClarityProfile size={16} />{isMember ? t("Member profile") : t("Make member")}</button>
+            )}
           </div>
 
           <div className="profile-history-panel">
