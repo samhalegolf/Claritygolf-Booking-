@@ -5906,5 +5906,6 @@
   "Drafts": "下書き",
   "Write a new practice block": "新しい練習ブロックを作成",
   "It goes on their practice wall too": "練習ウォールにも追加されます",
-  "No practice blocks for {playerName} yet.": "{playerName} の練習ブロックはまだありません。"
+  "No practice blocks for {playerName} yet.": "{playerName} の練習ブロックはまだありません。",
+  "Full profile": "プロフィール全体"
 }

@@ -5906,5 +5906,6 @@
   "Drafts": "Luonnokset",
   "Write a new practice block": "Kirjoita uusi harjoituslohko",
   "It goes on their practice wall too": "Se lisätään myös pelaajan harjoitusseinälle",
-  "No practice blocks for {playerName} yet.": "Pelaajalla {playerName} ei ole vielä harjoituslohkoja."
+  "No practice blocks for {playerName} yet.": "Pelaajalla {playerName} ei ole vielä harjoituslohkoja.",
+  "Full profile": "Koko profiili"
 }

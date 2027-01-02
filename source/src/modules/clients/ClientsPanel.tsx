@@ -8,8 +8,8 @@ import { Loading } from "../shared/Loading";
 // stay the workspace's, because the merge review dialog and the Settings
 // import card share them.
 
-import type { ChangeEvent } from "react";
-import { useMemo, useState } from "react";
+import type { ChangeEvent, ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, GitMerge, Plus, Search, Upload } from "lucide-react";
 import { ClarityAddClient, ClarityClientsPlayers, ClarityIntegrations } from "../shared/ClarityIcons";
 
@@ -30,7 +30,14 @@ export type ClientsPanelProps<T extends ClientRow> = {
   onToggleMergeSelection: (client: T) => void;
   onReviewMerge: () => void;
   onOpenClient: (client: T) => void;
+  onCloseClient: () => void;
   onAddClient: () => void;
+  /** The client whose profile is open under its row, or "" for none. */
+  openClientId: string;
+  /** True while the new-client form is open at the top of the list. */
+  addingClient: boolean;
+  /** The open profile (or the new-client form), drawn in the list. */
+  profile: ReactNode;
   importOpen: boolean;
   onToggleImport: () => void;
   importText: string;
@@ -52,7 +59,11 @@ export function ClientsPanel<T extends ClientRow>({
   onToggleMergeSelection,
   onReviewMerge,
   onOpenClient,
+  onCloseClient,
   onAddClient,
+  openClientId,
+  addingClient,
+  profile,
   importOpen,
   onToggleImport,
   importText,
@@ -73,6 +84,21 @@ export function ClientsPanel<T extends ClientRow>({
   const mainList = useMemo(() => filtered.filter((client) => client.external !== true), [filtered]);
   const externalList = useMemo(() => filtered.filter((client) => client.external === true), [filtered]);
   const list = listTab === "external" ? externalList : mainList;
+
+  // A profile can be opened from elsewhere (the till, Billing, a booking), so
+  // the list makes sure its row is actually on show: the right tab, not
+  // filtered out by a leftover search, and scrolled into view.
+  const openRowRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!openClientId) return;
+    const open = clients.find((client) => client.id === openClientId);
+    if (!open) return;
+    setListTab(open.external === true ? "external" : "main");
+    setSearch((current) => (current.trim() && !matchesSearch(open, current.trim()) ? "" : current));
+    const frame = requestAnimationFrame(() => openRowRef.current?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+    // Only when a different profile opens, not on every list refresh.
+  }, [openClientId]);
 
   return (
     <section className="module-page clients-page">
@@ -180,15 +206,21 @@ export function ClientsPanel<T extends ClientRow>({
       </div>
 
       <div className="client-table">
+        {addingClient ? profile : null}
         {list.length ? (
           list.map((client) => {
             const mergeEligible = !client.id.startsWith("appointment-");
             const mergeSelected = mergeSelection.includes(client.id);
+            const open = !mergeMode && openClientId === client.id;
             return (
+              <Fragment key={client.id}>
               <button
-                className={`client-row${mergeMode ? " merge-mode" : ""}${mergeSelected ? " merge-selected" : ""}`}
-                key={client.id}
-                onClick={() => (mergeMode ? onToggleMergeSelection(client) : onOpenClient(client))}
+                className={`client-row${mergeMode ? " merge-mode" : ""}${mergeSelected ? " merge-selected" : ""}${open ? " is-open" : ""}`}
+                ref={open ? openRowRef : undefined}
+                aria-expanded={mergeMode ? undefined : open}
+                onClick={() =>
+                  mergeMode ? onToggleMergeSelection(client) : open ? onCloseClient() : onOpenClient(client)
+                }
                 disabled={mergeMode && !mergeEligible}
                 title={mergeMode && !mergeEligible ? t("Save this client before merging — it isn't linked to a client record yet.") : undefined}
                 type="button"
@@ -208,9 +240,11 @@ export function ClientsPanel<T extends ClientRow>({
                 </span>
                 <span className="client-row-arrow">{mergeMode ? null : <ArrowRight size={17} />}</span>
               </button>
+              {open ? profile : null}
+              </Fragment>
             );
           })
-        ) : loading && !term && listTab === "main" ? (
+        ) : addingClient ? null : loading && !term && listTab === "main" ? (
           <Loading size="panel" what={t("clients")} detail={t("Your client list is on its way.")} />
         ) : listTab === "external" ? (
           <div className="empty-panel compact">
