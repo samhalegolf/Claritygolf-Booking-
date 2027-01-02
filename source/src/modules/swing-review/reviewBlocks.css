@@ -165,3 +165,10 @@
   object-fit: contain;
   border-radius: 6px;
 }
+
+.rbv-steps {
+  margin: 0;
+  padding-left: 1.3em;
+  display: grid;
+  gap: 4px;
+}

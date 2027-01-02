@@ -298,6 +298,14 @@ import {
   workspaceAccountsFromSettings,
 } from "./_shared/workspace-state.mts";
 import { json, visitorKey } from "./_shared/http.mts";
+import { cleanPhotos } from "./_shared/review-document.mts";
+import {
+  MAX_REVIEW_PHOTO_BYTES,
+  ReviewPhotoError,
+  readReviewPhoto,
+  sweepReviewPhotos,
+  uploadReviewPhoto,
+} from "./_shared/review-photos.mts";
 import { checkRateLimit } from "./_shared/public-api/http.mts";
 import {
   parseCookies,
@@ -1829,6 +1837,9 @@ async function ensurePracticeBlocksTable() {
   // these two, and both reads and writes below assume the columns exist.
   ddl.sql`ALTER TABLE practice_blocks ADD COLUMN IF NOT EXISTS block_type TEXT NOT NULL DEFAULT 'custom'`;
   ddl.sql`ALTER TABLE practice_blocks ADD COLUMN IF NOT EXISTS dose TEXT NOT NULL DEFAULT ''`;
+  // Photos attached to a block: [{ id, width, height }]. The bytes are in
+  // private storage (practicePhotoFolder below); the row keeps only the ids.
+  ddl.sql`ALTER TABLE practice_blocks ADD COLUMN IF NOT EXISTS photos JSONB NOT NULL DEFAULT '[]'::jsonb`;
   ddl.sql`CREATE INDEX IF NOT EXISTS practice_blocks_player_history_idx ON practice_blocks (account_id, player_id, created_at DESC)`;
   ddl.sql`CREATE INDEX IF NOT EXISTS practice_blocks_player_active_idx ON practice_blocks (account_id, player_id) WHERE status = 'active'`;
   ddl.sql`CREATE INDEX IF NOT EXISTS practice_blocks_expiry_sweep_idx ON practice_blocks (account_id, expiry_date) WHERE status = 'active' AND expiry_date IS NOT NULL`;
@@ -1920,6 +1931,77 @@ async function writePracticeBlockTypes(input, requestContext) {
   return { blockTypes };
 }
 
+/* --- Practice block photos --------------------------------------------------
+ *
+ * Kept the way a review note's photos are (review-photos.mts): in the private
+ * bucket, one folder per business and, inside it, one per player. A block row
+ * holds the ids. A photo is attached while the block is still being written,
+ * so the folder is the player's, not the block's -- the block may not exist
+ * yet. Nothing in the folder has a public address: the coach reads through
+ * their login, the player through theirs and only for a block that is theirs
+ * and still carries that photo.
+ * ------------------------------------------------------------------------- */
+
+const practicePhotoFolder = (playerId) => `practice-${playerId}`;
+
+function practiceBlockPhotos(row) {
+  const stored = typeof row?.photos === "string" ? safeJsonParse(row.photos, []) : row?.photos;
+  return cleanPhotos(stored);
+}
+
+/** Drop this player's stored photos that no block of theirs carries any more. */
+async function sweepPracticePhotos(accountId, playerId) {
+  try {
+    const rows = await db().sql`
+      SELECT photos FROM practice_blocks WHERE account_id = ${accountId} AND player_id = ${playerId}
+    `;
+    const keep = rows.flatMap((row) => practiceBlockPhotos(row).map((photo) => photo.id));
+    await sweepReviewPhotos(accountId, practicePhotoFolder(playerId), keep);
+  } catch (error) {
+    // Untidy storage is not a failed save.
+    console.warn("practice photo sweep failed", error);
+  }
+}
+
+async function practicePhotoUpload(req, accountId, playerId) {
+  if (Number(req.headers.get("content-length") || 0) > MAX_REVIEW_PHOTO_BYTES) {
+    return json({ error: "invalid_photo", message: "That photo is too large to attach." }, 413);
+  }
+  try {
+    const photo = await uploadReviewPhoto(accountId, practicePhotoFolder(playerId), {
+      contentType: req.headers.get("content-type"),
+      bytes: new Uint8Array(await req.arrayBuffer()),
+    });
+    return json({ ok: true, photoId: photo.id });
+  } catch (error) {
+    if (error instanceof ReviewPhotoError) return json({ error: error.code, message: error.message }, error.status);
+    throw error;
+  }
+}
+
+async function practicePhotoResponse(accountId, playerId, photoId) {
+  const photo = playerId ? await readReviewPhoto(accountId, practicePhotoFolder(playerId), photoId) : null;
+  if (!photo) return json({ error: "not_found", message: "Photo not found." }, 404);
+  return new Response(photo.body, {
+    status: 200,
+    headers: { "Content-Type": photo.contentType, "Cache-Control": "private, max-age=3600" },
+  });
+}
+
+/** The player's door: only a photo on a block that is theirs and not removed. */
+async function practicePhotoForPlayer(blockId, photoId, session) {
+  await ensurePracticeBlocksTable();
+  const accountId = cleanSlug(session?.accountId, "");
+  if (!accountId) throw missingAccountScope("player_practice_photo");
+  const row = await findPracticeBlockRow(accountId, cleanString(blockId, "", 120));
+  const mine =
+    row &&
+    row.status !== "archived" &&
+    playerProfileIdCandidates(session).has(row.player_id) &&
+    practiceBlockPhotos(row).some((photo) => photo.id === photoId);
+  return practicePhotoResponse(accountId, mine ? row.player_id : "", photoId);
+}
+
 function rowToApiPracticeBlock(row) {
   return {
     id: row.id,
@@ -1933,6 +2015,7 @@ function rowToApiPracticeBlock(row) {
     expiryType: row.expiry_type,
     expiryDate: row.expiry_date || null,
     linkedVideoId: row.linked_video_id || null,
+    photos: practiceBlockPhotos(row),
     status: row.status,
     completedAt: row.completed_at || null,
     createdBy: row.created_by || "",
@@ -1953,6 +2036,7 @@ function rowToPlayerPracticeBlock(row) {
     expiryType: row.expiry_type,
     expiryDate: row.expiry_date || null,
     linkedVideoId: row.linked_video_id || null,
+    photos: practiceBlockPhotos(row),
     status: row.status,
     completedAt: row.completed_at || null,
   };
@@ -2050,16 +2134,18 @@ async function createPracticeBlock(input, requestContext) {
     INSERT INTO practice_blocks (
       id, account_id, player_id, player_name, title, content, block_type, dose,
       assigned_at, expiry_type, expiry_date, resolved_from_calendar_item_id,
-      linked_video_id, status, created_by, created_at, updated_at
+      linked_video_id, photos, status, created_by, created_at, updated_at
     ) VALUES (
       ${id}, ${accountId}, ${playerId}, ${cleanString(input?.playerName, "", 180)},
       ${title}, ${content}, ${practiceBlockType(input?.blockType)}, ${cleanString(input?.dose, "", 60)},
       ${now}, ${expiryType}, ${expiryDate}, ${resolvedFromCalendarItemId},
-      ${cleanString(input?.linkedVideoId, "", 160) || null}, 'active',
+      ${cleanString(input?.linkedVideoId, "", 160) || null},
+      ${JSON.stringify(cleanPhotos(input?.photos))}::jsonb, 'active',
       ${requestContext.userId || requestContext.user?.email || ""}, ${now}, ${now}
     )
     RETURNING *
   `;
+  await sweepPracticePhotos(accountId, playerId);
   return { block: rowToApiPracticeBlock(rows[0]), ...(warning ? { warning } : {}) };
 }
 
@@ -2117,6 +2203,7 @@ async function updatePracticeBlock(id, input, requestContext) {
 
   const blockType = input?.blockType !== undefined ? practiceBlockType(input.blockType) : practiceBlockType(current.block_type);
   const dose = input?.dose !== undefined ? cleanString(input.dose, "", 60) : current.dose || "";
+  const photos = input?.photos !== undefined ? cleanPhotos(input.photos) : practiceBlockPhotos(current);
 
   const rows = await db().sql`
     UPDATE practice_blocks
@@ -2124,10 +2211,12 @@ async function updatePracticeBlock(id, input, requestContext) {
         expiry_type = ${expiryType},
         expiry_date = ${expiryDate}, resolved_from_calendar_item_id = ${resolvedFromCalendarItemId},
         linked_video_id = ${linkedVideoId},
+        photos = ${JSON.stringify(photos)}::jsonb,
         updated_at = NOW()
     WHERE id = ${cleanId} AND account_id = ${accountId}
     RETURNING *
   `;
+  await sweepPracticePhotos(accountId, current.player_id);
   return { block: rowToApiPracticeBlock(rows[0]), ...(warning ? { warning } : {}) };
 }
 
@@ -10185,6 +10274,16 @@ async function routeBookingApiRequest(
       return json(await completePracticeBlockForPlayer(body?.id, session));
     }
 
+    // A photo on one of the player's own practice blocks.
+    if (req.method === "GET" && pathname.startsWith("/api/practice-blocks/player-photo/")) {
+      const session = await readPlayerSession(playerSessionTokenFromRequest(req));
+      if (!session) {
+        return json({ error: "unauthorized", message: "Player login required." }, 401);
+      }
+      const [blockId = "", photoId = ""] = pathname.split("/").slice(4).map(decodeURIComponent);
+      return await practicePhotoForPlayer(blockId, photoId, session);
+    }
+
     /* --- Asking for a swing review ---------------------------------------
      *
      * Creates an ordinary booking. The pass schema is explicit that this is
@@ -11872,6 +11971,21 @@ async function routeBookingApiRequest(
     // player's side) lives further up, alongside the other player-session
     // routes, since it authenticates differently and must run before the
     // blanket requireAdmin gate below.
+    // Photos on a player's practice blocks: POST .../photo/<playerId> stores
+    // one, GET .../photo/<playerId>/<photoId> reads it back.
+    if (pathname.startsWith("/api/practice-blocks/photo/") && (req.method === "GET" || req.method === "POST")) {
+      const state = await readSettingsState(await currentAccountId(req));
+      const requestContext = await resolveBackendRequestContext(req, state);
+      assertAccountFeature(requestContext.account, "clients");
+      const [playerIdRaw = "", photoId = ""] = pathname.split("/").slice(4).map(decodeURIComponent);
+      const playerId = cleanString(playerIdRaw, "", 160);
+      if (!playerId) {
+        return json({ error: "invalid", message: "A player id is required." }, 400);
+      }
+      if (req.method === "POST") return await practicePhotoUpload(req, requestContext.accountId, playerId);
+      return await practicePhotoResponse(requestContext.accountId, playerId, photoId);
+    }
+
     if (req.method === "GET" && pathname === "/api/practice-blocks") {
       const state = await readSettingsState(await currentAccountId(req));
       const requestContext = await resolveBackendRequestContext(req, state);

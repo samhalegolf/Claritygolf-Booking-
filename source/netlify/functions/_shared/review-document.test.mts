@@ -7,6 +7,7 @@ import {
   cleanReviewBlocks,
   drillToBlock,
   reviewBlockPhotoIds,
+  reviewBlockPracticeIds,
   reviewBlockVideoIds,
   visibleReviewBlocks,
   youtubeEmbedUrl,
@@ -168,4 +169,14 @@ test("a note keeps only photo ids the server could have issued, and a note of ph
   assert.deepEqual(blocks[1].type === "note" && blocks[1].photos, []);
   assert.deepEqual(reviewBlockPhotoIds(blocks), ["abcdefgh12345678.jpg", "zzzzzzzz00000000.webp"]);
   assert.deepEqual(visibleReviewBlocks(blocks).map((block) => block.id), ["n", "old"]);
+});
+
+test("a practice block is a link to the player's practice wall, kept by id alone", () => {
+  const blocks = cleanReviewBlocks([
+    { id: "p", type: "practice", practiceBlockId: "block-1", title: "ignored: the page keeps no copy" },
+    { id: "empty", type: "practice", practiceBlockId: "" },
+  ]);
+  assert.deepEqual(blocks, [{ id: "p", type: "practice", practiceBlockId: "block-1" }]);
+  assert.deepEqual(reviewBlockPracticeIds(blocks), ["block-1"]);
+  assert.deepEqual(visibleReviewBlocks(blocks).map((block) => block.id), ["p"]);
 });

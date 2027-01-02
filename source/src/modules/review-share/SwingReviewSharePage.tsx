@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { SnapshotFrameViewer, type FrameViewerShot } from "../shared/SnapshotFrameViewer";
 
 import { reviewShareToken } from "../shared/bookingHandoff";
-import { ReviewBlocksView } from "../swing-review/ReviewBlockViews";
-import type { ReviewBlock } from "../../../netlify/functions/_shared/review-document.mts";
+import { ReviewBlocksView, ReviewPracticeCard } from "../swing-review/ReviewBlockViews";
+import type { ReviewBlock, ReviewPractice } from "../../../netlify/functions/_shared/review-document.mts";
 import { t, readerLocale } from "../../lib/i18n";
 
 // The player's view of a swing review their coach sent them.
@@ -58,7 +58,7 @@ type ReviewResponse = {
     expiresAt: string;
     videos: ReviewVideo[];
     notes: Array<{ id: string; title: string; body: string; createdAt: string }>;
-    practice: Array<{ id: string; title: string; content: string; dose: string; status: string }>;
+    practice: ReviewPractice[];
   };
 };
 
@@ -69,6 +69,9 @@ const videoUrl = (token: string, savedVideoId: string) =>
   reviewUrl(token, `/video/${encodeURIComponent(savedVideoId)}`);
 
 const photoUrl = (token: string, photoId: string) => reviewUrl(token, `/photo/${encodeURIComponent(photoId)}`);
+
+const practicePhotoUrl = (token: string, practiceBlockId: string, photoId: string) =>
+  reviewUrl(token, `/practice-photo/${encodeURIComponent(practiceBlockId)}/${encodeURIComponent(photoId)}`);
 
 const snapshotUrl = (token: string, savedVideoId: string, snapshotId: string) =>
   reviewUrl(token, `/snapshot/${encodeURIComponent(savedVideoId)}/${encodeURIComponent(snapshotId)}`);
@@ -176,6 +179,10 @@ export default function SwingReviewSharePage() {
     [token],
   );
   const photoSource = useCallback((photoId: string) => photoUrl(token, photoId), [token]);
+  const practicePhotoSource = useCallback(
+    (practiceBlockId: string) => (photoId: string) => practicePhotoUrl(token, practiceBlockId, photoId),
+    [token],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -365,6 +372,8 @@ export default function SwingReviewSharePage() {
           <ReviewBlocksView
             blocks={blocks}
             photoSource={photoSource}
+            practice={review.practice}
+            practicePhotoSource={practicePhotoSource}
             renderVideo={(savedVideoId) => {
               const video = review.videos.find((entry) => entry.savedVideoId === savedVideoId);
               return video ? renderVideoCard(video) : null;
@@ -380,18 +389,13 @@ export default function SwingReviewSharePage() {
           </section>
         ))}
 
-        {review.practice.length > 0 && (
-          <section style={cardStyle}>
-            <strong>{t("Practice from this review")}</strong>
-            {review.practice.map((block) => (
-              <div key={block.id}>
-                <strong>{block.title}</strong>
-                {block.content && <p style={{ margin: "4px 0 0" }}>{block.content}</p>}
-                {block.dose && <p style={{ margin: "4px 0 0", opacity: 0.7 }}>{block.dose}</p>}
-              </div>
-            ))}
-          </section>
-        )}
+        {/* Practice filed against this review's videos. One the page already
+            shows in place is not repeated. */}
+        {review.practice
+          .filter((block) => !blocks.some((entry) => entry.type === "practice" && entry.practiceBlockId === block.id))
+          .map((block) => (
+            <ReviewPracticeCard key={block.id} practice={block} photoSource={practicePhotoSource(block.id)} />
+          ))}
 
         {frameViewKey ? (
           <SnapshotFrameViewer

@@ -2972,7 +2972,6 @@
   "Your swing review": "あなたのスイングレビュー",
   "From {sentBy}.": "{sentBy}より。",
   "A note from your coach": "コーチからのメモ",
-  "Practice from this review": "このレビューの練習",
   "Sign in to your player portal": "プレーヤーポータルにサインイン",
   "Your portal keeps every review, video and practice block for good, and it is where you send your own swings in.": "ポータルにはすべてのレビュー、動画、練習ブロックがずっと保管され、ご自身のスイングもそこから送信できます。",
   " This link stops working on {expiresAt}.": " このリンクは{expiresAt}に無効になります。",
@@ -5898,5 +5897,11 @@
   "Swing arc": "スイングアーク",
   "Toward / away from target": "ターゲット方向 / 反対方向",
   "Tilt toward / away from target": "ターゲット方向 / 反対方向に傾ける",
-  "Tilt left / right": "左 / 右に傾ける"
+  "Tilt left / right": "左 / 右に傾ける",
+  "Practice block": "練習ブロック",
+  "One from their practice wall, shown as it stands": "練習ウォールから1つ、現在の状態のまま表示",
+  "Loading practice blocks…": "練習ブロックを読み込み中…",
+  "Every practice block is already on this page.": "すべての練習ブロックはすでにこのページにあります。",
+  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "{playerName} の練習ブロックはまだありません。「練習」で作成してから、ここに追加してください。",
+  "This practice block has been removed from their practice wall.": "この練習ブロックは練習ウォールから削除されました。"
 }

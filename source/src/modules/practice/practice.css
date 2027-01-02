@@ -1085,3 +1085,10 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Photos on a block being written: the strip, then the button that adds one. */
+.practice-photos {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}

@@ -2972,7 +2972,6 @@
   "Your swing review": "Je swingreview",
   "From {sentBy}.": "Van {sentBy}.",
   "A note from your coach": "Een notitie van je coach",
-  "Practice from this review": "Oefenen vanuit deze review",
   "Sign in to your player portal": "Log in bij je spelersportal",
   "Your portal keeps every review, video and practice block for good, and it is where you send your own swings in.": "Je portal bewaart elke review, video en elk oefenblok voorgoed, en daar stuur je ook je eigen swings in.",
   " This link stops working on {expiresAt}.": " Deze link werkt niet meer na {expiresAt}.",
@@ -5898,5 +5897,11 @@
   "Swing arc": "Swingboog",
   "Toward / away from target": "Naar / van het doel af",
   "Tilt toward / away from target": "Kantel naar / van het doel af",
-  "Tilt left / right": "Kantel links / rechts"
+  "Tilt left / right": "Kantel links / rechts",
+  "Practice block": "Oefenblok",
+  "One from their practice wall, shown as it stands": "Eén van hun oefenmuur, getoond zoals het nu is",
+  "Loading practice blocks…": "Oefenblokken laden…",
+  "Every practice block is already on this page.": "Alle oefenblokken staan al op deze pagina.",
+  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "Nog geen oefenblokken voor {playerName}. Schrijf er een bij Oefenen en voeg het dan hier toe.",
+  "This practice block has been removed from their practice wall.": "Dit oefenblok is van hun oefenmuur verwijderd."
 }

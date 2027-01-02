@@ -44,14 +44,17 @@ import {
 } from "./_shared/review-photos.mts";
 import {
   cleanDrillInput,
+  cleanPhotos,
   cleanReviewBlocks,
   reviewBlockPhotoIds,
+  reviewBlockPracticeIds,
   reviewBlockVideoIds,
   visibleReviewBlocks,
   type Drill,
   type DrillInput,
   type ReviewBlock,
   type ReviewDocument,
+  type ReviewPractice,
 } from "./_shared/review-document.mts";
 import { canonicalPhoneKey, cleanPhoneCountry } from "./_shared/phone.mts";
 import { localeForCountry } from "./_shared/locale.mts";
@@ -3948,16 +3951,29 @@ async function reviewLessonNotes(accountId: string, playerId: string, lessonId: 
     .filter((note) => note.body);
 }
 
-/** Practice is filed against a video, never against a review, so the only way
- *  back to it is through the review's own videos. Same rule as the portal. */
-async function reviewPracticeBlocks(accountId: string, playerId: string, savedVideoIds: string[]) {
-  if (!savedVideoIds.length) return [];
-  const list = savedVideoIds.map((id) => `"${id.replace(/"/g, "")}"`).join(",");
+/**
+ * The practice that belongs with a review: blocks filed against one of its
+ * videos, and blocks the coach put on its page. One read for both, and always
+ * the block as it stands now -- a page links to practice, it does not copy it.
+ * Removed (archived) blocks are left out.
+ */
+async function reviewPracticeBlocks(
+  accountId: string,
+  playerId: string,
+  savedVideoIds: string[],
+  practiceBlockIds: string[] = [],
+): Promise<ReviewPractice[]> {
+  const quoted = (ids: string[]) => ids.map((id) => `"${id.replace(/[",()]/g, "")}"`).join(",");
+  const either = [
+    savedVideoIds.length ? `linked_video_id.in.(${quoted(savedVideoIds)})` : "",
+    practiceBlockIds.length ? `id.in.(${quoted(practiceBlockIds)})` : "",
+  ].filter(Boolean);
+  if (!either.length) return [];
   const rows = await supabase("practice_blocks", {
     query:
-      `select=id,title,content,dose,status,linked_video_id&account_id=eq.${encodeURIComponent(accountId)}` +
-      `&player_id=eq.${encodeURIComponent(playerId)}` +
-      `&linked_video_id=in.(${encodeURIComponent(list)})&order=created_at.asc`,
+      `select=*&account_id=eq.${encodeURIComponent(accountId)}` +
+      `&player_id=eq.${encodeURIComponent(playerId)}&status=neq.archived` +
+      `&or=${encodeURIComponent(`(${either.join(",")})`)}&order=created_at.asc`,
   }).catch(() => []);
   return (rows as any[]).map((row, index) => ({
     id: cleanString(row?.id, "", 120) || `practice-${index}`,
@@ -3965,6 +3981,7 @@ async function reviewPracticeBlocks(accountId: string, playerId: string, savedVi
     content: cleanString(row?.content, "", 4000),
     dose: cleanString(row?.dose, "", 120),
     status: cleanString(row?.status, "", 40),
+    photos: cleanPhotos(row?.photos),
   }));
 }
 
@@ -4025,12 +4042,17 @@ async function buildReviewSharePayload(
     ),
   );
 
+  // The page, if the coach laid one out.
+  const document = await readReviewDocument(share.accountId, share.lessonId);
+  const pageBlocks = visibleReviewBlocks(document?.blocks || []);
+
   const [notes, practice, people] = await Promise.all([
     reviewLessonNotes(share.accountId, share.playerId, share.lessonId),
     reviewPracticeBlocks(
       share.accountId,
       share.playerId,
       sessions.map((session) => session.savedVideoId),
+      reviewBlockPracticeIds(pageBlocks),
     ),
     supabase("people", {
       query:
@@ -4039,13 +4061,15 @@ async function buildReviewSharePayload(
     }).catch(() => []),
   ]);
 
-  // The page, if the coach laid one out. Video blocks only for videos that
-  // were actually sent: a block pointing at footage that never left the coach's
-  // device would be an empty frame here, and a drill keeps its words either way.
-  const document = await readReviewDocument(share.accountId, share.lessonId);
+  // Video blocks only for videos that were actually sent: a block pointing at
+  // footage that never left the coach's device would be an empty frame here,
+  // and a drill keeps its words either way. A practice block the coach has
+  // since removed from the player's wall leaves the page with it.
   const sent = new Set(videos.map((video) => video.savedVideoId));
-  const blocks = visibleReviewBlocks(document?.blocks || []).flatMap((block): ReviewBlock[] => {
+  const assigned = new Set(practice.map((block) => block.id));
+  const blocks = pageBlocks.flatMap((block): ReviewBlock[] => {
     if (block.type === "video") return sent.has(block.savedVideoId) ? [block] : [];
+    if (block.type === "practice") return assigned.has(block.practiceBlockId) ? [block] : [];
     if (block.type === "drill" && block.savedVideoId && !sent.has(block.savedVideoId)) {
       return [{ ...block, savedVideoId: "" }];
     }
@@ -4169,6 +4193,32 @@ async function handleReviewShareRoute(
       visibleReviewBlocks(document?.blocks || []),
       shareResponseHeaders,
     );
+  }
+
+  // A photo on a practice block this review shows: on its page, or filed
+  // against one of its videos. Nothing else on the player's wall is reachable.
+  if (sub[0] === "practice-photo" && sub[1] && sub[2]) {
+    const [document, sessions] = await Promise.all([
+      readReviewDocument(share.accountId, share.lessonId),
+      reviewReturnedSessions(share.accountId, share.playerId, share.lessonId),
+    ]);
+    const shown = await reviewPracticeBlocks(
+      share.accountId,
+      share.playerId,
+      sessions.map((session) => session.savedVideoId),
+      reviewBlockPracticeIds(visibleReviewBlocks(document?.blocks || [])),
+    );
+    const block = shown.find((entry) => entry.id === sub[1]);
+    const photo = block?.photos.some((entry) => entry.id === sub[2])
+      ? await readReviewPhoto(share.accountId, `practice-${share.playerId}`, sub[2])
+      : null;
+    if (!photo) {
+      return new Response(JSON.stringify({ error: "not_found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json", ...shareResponseHeaders },
+      });
+    }
+    return new Response(photo.body, { status: 200, headers: { "Content-Type": photo.contentType, ...shareResponseHeaders } });
   }
 
   if (sub.length) {

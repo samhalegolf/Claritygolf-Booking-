@@ -22,7 +22,7 @@
 
 import { publicSnapshots, type PublicSnapshot } from "./swing-review-snapshots.mts";
 import { cleanMessageLanguage, messageText } from "./message-language.mts";
-import type { ReviewBlock } from "./review-document.mts";
+import type { ReviewBlock, ReviewPractice } from "./review-document.mts";
 
 const text = (value: unknown, max = 600) => String(value ?? "").trim().slice(0, max);
 
@@ -140,7 +140,7 @@ export type ReviewSharePayload = {
   expiresAt: string;
   videos: ReviewShareVideo[];
   notes: Array<{ id: string; title: string; body: string; createdAt: string }>;
-  practice: Array<{ id: string; title: string; content: string; dose: string; status: string }>;
+  practice: ReviewPractice[];
 };
 
 /** The analysis file a finalized transfer leaves in Drive, as much of it as

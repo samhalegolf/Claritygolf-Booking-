@@ -44,8 +44,8 @@ import {
 import { formatClock, formatDate } from "./format";
 import { PlayerMemberships, type PlayerMembership, type PlayerMembershipPlan } from "./PlayerMemberships";
 import { groupSwingReviews, type CloudReviewSnapshot, type ReviewPage } from "./swingReviews";
-import { ReviewBlocksView } from "../swing-review/ReviewBlockViews";
-import { playerReviewPhotoSource } from "../swing-review/reviewDocumentApi";
+import { ReviewBlocksView, ReviewPhotoStrip } from "../swing-review/ReviewBlockViews";
+import { playerPracticePhotoSource, playerReviewPhotoSource } from "../swing-review/reviewDocumentApi";
 import { SnapshotFrameViewer, type FrameViewerShot } from "../shared/SnapshotFrameViewer";
 import { SwingReviewFlow, type ReviewOffer, type SwingReviewDraft } from "./SwingReviewFlow";
 import { stashReviewDraft, takeReviewDraft } from "./reviewDraftStore";
@@ -68,6 +68,7 @@ import {
   practiceTypeList,
   practiceTypeMeta,
   type PracticeBlockType,
+  type PracticePhoto,
   type PracticeTypeMeta,
 } from "../practice/practiceModel";
 import {
@@ -158,6 +159,7 @@ type PracticeItem = {
   expiryType: PracticeExpiryType;
   expiryDate: string | null;
   linkedVideoId: string | null;
+  photos?: PracticePhoto[];
   status: PracticeStatus;
   completedAt: string | null;
 };
@@ -2542,6 +2544,18 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                                           blocks={blocks}
                                           renderVideo={renderVideo}
                                           photoSource={playerReviewPhotoSource(review.id)}
+                                          practice={practice.map((block) => ({ ...block, photos: block.photos || [] }))}
+                                          practicePhotoSource={playerPracticePhotoSource}
+                                          practiceFooter={(block) => (
+                                            <button
+                                              type="button"
+                                              className="text-button"
+                                              onClick={() => {
+                                                setExpandedPracticeId(block.id);
+                                                navigateTerminal("practice");
+                                              }}
+                                            >{t("Open on your practice wall")}</button>
+                                          )}
                                         />
                                       ) : null}
                                       {loose.map((id) => (
@@ -2582,7 +2596,15 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                                     the Practice wall -- this is a way in, not a
                                     second copy, so completing it stays in the
                                     one place that can. */}
-                                {review.practice.map((block) => (
+                                {review.practice
+                                  .filter(
+                                    // One the page already shows in place is not listed again.
+                                    (block) =>
+                                      !(review.page?.blocks || []).some(
+                                        (entry) => entry.type === "practice" && entry.practiceBlockId === block.id,
+                                      ),
+                                  )
+                                  .map((block) => (
                                   <button
                                     type="button"
                                     className="player-portal-review-note is-practice"
@@ -2816,6 +2838,10 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                               <li key={index}>{line}</li>
                             ))}
                           </ol>
+                          <ReviewPhotoStrip
+                            photos={openPracticeBlock.photos || []}
+                            source={playerPracticePhotoSource(openPracticeBlock.id)}
+                          />
 
                           <div className="practice-detail-actions">
                             {openPracticeBlock.linkedVideoId && (

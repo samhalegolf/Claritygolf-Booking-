@@ -140,11 +140,25 @@ export const playerReviewPhotoSource = (lessonId: string) =>
   sessionPhotoSource(`${base}/player/review-photo/${encodeURIComponent(lessonId)}`);
 
 /**
- * Attach a photo to a review. It is shrunk here first, stored privately, and
- * comes back as the id a note keeps. Nothing shows it until the note is saved
- * with it.
+ * Attach a photo to a review. It is shrunk first, stored privately, and comes
+ * back as the id a note keeps. Nothing shows it until the note is saved with it.
  */
-export async function attachReviewPhoto(lessonId: string, file: File): Promise<ReviewPhoto> {
+export const attachReviewPhoto = (lessonId: string, file: File) => attachPhoto(coachPhotoPath(lessonId), file);
+
+// Practice blocks keep photos the same way, in a folder per player.
+const practicePhotoPath = (playerId: string) => `/api/practice-blocks/photo/${encodeURIComponent(playerId)}`;
+
+/** Photos on a player's practice blocks, for the coach. */
+export const coachPracticePhotoSource = (playerId: string) => sessionPhotoSource(practicePhotoPath(playerId));
+
+/** Photos on one of the signed-in player's own practice blocks. */
+export const playerPracticePhotoSource = (practiceBlockId: string) =>
+  sessionPhotoSource(`/api/practice-blocks/player-photo/${encodeURIComponent(practiceBlockId)}`);
+
+/** Attach a photo to a practice block being written for this player. */
+export const attachPracticePhoto = (playerId: string, file: File) => attachPhoto(practicePhotoPath(playerId), file);
+
+async function attachPhoto(path: string, file: File): Promise<ReviewPhoto> {
   let prepared;
   try {
     // JPEG or PNG: every mail client and browser a player might open it in.
@@ -152,7 +166,7 @@ export async function attachReviewPhoto(lessonId: string, file: File): Promise<R
   } catch {
     throw new Error(t("Could not read that picture. Try a JPG or PNG."));
   }
-  const response = await apiFetch(coachPhotoPath(lessonId), {
+  const response = await apiFetch(path, {
     method: "POST",
     headers: { "Content-Type": prepared.type },
     body: prepared.blob,
@@ -161,7 +175,7 @@ export async function attachReviewPhoto(lessonId: string, file: File): Promise<R
   const body = (await response.json()) as { photoId: string };
   // Already in hand, so it shows at once instead of being downloaded back.
   photoAddresses.set(
-    `${coachPhotoPath(lessonId)}/${encodeURIComponent(body.photoId)}`,
+    `${path}/${encodeURIComponent(body.photoId)}`,
     Promise.resolve(URL.createObjectURL(prepared.blob)),
   );
   return { id: body.photoId, width: prepared.width, height: prepared.height };

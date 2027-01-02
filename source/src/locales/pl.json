@@ -2972,7 +2972,6 @@
   "Your swing review": "Twoja analiza swingu",
   "From {sentBy}.": "Od: {sentBy}.",
   "A note from your coach": "Notatka od trenera",
-  "Practice from this review": "Trening z tej analizy",
   "Sign in to your player portal": "Zaloguj się do portalu gracza",
   "Your portal keeps every review, video and practice block for good, and it is where you send your own swings in.": "Portal przechowuje na stałe każdą analizę, film i blok treningowy — to także miejsce, z którego wysyłasz własne swingi.",
   " This link stops working on {expiresAt}.": " Ten link przestanie działać {expiresAt}.",
@@ -5898,5 +5897,11 @@
   "Swing arc": "Łuk swingu",
   "Toward / away from target": "W stronę / od celu",
   "Tilt toward / away from target": "Pochyl w stronę / od celu",
-  "Tilt left / right": "Pochyl w lewo / w prawo"
+  "Tilt left / right": "Pochyl w lewo / w prawo",
+  "Practice block": "Blok treningowy",
+  "One from their practice wall, shown as it stands": "Jeden z ich ściany treningowej, pokazany w obecnym stanie",
+  "Loading practice blocks…": "Wczytywanie bloków treningowych…",
+  "Every practice block is already on this page.": "Wszystkie bloki treningowe są już na tej stronie.",
+  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "Brak bloków treningowych dla {playerName}. Napisz jeden w Treningu, a potem dodaj go tutaj.",
+  "This practice block has been removed from their practice wall.": "Ten blok treningowy został usunięty z ich ściany treningowej."
 }
