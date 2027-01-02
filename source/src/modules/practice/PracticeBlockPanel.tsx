@@ -57,6 +57,11 @@ export type PracticeBlockPanelProps = {
   /** Called on a 401 so the app can drop back to its signed-out state. */
   onUnauthorized: () => void;
   onToast: (message: string) => void;
+  /** Only the composer: no wall underneath. For writing a block from
+   *  somewhere else, such as a swing review. */
+  composeOnly?: boolean;
+  /** Told which block was just saved, new or edited. */
+  onSaved?: (blockId: string) => void;
 };
 
 const STATUS_LABEL: Record<PracticeBlock["status"], string> = {
@@ -66,7 +71,7 @@ const STATUS_LABEL: Record<PracticeBlock["status"], string> = {
   archived: t("Archived"),
 };
 
-export function PracticeBlockPanel({ player, onUnauthorized, onToast }: PracticeBlockPanelProps) {
+export function PracticeBlockPanel({ player, onUnauthorized, onToast, composeOnly, onSaved }: PracticeBlockPanelProps) {
   const playerId = player.id;
   const playerName = player.name;
 
@@ -78,9 +83,9 @@ export function PracticeBlockPanel({ player, onUnauthorized, onToast }: Practice
    * mid-sentence. The callbacks are held by reference and everything below
    * keys on the player's id alone.
    */
-  const handlers = useRef({ onUnauthorized, onToast });
+  const handlers = useRef({ onUnauthorized, onToast, onSaved });
   useEffect(() => {
-    handlers.current = { onUnauthorized, onToast };
+    handlers.current = { onUnauthorized, onToast, onSaved };
   });
 
   /* Whatever the profile's own prefetch already got. Opening Practice from a
@@ -287,6 +292,8 @@ export function PracticeBlockPanel({ player, onUnauthorized, onToast }: Practice
         setVideoPickerOpen(false);
         await reload();
         handlers.current.onToast(candidate.id ? t("Practice block updated.") : t("Practice block assigned to {playerName}.", { playerName }));
+        const savedId = data.block?.id || candidate.id;
+        if (savedId) handlers.current.onSaved?.(savedId);
         return candidate.id ? null : data.block?.id || null;
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : t("Could not save that block."));
@@ -581,7 +588,7 @@ export function PracticeBlockPanel({ player, onUnauthorized, onToast }: Practice
         </p>
       )}
 
-      <PracticeWall
+      {composeOnly ? null : <PracticeWall
         blocks={blocks}
         types={types}
         openId={openBrickId}
@@ -592,9 +599,9 @@ export function PracticeBlockPanel({ player, onUnauthorized, onToast }: Practice
             ? loadingLabel(t("the wall"))
             : t("Nothing assigned to {playerName} yet. The first block you save starts the wall.", { playerName })
         }
-      />
+      />}
 
-      {openBlock && (
+      {openBlock && !composeOnly && (
         <div
           className="practice-detail"
           data-practice-type={openBlock.blockType}

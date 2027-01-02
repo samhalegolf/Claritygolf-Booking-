@@ -5902,6 +5902,9 @@
   "One from their practice wall, shown as it stands": "Eén van hun oefenmuur, getoond zoals het nu is",
   "Loading practice blocks…": "Oefenblokken laden…",
   "Every practice block is already on this page.": "Alle oefenblokken staan al op deze pagina.",
-  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "Nog geen oefenblokken voor {playerName}. Schrijf er een bij Oefenen en voeg het dan hier toe.",
-  "This practice block has been removed from their practice wall.": "Dit oefenblok is van hun oefenmuur verwijderd."
+  "This practice block has been removed from their practice wall.": "Dit oefenblok is van hun oefenmuur verwijderd.",
+  "Drafts": "Concepten",
+  "Write a new practice block": "Schrijf een nieuw oefenblok",
+  "It goes on their practice wall too": "Het komt ook op hun oefenmuur",
+  "No practice blocks for {playerName} yet.": "Nog geen oefenblokken voor {playerName}."
 }

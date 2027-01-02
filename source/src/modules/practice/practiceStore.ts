@@ -51,6 +51,9 @@ type Entry = {
 
 const entries = new Map<string, Entry>();
 
+/** Readers told whenever a player's blocks have been read afresh. */
+const listeners = new Map<string, Set<(snapshot: PracticeSnapshot) => void>>();
+
 /**
  * How long a prefetched read stays worth painting from. Long enough to cover
  * "open the profile, read the notes tab, click Practice", short enough that a
@@ -130,6 +133,7 @@ export function loadPractice(playerId: string): Promise<PracticeSnapshot> {
   const inFlight = fetchSnapshot(playerId)
     .then((snapshot) => {
       entries.set(playerId, { snapshot, inFlight: null, at: Date.now() });
+      listeners.get(playerId)?.forEach((listener) => listener(snapshot));
       return snapshot;
     })
     .catch((caught) => {
@@ -241,8 +245,9 @@ export function writePracticeDraft(playerId: string, draft: PracticeDraft) {
 /* --- For readers other than the panel ---------------------------------------
  *
  * A swing review can link to a player's practice blocks, so it needs the same
- * list the panel has. It reads through the same cache, and asks again whenever
- * it is shown, so a block written a moment ago in Practice is there to pick.
+ * list the panel has. It reads through the same cache, asks again whenever it
+ * is shown, and hears about every later read, so a block written a moment ago
+ * -- in Practice, or from the review itself -- is there to pick and to show.
  */
 export function usePlayerPracticeBlocks(playerId: string): { blocks: PracticeBlock[]; loading: boolean } {
   const [state, setState] = useState(() => ({
@@ -256,12 +261,14 @@ export function usePlayerPracticeBlocks(playerId: string): { blocks: PracticeBlo
       setState({ blocks: [], loading: false });
       return;
     }
+    const listener = (snapshot: PracticeSnapshot) => setState({ blocks: snapshot.blocks, loading: false });
+    const forPlayer = listeners.get(playerId) || new Set();
+    listeners.set(playerId, forPlayer.add(listener));
     invalidatePractice(playerId);
-    loadPractice(playerId)
-      .then((snapshot) => live && setState({ blocks: snapshot.blocks, loading: false }))
-      .catch(() => live && setState((current) => ({ ...current, loading: false })));
+    loadPractice(playerId).catch(() => live && setState((current) => ({ ...current, loading: false })));
     return () => {
       live = false;
+      forPlayer.delete(listener);
     };
   }, [playerId]);
   return state;

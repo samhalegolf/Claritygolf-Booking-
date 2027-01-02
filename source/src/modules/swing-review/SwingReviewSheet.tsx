@@ -41,7 +41,7 @@ import {
   type ReviewDrillBlock,
 } from "../../../netlify/functions/_shared/review-document.mts";
 import { newBlockId, type ReviewPhoto, type ReviewPhotoSource } from "./reviewDocumentApi";
-import { ReviewPhotoStrip, ReviewPracticeCard } from "./ReviewBlockViews";
+import { ReviewBlocksView, ReviewPhotoStrip, ReviewPracticeCard } from "./ReviewBlockViews";
 import { usePlayerPracticeBlocks } from "../practice/practiceStore";
 import { practiceBlockMeta, type PracticeBlock } from "../practice/practiceModel";
 import { formatClock, parseClock } from "./clock";
@@ -91,6 +91,11 @@ export type SwingReviewSheetProps = {
   /** Whose practice wall this page can link blocks from. */
   practicePlayerId: string;
   practicePhotoSource: ReviewPhotoSource;
+  /** The Practice composer, for writing a block without leaving the page.
+   *  Call `onSaved` with the block's id once it is on their wall. */
+  renderPracticeComposer: (onSaved: (practiceBlockId: string) => void) => ReactNode;
+  /** The page as the player reads it: nothing to type into, no + between blocks. */
+  readOnly?: boolean;
   /** Send and share controls, at the foot of the page. */
   actions?: ReactNode;
 };
@@ -115,6 +120,9 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
   const [menuAt, setMenuAt] = useState<number | null>(null);
   // Where a practice block is being chosen for, once "Practice block" is picked.
   const [practiceAt, setPracticeAt] = useState<number | null>(null);
+  // Set once "Write a new practice block" is picked: the composer takes the
+  // picker's place, and what it saves lands at the same spot.
+  const [composing, setComposing] = useState(false);
   const practice = usePlayerPracticeBlocks(props.practicePlayerId);
 
   const update = (next: ReviewBlock[]) => props.onChange({ title, blocks: next });
@@ -126,7 +134,10 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
     // library -- and are placed when they arrive.
     if (type === "video") return props.onAddVideo(index);
     if (type === "drill") return props.onAddDrill(index);
-    if (type === "practice") return setPracticeAt(index);
+    if (type === "practice") {
+      setComposing(false);
+      return setPracticeAt(index);
+    }
     const block: ReviewBlock =
       type === "note"
         ? { id: newBlockId(), type: "note", title: "", body: "", photos: [] }
@@ -150,6 +161,8 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
 
   function insertPractice(practiceBlockId: string, index: number) {
     setPracticeAt(null);
+    // The composer can also save an edit to a block this page already shows.
+    if (blocks.some((block) => block.type === "practice" && block.practiceBlockId === practiceBlockId)) return;
     const block: ReviewBlock = { id: newBlockId(), type: "practice", practiceBlockId };
     update([...blocks.slice(0, index), block, ...blocks.slice(index)]);
   }
@@ -159,8 +172,20 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
   const onPage = new Set(blocks.flatMap((block) => (block.type === "practice" ? [block.practiceBlockId] : [])));
   const practiceOptions = practice.blocks.filter((block) => !onPage.has(block.id));
 
-  const practicePicker = (index: number) => (
+  const practicePicker = (index: number) => composing ? (
+    <div className="srs-compose">
+      {props.renderPracticeComposer((practiceBlockId) => insertPractice(practiceBlockId, index))}
+      <button type="button" className="text-button" onClick={() => setComposing(false)}>{t("Cancel")}</button>
+    </div>
+  ) : (
     <div className="srs-choices" role="menu">
+      <button type="button" role="menuitem" className="srs-choice" onClick={() => setComposing(true)}>
+        <Plus size={18} />
+        <span>
+          <strong>{t("Write a new practice block")}</strong>
+          <small>{t("It goes on their practice wall too")}</small>
+        </span>
+      </button>
       {practiceOptions.map((block) => (
         <button key={block.id} type="button" role="menuitem" className="srs-choice" onClick={() => insertPractice(block.id, index)}>
           <ListChecks size={18} />
@@ -176,7 +201,7 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
             ? t("Loading practice blocks…")
             : practice.blocks.length
               ? t("Every practice block is already on this page.")
-              : t("No practice blocks for {playerName} yet. Write one in Practice, then add it here.", { playerName: props.playerName })}
+              : t("No practice blocks for {playerName} yet.", { playerName: props.playerName })}
         </p>
       ) : null}
       <button type="button" className="text-button" onClick={() => setPracticeAt(null)}>{t("Cancel")}</button>
@@ -229,10 +254,12 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
   return (
     <div className="srs">
       <div className="srs-toolbar">
-        <span className="srs-dashed-key">
-          <span className="srs-dashed-swatch" />
-          {t("Dashed is yours to write")}
-        </span>
+        {props.readOnly ? null : (
+          <span className="srs-dashed-key">
+            <span className="srs-dashed-swatch" />
+            {t("Dashed is yours to write")}
+          </span>
+        )}
         <span className={`srs-save is-${props.saveState}`}>
           {props.saveState === "saving"
             ? t("Saving…")
@@ -259,15 +286,30 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
           </div>
         </header>
 
-        <input
-          className={`srs-title${title ? "" : " is-empty"}`}
-          value={title}
-          placeholder={t("Give this review a title")}
-          onChange={(event) => props.onChange({ title: event.target.value, blocks })}
-          aria-label={t("Review title")}
-        />
+        {props.readOnly ? (
+          <>
+            {title ? <h2 className="srs-title">{title}</h2> : null}
+            <ReviewBlocksView
+              blocks={blocks}
+              renderVideo={(savedVideoId) =>
+                props.videos[savedVideoId] ? <SheetVideoView video={props.videos[savedVideoId]} sheet={props} /> : null
+              }
+              photoSource={props.photoSource}
+              practice={practice.blocks}
+              practicePhotoSource={() => props.practicePhotoSource}
+            />
+          </>
+        ) : (
+          <input
+            className={`srs-title${title ? "" : " is-empty"}`}
+            value={title}
+            placeholder={t("Give this review a title")}
+            onChange={(event) => props.onChange({ title: event.target.value, blocks })}
+            aria-label={t("Review title")}
+          />
+        )}
 
-        {blocks.length === 0 ? (
+        {props.readOnly ? null : blocks.length === 0 ? (
           <div className="srs-start">
             <span className="srs-start-plus">
               <Plus size={22} />

@@ -5902,6 +5902,9 @@
   "One from their practice wall, shown as it stands": "Un bloc de son mur d'entraînement, tel qu'il est maintenant",
   "Loading practice blocks…": "Chargement des blocs d'entraînement…",
   "Every practice block is already on this page.": "Tous les blocs d'entraînement sont déjà sur cette page.",
-  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "Pas encore de bloc d'entraînement pour {playerName}. Écrivez-en un dans Entraînement, puis ajoutez-le ici.",
-  "This practice block has been removed from their practice wall.": "Ce bloc d'entraînement a été retiré de son mur d'entraînement."
+  "This practice block has been removed from their practice wall.": "Ce bloc d'entraînement a été retiré de son mur d'entraînement.",
+  "Drafts": "Brouillons",
+  "Write a new practice block": "Écrire un nouveau bloc d'entraînement",
+  "It goes on their practice wall too": "Il s'ajoute aussi à son mur d'entraînement",
+  "No practice blocks for {playerName} yet.": "Pas encore de bloc d'entraînement pour {playerName}."
 }

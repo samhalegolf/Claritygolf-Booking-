@@ -5902,6 +5902,9 @@
   "One from their practice wall, shown as it stands": "Yksi heidän harjoitusseinältään, sellaisena kuin se nyt on",
   "Loading practice blocks…": "Ladataan harjoituslohkoja…",
   "Every practice block is already on this page.": "Kaikki harjoituslohkot ovat jo tällä sivulla.",
-  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "Pelaajalla {playerName} ei ole vielä harjoituslohkoja. Kirjoita sellainen Harjoittelussa ja lisää se sitten tähän.",
-  "This practice block has been removed from their practice wall.": "Tämä harjoituslohko on poistettu heidän harjoitusseinältään."
+  "This practice block has been removed from their practice wall.": "Tämä harjoituslohko on poistettu heidän harjoitusseinältään.",
+  "Drafts": "Luonnokset",
+  "Write a new practice block": "Kirjoita uusi harjoituslohko",
+  "It goes on their practice wall too": "Se lisätään myös pelaajan harjoitusseinälle",
+  "No practice blocks for {playerName} yet.": "Pelaajalla {playerName} ei ole vielä harjoituslohkoja."
 }
