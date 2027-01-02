@@ -283,6 +283,8 @@ export function rowToPerson(row) {
     // the external booking clients list until merged or moved into the main
     // client list.
     external: row.external === true,
+    // Made a member by hand. See the Clients list's member filter.
+    member: row.member === true,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -743,9 +745,10 @@ export async function mergePeople(rawSurvivorId, rawLoserId, fieldOverrides = {}
            caddy_profile_id = NULLIF($6, ''),
            caddy_profile_url = NULLIF($7, ''),
            address = NULLIF($8, ''),
+           member = $9,
            updated_at = NOW()
        WHERE id = $1`,
-      [survivorId, merged.name, merged.email, merged.phone, merged.notes, merged.caddyProfileId, merged.caddyProfileUrl, merged.address || loserRow.address],
+      [survivorId, merged.name, merged.email, merged.phone, merged.notes, merged.caddyProfileId, merged.caddyProfileUrl, merged.address || loserRow.address, survivorRow.member === true || loserRow.member === true],
     );
     const reassigned = await client.query(
       "UPDATE calendar_items SET person_id = $1, updated_at = NOW() WHERE person_id = $2 RETURNING id",

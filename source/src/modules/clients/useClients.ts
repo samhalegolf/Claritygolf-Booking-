@@ -233,6 +233,23 @@ export function useClients({
     }
   }
 
+  // Makes clients members by hand. Returns whether it was saved, so the caller
+  // decides what to say.
+  async function makeClientsMembers(personIds: string[]) {
+    const response = await fetch("/api/people/set-member", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ personIds, member: true }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401) setAuthStatus("guest");
+    if (!response.ok || data?.ok === false) return false;
+    if (Array.isArray(data.people)) setPeople(data.people);
+    return true;
+  }
+
   async function handlePeopleImportFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -319,6 +336,7 @@ export function useClients({
     closeClientMergeReview,
     confirmClientMerge,
     moveExternalClientToMain,
+    makeClientsMembers,
     handlePeopleImportFile,
     importPeopleFromText,
   };

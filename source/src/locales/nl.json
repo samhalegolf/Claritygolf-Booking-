@@ -5901,5 +5901,6 @@
   "Still checking notes and videos…": "Notities en video's worden nog gecontroleerd…",
   "{count} new": "{count} nieuw",
   "Someone becomes a member with a note, a video or portal access, or when you make them one.": "Iemand wordt lid met een notitie, een video of portaaltoegang, of wanneer je diegene lid maakt.",
-  "Everyone here is a member.": "Iedereen hier is lid."
+  "Everyone here is a member.": "Iedereen hier is lid.",
+  "{name} could not be made a member. Try again.": "{name} kon geen lid worden gemaakt. Probeer het opnieuw."
 }

@@ -188,11 +188,7 @@ import {
   type GoogleDriveTransferStatus,
   type LocalStorageAction,
 } from "./storageHealth";
-import {
-  loadPlayerProfilesState,
-  addManualPlayer,
-  type PlayerProfilesLocalState,
-} from "./modules/player-profiles/playerProfilesStore";
+import { clearLegacyManualMembers, readLegacyManualMemberIds } from "./modules/player-profiles/playerProfilesStore";
 import "./modules/player-profiles/playerProfiles.css";
 import type {
   InvoiceCustomField,
@@ -1731,11 +1727,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     lessonTitle?: string;
     initialVideoFile?: File;
   } | null>(null);
-  const [playerProfilesLocal, setPlayerProfilesLocal] = useState<PlayerProfilesLocalState>(() => ({
-    manualIds: [],
-    notesStamps: {},
-    createdStamps: {},
-  }));
   // Player Profiles promotes a client when a lesson note, portal access, saved
   // video, or cloud import references them -- but those sources load
   // independently and at different speeds. Track when each has settled at
@@ -1795,10 +1786,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     [],
   );
 
-  useEffect(() => {
-    setPlayerProfilesLocal(loadPlayerProfilesState());
-  }, []);
-
   const refreshSavedVideoLibrary = useCallback(() => {
     const transientStore = videoStoreRef.current;
     void getManagedLocalVideoLibraryStatus()
@@ -1854,6 +1841,28 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       void refreshPortalPlayers();
     }
   }, [activeView, refreshSavedVideoLibrary]);
+
+  // Members made by hand on this device, before they were saved to the
+  // account: sent up once the client list is in, then forgotten here. A failed
+  // send leaves them for the next visit.
+  useEffect(() => {
+    if (authStatus !== "authenticated" || !people.length) return;
+    const legacyIds = readLegacyManualMemberIds();
+    if (!legacyIds.length) return;
+    const known = new Set(people.map((person) => person.id));
+    const toSend = legacyIds.filter((id) => known.has(id));
+    if (!toSend.length) {
+      clearLegacyManualMembers();
+      return;
+    }
+    void makeClientsMembers(toSend)
+      .then((saved) => {
+        if (saved) clearLegacyManualMembers();
+      })
+      .catch(() => {});
+    // Once per load of the client list, not on every change to it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authStatus, people.length > 0]);
 
   // A member's profile is a page about one person. With nobody picked (an old
   // bookmark, a Back onto it after a reload) there is nothing to draw, so it
@@ -3268,6 +3277,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     closeClientMergeReview,
     confirmClientMerge,
     moveExternalClientToMain,
+    makeClientsMembers,
     handlePeopleImportFile,
     importPeopleFromText,
   } = clientsData;
@@ -4085,15 +4095,14 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   // A client is a member when they have a lesson note, portal access, a stored
   // video, or were made one by hand. Booking notes do not make a member.
   const members = useMemo(() => {
-    const manual = new Set(playerProfilesLocal.manualIds);
     return clients.filter(
       (client) =>
         hasAnyProfileId(lessonNotePlayerIds, client) ||
         portalPlayerIds.has(client.id) ||
         hasAnyProfileId(videoPlayerIds, client) ||
-        manual.has(client.id),
+        client.member === true,
     );
-  }, [clients, lessonNotePlayerIds, playerProfilesLocal.manualIds, portalPlayerIds, videoPlayerIds]);
+  }, [clients, lessonNotePlayerIds, portalPlayerIds, videoPlayerIds]);
 
   const memberIds = useMemo(() => new Set(members.map((client) => client.id)), [members]);
 
@@ -7202,13 +7211,12 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   }
 
   function promoteExistingPlayer(client: Pick<Person, "id" | "name" | "email" | "phone">) {
-    setPlayerProfilesLocal((current) => addManualPlayer(current, client.id));
     closePlayerAddDialog(client);
   }
 
-  function makeMember(client: Pick<Person, "id" | "name">) {
-    setPlayerProfilesLocal((current) => addManualPlayer(current, client.id));
-    setToast({ message: t("{name} is now a member.", { name: client.name }) });
+  async function makeMember(client: Pick<Person, "id" | "name">) {
+    const saved = await makeClientsMembers([client.id]).catch(() => false);
+    setToast({ message: saved ? t("{name} is now a member.", { name: client.name }) : t("{name} could not be made a member. Try again.", { name: client.name }) });
   }
 
   async function createNewPlayer() {
@@ -7241,11 +7249,8 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       const result = (await response.json()) as PeopleUpdateResult;
       if (Array.isArray(result.people)) setPeople(cleanPeople(result.people));
       const person = result.person;
-      if (person?.id) {
-        setPlayerProfilesLocal((current) => addManualPlayer(current, person.id));
-      }
       closePlayerAddDialog(person?.id ? person : null);
-      setToast({ message: name ? t("{name} is now a member.", { name }) : t("{customerSingular} added.", { customerSingular: terms.customerSingular }) });
+      setToast({ message: t("{customerSingular} added.", { customerSingular: terms.customerSingular }) });
     } catch (error) {
       setToast({ message: error instanceof Error ? error.message : t("Could not add {customerSingular}.", { customerSingular: terms.customerSingular.toLowerCase() }) });
     } finally {
@@ -15545,7 +15550,6 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     setAuthStatus,
     setPeople,
     setSelectedClientId,
-    setPlayerProfilesLocal,
     setIsAddingClient,
     isAddingClient,
     clientEditMode,
@@ -17011,7 +17015,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
                     onOpenFullProfile={() => selectedClient && openFullProfile(selectedClient)}
                     isMember={Boolean(selectedClient && memberIds.has(selectedClient.id))}
                     onOpenMemberProfile={() => selectedClient && openPlayerToolForClient(selectedClient, "bookings")}
-                    onMakeMember={() => selectedClient && makeMember(selectedClient)}
+                    onMakeMember={() => selectedClient && void makeMember(selectedClient)}
                   />
                 ) : null
               }

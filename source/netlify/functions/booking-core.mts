@@ -571,6 +571,9 @@ async function ensureCoreTables() {
   // External booking clients (created by an inbound Optix booking) live in
   // their own list until an admin merges or moves them into the main list.
   ddl.sql`ALTER TABLE people ADD COLUMN IF NOT EXISTS external BOOLEAN NOT NULL DEFAULT FALSE`;
+  // Made a member by hand. Notes, videos and portal access make a member too,
+  // without this flag.
+  ddl.sql`ALTER TABLE people ADD COLUMN IF NOT EXISTS member BOOLEAN NOT NULL DEFAULT FALSE`;
 	  ddl.sql`DROP INDEX IF EXISTS idx_people_email_unique`;
 	  ddl.sql`
 	    CREATE INDEX IF NOT EXISTS idx_people_email_lookup
@@ -12889,6 +12892,30 @@ async function readPassInbox(accountId: string, services) {
       return json({
         ok: true,
         person: { ...personRow, external },
+        people: filterPeopleForContext(await readPeople(requestContext.accountId), requestContext, state),
+      });
+    }
+
+    // Makes clients members by hand (or undoes it). Takes a list so a device
+    // that remembered its own members can send them all up in one go; ids that
+    // are not this business's clients are skipped.
+    if (req.method === "POST" && pathname === "/api/people/set-member") {
+      const body = await parseBody(req);
+      const state = await readCalendarState(await currentAccountId(req));
+      const requestContext = await resolveBackendRequestContext(req, state);
+      const wanted = new Set(
+        (Array.isArray(body?.personIds) ? body.personIds : []).slice(0, 500).map((id) => cleanString(id, "", 120)),
+      );
+      const member = body?.member === true;
+      const rows = (await readPeople(requestContext.accountId)).filter((person) => wanted.has(person.id));
+      if (!rows.length) {
+        return json({ error: "PERSON_NOT_FOUND", message: "That client could not be found." }, 404);
+      }
+      for (const row of rows) assertCanManagePerson(requestContext, row, state);
+      const ids = rows.map((row) => row.id);
+      await db().sql`UPDATE people SET member = ${member}, updated_at = NOW() WHERE id = ANY(${ids}) AND account_id = ${requestContext.accountId}`;
+      return json({
+        ok: true,
         people: filterPeopleForContext(await readPeople(requestContext.accountId), requestContext, state),
       });
     }

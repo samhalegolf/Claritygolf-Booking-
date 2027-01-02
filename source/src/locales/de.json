@@ -5901,5 +5901,6 @@
   "Still checking notes and videos…": "Notizen und Videos werden noch geprüft…",
   "{count} new": "{count} neu",
   "Someone becomes a member with a note, a video or portal access, or when you make them one.": "Jemand wird Mitglied durch eine Notiz, ein Video oder Portalzugang – oder wenn du ihn dazu machst.",
-  "Everyone here is a member.": "Alle hier sind Mitglieder."
+  "Everyone here is a member.": "Alle hier sind Mitglieder.",
+  "{name} could not be made a member. Try again.": "{name} konnte nicht zum Mitglied gemacht werden. Versuche es erneut."
 }

@@ -19,6 +19,9 @@ export type Person = {
   // in the external booking clients list until merged or moved into the main
   // client list. Backend-owned: set on import, changed via /api/people/set-external.
   external?: boolean;
+  // TRUE when the coach made this client a member by hand. Notes, videos and
+  // portal access make a member too. Changed via /api/people/set-member.
+  member?: boolean;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -61,6 +64,7 @@ function cleanPerson(person: Partial<Person> & { id?: unknown } = {}, fallbackAc
     // Dropping it here used to send every person to the main list, so the
     // External bookings tab always read zero no matter what the API returned.
     external: person.external === true,
+    member: person.member === true,
     createdAt: typeof person.createdAt === "string" ? person.createdAt : undefined,
     updatedAt: typeof person.updatedAt === "string" ? person.updatedAt : undefined,
   };

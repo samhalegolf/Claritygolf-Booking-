@@ -1,66 +1,29 @@
-// Device-local state for Player Profiles.
-//
-// A "player profile" is a client who has notes or a stored video, or who has
-// been manually promoted. Manual promotions and activity timestamps are kept in
-// localStorage (per-device), consistent with the on-device video storage model.
-// Nothing here touches the backend.
+// Members made by hand used to be remembered on the device only. They are on
+// the client record now (people.member); this reads what an older version left
+// behind so it can be sent up once, and then removes it.
 
-const MANUAL_KEY = "clarity.playerProfiles.manual";
-const NOTES_STAMP_KEY = "clarity.playerProfiles.notesStamp";
-const CREATED_STAMP_KEY = "clarity.playerProfiles.created";
+const LEGACY_KEYS = [
+  "clarity.playerProfiles.manual",
+  // Written by older versions and never read.
+  "clarity.playerProfiles.notesStamp",
+  "clarity.playerProfiles.created",
+];
 
-export interface PlayerProfilesLocalState {
-  manualIds: string[];
-  notesStamps: Record<string, string>;
-  createdStamps: Record<string, string>;
+export function readLegacyManualMemberIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(LEGACY_KEYS[0]) || "[]");
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string" && id.length > 0) : [];
+  } catch {
+    return [];
+  }
 }
 
-const readJson = <T>(key: string, fallback: T): T => {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-};
-
-const writeJson = (key: string, value: unknown) => {
+export function clearLegacyManualMembers() {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    LEGACY_KEYS.forEach((key) => window.localStorage.removeItem(key));
   } catch {
-    // Ignore; profile hints are a best-effort convenience.
+    // Nothing to clear if storage is unavailable.
   }
-};
-
-export const loadPlayerProfilesState = (): PlayerProfilesLocalState => ({
-  manualIds: readJson<string[]>(MANUAL_KEY, []),
-  notesStamps: readJson<Record<string, string>>(NOTES_STAMP_KEY, {}),
-  createdStamps: readJson<Record<string, string>>(CREATED_STAMP_KEY, {}),
-});
-
-export const addManualPlayer = (
-  state: PlayerProfilesLocalState,
-  id: string
-): PlayerProfilesLocalState => {
-  if (!id || state.manualIds.includes(id)) return state;
-  const manualIds = [...state.manualIds, id];
-  const createdStamps = state.createdStamps[id]
-    ? state.createdStamps
-    : { ...state.createdStamps, [id]: new Date().toISOString() };
-  writeJson(MANUAL_KEY, manualIds);
-  writeJson(CREATED_STAMP_KEY, createdStamps);
-  return { ...state, manualIds, createdStamps };
-};
-
-export const stampNotesUpdate = (
-  state: PlayerProfilesLocalState,
-  id: string
-): PlayerProfilesLocalState => {
-  if (!id) return state;
-  const notesStamps = { ...state.notesStamps, [id]: new Date().toISOString() };
-  writeJson(NOTES_STAMP_KEY, notesStamps);
-  return { ...state, notesStamps };
-};
+}
