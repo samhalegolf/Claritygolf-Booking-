@@ -8,7 +8,7 @@ import { useVideoFileDelivery, videoFileName } from "../video-analysis/component
 // the view half of the screen. Loaded with the view, not with the shell.
 import { t, tn } from "../../lib/i18n";
 import { ClarityAssessments, ClarityBookingPages, ClarityCalendar, ClarityEmail, ClarityFilesMedia, ClarityIntegrations, ClarityLessonsProgrammes, ClarityMore, ClarityPassesCredits, ClarityPayments, ClarityProfile, ClarityVideoAnalysis } from "../shared/ClarityIcons";
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useState } from "react";
 import { AnchoredMenu } from "../shared/AnchoredMenu";
 import { Loading } from "../shared/Loading";
 import { clientMatchesSearchTerm, hasAnyProfileId, preferredVideoPlayerId } from "../clients/clientMatching";
@@ -319,6 +319,14 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
     openPlayerSubmissionOrCloudVideo,
     migrateLegacyVideo,
   } = props;
+  // Swing reviews sit in two folded groups, Drafts and Sent. A group also
+  // shows itself when it holds the review that is open, so a review opened
+  // from elsewhere, or one that has just been sent, is never hidden behind a
+  // closed heading.
+  const [openReviewGroup, setOpenReviewGroup] = useState<"drafts" | "sent" | null>(null);
+  // A sent review opens as the player reads it; Edit turns it back into the page.
+  const [editingSentReviewId, setEditingSentReviewId] = useState<string | null>(null);
+  const reviewIsSent = (reviewId: string) => Boolean(reviewDocuments[reviewId]?.sentAt) || sentSwingReviewLink?.id === reviewId;
   const libraryVideoDelivery = (id: string, title: string) => {
     const item = playerToolVideos.find((video) => video.savedVideoId === id);
     const fileName = videoFileName(item?.source.originalFileName || title, item?.source.mimeType);
@@ -628,8 +636,29 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             {playerPracticeLoadState === "loading" ? (
                               <Loading what={t("swing reviews")} className="player-tool-card-empty" />
                             ) : playerSwingReviewGroups.length ? (
-                              playerSwingReviewGroups.map((review) => {
+                              ([["drafts", t("Drafts")], ["sent", t("Sent")]] as const).map(([group, groupLabel]) => {
+                                const groupReviews = playerSwingReviewGroups.filter((review) => reviewIsSent(review.id) === (group === "sent"));
+                                if (!groupReviews.length) return null;
+                                const holdsOpenReview = groupReviews.some((review) => review.id === openSwingReviewId);
+                                const groupOpen = openReviewGroup === group || holdsOpenReview;
+                                return (
+                                  <section className="swing-review-group" key={group}>
+                                    <button
+                                      type="button"
+                                      className="swing-review-group-toggle"
+                                      aria-expanded={groupOpen}
+                                      onClick={() => {
+                                        if (groupOpen && holdsOpenReview) setOpenSwingReviewId(null);
+                                        setOpenReviewGroup(groupOpen ? (openReviewGroup === group ? null : openReviewGroup) : group);
+                                      }}
+                                    >
+                                      <strong>{groupLabel}</strong>
+                                      <span>{groupReviews.length}</span>
+                                      {groupOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+                                    </button>
+                                    {groupOpen ? groupReviews.map((review) => {
                                 const expanded = openSwingReviewId === review.id;
+                                const readOnly = group === "sent" && editingSentReviewId !== review.id;
                                 const totalItems =
                                   review.videos.length +
                                   review.cloudVideos.length +
@@ -645,7 +674,12 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                       type="button"
                                       className="swing-review-record-toggle"
                                       aria-expanded={expanded}
-                                      onClick={() => setOpenSwingReviewId(expanded ? null : review.id)}
+                                      onClick={() => {
+                                        setEditingSentReviewId(null);
+                                        // Closing a review leaves its group open.
+                                        setOpenReviewGroup(group);
+                                        setOpenSwingReviewId(expanded ? null : review.id);
+                                      }}
                                     >
                                       <span className="player-tool-row-when">
                                         {profileWhenParts(review.at).day || t("Review")}
@@ -748,12 +782,34 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                               photoSource={coachReviewPhotoSource(review.id)}
                                               practicePlayerId={client.id}
                                               practicePhotoSource={coachPracticePhotoSource(client.id)}
+                                              renderPracticeComposer={(onSaved) => (
+                                                <Suspense fallback={<Loading what={t("practice")} />}>
+                                                  <PracticeBlockPanel
+                                                    key={client.id}
+                                                    player={{ id: client.id, name: client.name }}
+                                                    onUnauthorized={() => setAuthStatus("guest")}
+                                                    onToast={(message) => setToast({ message })}
+                                                    composeOnly
+                                                    onSaved={onSaved}
+                                                  />
+                                                </Suspense>
+                                              )}
+                                              readOnly={readOnly}
                                               actions={
                                                 displayBlocks.length === 0 && !review.notes.length && !review.practice.length && !document?.sentAt ? (
                                                   <button type="button" className="text-button" onClick={() => void discardEmptyReview(review.id)}>
                                                     <Trash2 size={14} />{t("Discard this empty review")}</button>
                                                 ) : (
                                                   <>
+                                                    {group === "sent" ? (
+                                                      <button
+                                                        type="button"
+                                                        className="outline-button"
+                                                        onClick={() => setEditingSentReviewId(readOnly ? review.id : null)}
+                                                      >
+                                                        {readOnly ? <><Pencil size={15} />{t("Edit")}</> : <><Check size={15} />{t("Done")}</>}
+                                                      </button>
+                                                    ) : null}
                                                     <button
                                                       type="button"
                                                       className="primary-button"
@@ -817,6 +873,9 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                       );
                                     })() : null}
                                   </article>
+                                );
+                                    }) : null}
+                                  </section>
                                 );
                               })
                             ) : (

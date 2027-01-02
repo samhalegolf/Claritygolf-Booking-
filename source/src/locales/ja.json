@@ -5902,6 +5902,9 @@
   "One from their practice wall, shown as it stands": "練習ウォールから1つ、現在の状態のまま表示",
   "Loading practice blocks…": "練習ブロックを読み込み中…",
   "Every practice block is already on this page.": "すべての練習ブロックはすでにこのページにあります。",
-  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "{playerName} の練習ブロックはまだありません。「練習」で作成してから、ここに追加してください。",
-  "This practice block has been removed from their practice wall.": "この練習ブロックは練習ウォールから削除されました。"
+  "This practice block has been removed from their practice wall.": "この練習ブロックは練習ウォールから削除されました。",
+  "Drafts": "下書き",
+  "Write a new practice block": "新しい練習ブロックを作成",
+  "It goes on their practice wall too": "練習ウォールにも追加されます",
+  "No practice blocks for {playerName} yet.": "{playerName} の練習ブロックはまだありません。"
 }

@@ -879,6 +879,33 @@
   padding: 4px 14px 16px;
 }
 
+/* Drafts and Sent: a heading each, folded until asked for. */
+.swing-review-group-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--c-border-soft);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.swing-review-group-toggle:hover,
+.swing-review-group-toggle:focus-visible {
+  background: var(--c-surface-soft);
+  outline: 0;
+}
+
+.swing-review-group-toggle span {
+  flex: 1;
+  color: var(--c-muted);
+  font-size: var(--c-size-group);
+}
+
 /* The review's page and its buttons, beside "New swing review". */
 .swing-review-header-actions {
   display: flex;

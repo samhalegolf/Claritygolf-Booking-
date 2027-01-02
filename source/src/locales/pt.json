@@ -5902,6 +5902,9 @@
   "One from their practice wall, shown as it stands": "Um do mural de treino, mostrado como está agora",
   "Loading practice blocks…": "A carregar blocos de treino…",
   "Every practice block is already on this page.": "Todos os blocos de treino já estão nesta página.",
-  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "Ainda não há blocos de treino para {playerName}. Escreva um em Treino e adicione-o aqui.",
-  "This practice block has been removed from their practice wall.": "Este bloco de treino foi removido do mural de treino."
+  "This practice block has been removed from their practice wall.": "Este bloco de treino foi removido do mural de treino.",
+  "Drafts": "Rascunhos",
+  "Write a new practice block": "Escrever um novo bloco de treino",
+  "It goes on their practice wall too": "Também é adicionado ao mural de treino",
+  "No practice blocks for {playerName} yet.": "Ainda não há blocos de treino para {playerName}."
 }

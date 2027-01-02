@@ -5902,6 +5902,9 @@
   "One from their practice wall, shown as it stands": "Uno dal suo muro di pratica, così com'è ora",
   "Loading practice blocks…": "Caricamento dei blocchi di pratica…",
   "Every practice block is already on this page.": "Tutti i blocchi di pratica sono già in questa pagina.",
-  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "Nessun blocco di pratica per {playerName}. Scrivine uno in Pratica, poi aggiungilo qui.",
-  "This practice block has been removed from their practice wall.": "Questo blocco di pratica è stato rimosso dal suo muro di pratica."
+  "This practice block has been removed from their practice wall.": "Questo blocco di pratica è stato rimosso dal suo muro di pratica.",
+  "Drafts": "Bozze",
+  "Write a new practice block": "Scrivi un nuovo blocco di pratica",
+  "It goes on their practice wall too": "Viene aggiunto anche al suo muro di pratica",
+  "No practice blocks for {playerName} yet.": "Nessun blocco di pratica per {playerName}."
 }

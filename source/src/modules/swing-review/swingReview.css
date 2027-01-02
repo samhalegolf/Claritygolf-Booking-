@@ -739,3 +739,21 @@
   color: var(--c-danger);
   font-size: 0.85em;
 }
+
+/* The Practice composer, opened in place of the block picker. It keeps its
+   own layout; this only gives it the row and puts Cancel underneath. */
+.srs-compose {
+  display: grid;
+  gap: var(--c-space-3);
+  justify-items: start;
+  min-width: 0;
+}
+
+.srs-compose > :first-child {
+  width: 100%;
+  min-width: 0;
+}
+
+h2.srs-title {
+  margin: 0;
+}

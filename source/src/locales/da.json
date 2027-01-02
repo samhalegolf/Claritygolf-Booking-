@@ -5902,6 +5902,9 @@
   "One from their practice wall, shown as it stands": "En fra deres træningsvæg, vist som den står nu",
   "Loading practice blocks…": "Indlæser træningsblokke…",
   "Every practice block is already on this page.": "Alle træningsblokke er allerede på denne side.",
-  "No practice blocks for {playerName} yet. Write one in Practice, then add it here.": "Ingen træningsblokke til {playerName} endnu. Skriv en under Træning, og tilføj den så her.",
-  "This practice block has been removed from their practice wall.": "Denne træningsblok er fjernet fra deres træningsvæg."
+  "This practice block has been removed from their practice wall.": "Denne træningsblok er fjernet fra deres træningsvæg.",
+  "Drafts": "Kladder",
+  "Write a new practice block": "Skriv en ny træningsblok",
+  "It goes on their practice wall too": "Den kommer også på deres træningsvæg",
+  "No practice blocks for {playerName} yet.": "Ingen træningsblokke til {playerName} endnu."
 }
