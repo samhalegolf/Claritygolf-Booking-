@@ -1,5 +1,6 @@
 import { Loading } from "../shared/Loading";
-// The Clients screen: search, the two lists, merge mode and the import card.
+// The Clients screen: search, the member filter, the two lists, merge mode and
+// the import card.
 //
 // This is the markup that used to sit inline in App.tsx, given its own chunk
 // so the first paint of the workspace does not carry it, and its own loading
@@ -38,6 +39,14 @@ export type ClientsPanelProps<T extends ClientRow> = {
   addingClient: boolean;
   /** The open profile (or the new-client form), drawn in the list. */
   profile: ReactNode;
+  /** Who counts as a member: anyone with notes, video or portal access, or made one by hand. */
+  memberIds: Set<string>;
+  /** False while notes, videos and portal access are still arriving, so the member list may be short. */
+  membersReady: boolean;
+  /** Videos a member has sent in that nobody has opened yet, by client id. */
+  newVideoCounts: Map<string, number>;
+  /** Anything the workspace wants said above the list (videos waiting for an owner). */
+  notice: ReactNode;
   importOpen: boolean;
   onToggleImport: () => void;
   importText: string;
@@ -48,6 +57,14 @@ export type ClientsPanelProps<T extends ClientRow> = {
   onImport: () => void;
   onImportFile: (event: ChangeEvent<HTMLInputElement>) => void;
 };
+
+type Membership = "all" | "members" | "non-members";
+
+const MEMBERSHIP_OPTIONS: { id: Membership; label: string }[] = [
+  { id: "all", label: t("All") },
+  { id: "members", label: t("Members") },
+  { id: "non-members", label: t("Non members") },
+];
 
 export function ClientsPanel<T extends ClientRow>({
   clients,
@@ -64,6 +81,10 @@ export function ClientsPanel<T extends ClientRow>({
   openClientId,
   addingClient,
   profile,
+  memberIds,
+  membersReady,
+  newVideoCounts,
+  notice,
   importOpen,
   onToggleImport,
   importText,
@@ -76,9 +97,18 @@ export function ClientsPanel<T extends ClientRow>({
 }: ClientsPanelProps<T>) {
   const [search, setSearch] = useState("");
   const [listTab, setListTab] = useState<"main" | "external">("main");
+  const [membership, setMembership] = useState<Membership>("all");
 
   const term = search.trim();
-  const filtered = useMemo(() => (term ? clients.filter((client) => matchesSearch(client, term)) : clients), [clients, matchesSearch, term]);
+  const filtered = useMemo(
+    () =>
+      clients.filter(
+        (client) =>
+          (membership === "all" || memberIds.has(client.id) === (membership === "members")) &&
+          (!term || matchesSearch(client, term)),
+      ),
+    [clients, matchesSearch, memberIds, membership, term],
+  );
   // External booking clients (created by an inbound Optix booking) live in
   // their own list until merged or moved into the main client list.
   const mainList = useMemo(() => filtered.filter((client) => client.external !== true), [filtered]);
@@ -94,6 +124,7 @@ export function ClientsPanel<T extends ClientRow>({
     const open = clients.find((client) => client.id === openClientId);
     if (!open) return;
     setListTab(open.external === true ? "external" : "main");
+    setMembership((current) => (current === "all" || memberIds.has(open.id) === (current === "members") ? current : "all"));
     setSearch((current) => (current.trim() && !matchesSearch(open, current.trim()) ? "" : current));
     const frame = requestAnimationFrame(() => openRowRef.current?.scrollIntoView({ block: "nearest" }));
     return () => cancelAnimationFrame(frame);
@@ -205,6 +236,23 @@ export function ClientsPanel<T extends ClientRow>({
           <ClarityIntegrations size={16} />{t("External bookings ({length})", { length: externalList.length })}</button>
       </div>
 
+      {notice}
+
+      <div className="report-section-toggle client-membership-filter" role="group" aria-label={t("Show")}>
+        {MEMBERSHIP_OPTIONS.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            className={membership === option.id ? "active" : ""}
+            aria-pressed={membership === option.id}
+            onClick={() => setMembership(option.id)}
+          >
+            {option.label}
+          </button>
+        ))}
+        {membership !== "all" && !membersReady && <span className="field-help">{t("Still checking notes and videos…")}</span>}
+      </div>
+
       <div className="client-table">
         {addingClient ? profile : null}
         {list.length ? (
@@ -236,6 +284,8 @@ export function ClientsPanel<T extends ClientRow>({
                 </div>
                 <span className="client-phone">{client.phone || t("No phone")}</span>
                 <span className="client-booking-count">{tn(client.count, "{count} booking", "{count} bookings")}
+                  {memberIds.has(client.id) && <em>{t("Member")}</em>}
+                  {newVideoCounts.get(client.id) ? <em>{t("{count} new", { count: newVideoCounts.get(client.id) ?? 0 })}</em> : null}
                   {(client.caddyProfileId || client.caddyProfileUrl) && <em>{t("Linked to Caddy")}</em>}
                 </span>
                 <span className="client-row-arrow">{mergeMode ? null : <ArrowRight size={17} />}</span>
@@ -252,11 +302,11 @@ export function ClientsPanel<T extends ClientRow>({
             <h2>{t("No external booking clients")}</h2>
             <p>{t("People created by a booking from a connected system appear here until you merge or move them into your clients.")}</p>
           </div>
-        ) : term ? (
+        ) : term || membership !== "all" ? (
           <div className="empty-panel compact">
             <ClarityClientsPlayers size={28} />
             <h2>{t("No clients found")}</h2>
-            <p>{t("Try a different name, email, or phone number.")}</p>
+            <p>{term ? t("Try a different name, email, or phone number.") : membership === "members" ? t("Someone becomes a member with a note, a video or portal access, or when you make them one.") : t("Everyone here is a member.")}</p>
           </div>
         ) : (
           <div className="empty-panel compact">

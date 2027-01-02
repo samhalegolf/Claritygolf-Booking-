@@ -208,7 +208,6 @@ const INTERNAL_JOB_ICONS: Record<string, IconComponent> = {
   invoicing: ClarityInvoices,
   products: ClarityProducts,
   clients: ClarityClientsPlayers,
-  players: ClarityProfile,
   video: ClarityVideoAnalysis,
   practice: ClarityCalendar,
 };

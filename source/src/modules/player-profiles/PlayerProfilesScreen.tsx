@@ -1,9 +1,9 @@
 import type { RetiredVideoEntry } from "../video-analysis/utils/videoLibraryRetirement";
 import { VIDEO_THUMBNAIL_PLACEHOLDER } from "../video-analysis/utils/videoThumbnails";
 import { useVideoFileDelivery, videoFileName } from "../video-analysis/components/VideoFileDialog";
-// The Player Profiles screen: the list of people with notes or video, and the
-// tool panel for the selected one (bookings, reviews, emails, transactions,
-// passes, portal access, notes, practice, video). Drawn here; the state and
+// A member's profile: the tool panel for one client (bookings, reviews, emails,
+// transactions, passes, portal access, notes, practice, video). Reached from
+// the Member profile button on their card in the Clients list. Drawn here; the state and
 // the handlers it calls still live in App.tsx and arrive as props, so this is
 // the view half of the screen. Loaded with the view, not with the shell.
 import { t, tn } from "../../lib/i18n";
@@ -85,17 +85,14 @@ export type ShelfClip = {
 export type PlayerProfilesScreenProps = {
   notesWorkspaceClient: ClientSummary | null;
   playerProfileTool: PlayerProfileTool;
-  playerToolExpanded: boolean;
   terms: BusinessTerminology;
   playerToolTabsExpanded: boolean;
   videoPlayerIds: Set<string>;
   openVideoAnalysisForClient: (client: { id: string; name: string; savedVideoId?: string; pairedSavedVideoId?: string; startRecording?: boolean; lessonId?: string; lessonTitle?: string; initialVideoFile?: File; }) => void;
   playerVideoView: "ledger" | "shelf";
   switchView: (view: View) => void;
-  unassignedVideos: { savedVideoId: string; title: string; createdAt: string; }[];
   setToast: Dispatch<SetStateAction<Toast | null>>;
   managedLocalLibraryStatus: ManagedLocalVideoLibraryStatus;
-  playerProfilesSourcesReady: { people: boolean; notes: boolean; portal: boolean; videos: boolean; };
   capabilities: MarketCapabilities;
   setPlayerProfileTool: Dispatch<SetStateAction<PlayerProfileTool>>;
   playerToolAppointments: CalendarItem[];
@@ -108,11 +105,8 @@ export type PlayerProfilesScreenProps = {
   playerToolVideos: SavedVideoItem[];
   setPlayerPracticeComposer: Dispatch<SetStateAction<boolean>>;
   activePlayerPracticeBlocks: PlayerPracticeSummary[];
-  assigningVideoId: string;
-  playerProfiles: ClientSummary[];
-  /** The silhouette on a row: that person's full profile page. */
+  /** The silhouette: this person's full profile page. */
   openFullProfile: (client: ClientSummary) => void;
-  playerProfilesDataReady: boolean;
   selectPlayerProfileTool: (client: Pick<Person, "id" | "name">, tool?: PlayerProfileTool) => void;
   unseenSubmissionCounts: Map<string, number>;
   playerUnseenSubmissions: number;
@@ -138,10 +132,7 @@ export type PlayerProfilesScreenProps = {
   clarityCloudHealth: ClarityCloudHealth;
   googleDriveTransfer: GoogleDriveTransferStatus;
   setOpenSavedVideoMenuId: Dispatch<SetStateAction<string | null>>;
-  phonePlayerOpen: boolean;
-  openPlayerAddDialog: () => void;
   setVideoCameraRequested: Dispatch<SetStateAction<boolean>>;
-  setPlayerToolExpanded: Dispatch<SetStateAction<boolean>>;
   lessonNotePlayerIds: Set<string>;
   setPlayerToolTabsExpanded: Dispatch<SetStateAction<boolean>>;
   services: Service[];
@@ -173,7 +164,6 @@ export type PlayerProfilesScreenProps = {
   clarityCloudImportActionIds: Set<string>;
   refreshCaddyStatus: (personId: string) => Promise<void>;
   runManagedLibraryAction: (action: "choose" | "reconnect" | "move" | "verify" | "rescan" | "migrate") => Promise<void>;
-  assignUnassignedVideo: (savedVideoId: string) => Promise<void>;
   makeDrillCopy: (lessonId: string, client: Pick<Person, "id" | "name" | "email" | "phone">, block: ReviewDrillBlock) => Promise<void>;
   discardEmptyReview: (lessonId: string) => Promise<void>;
   sendSwingReviewToPlayer: (review: { id: string; videos: SavedVideoItem[]; notes: unknown[]; practice: unknown[]; }, client: Pick<Person, "id" | "name">) => Promise<void>;
@@ -207,17 +197,14 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
   const {
     notesWorkspaceClient,
     playerProfileTool,
-    playerToolExpanded,
     terms,
     playerToolTabsExpanded,
     videoPlayerIds,
     openVideoAnalysisForClient,
     playerVideoView,
     switchView,
-    unassignedVideos,
     setToast,
     managedLocalLibraryStatus,
-    playerProfilesSourcesReady,
     capabilities,
     setPlayerProfileTool,
     playerToolAppointments,
@@ -230,10 +217,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
     playerToolVideos,
     setPlayerPracticeComposer,
     activePlayerPracticeBlocks,
-    assigningVideoId,
-    playerProfiles,
     openFullProfile,
-    playerProfilesDataReady,
     selectPlayerProfileTool,
     unseenSubmissionCounts,
     playerUnseenSubmissions,
@@ -259,10 +243,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
     clarityCloudHealth,
     googleDriveTransfer,
     setOpenSavedVideoMenuId,
-    phonePlayerOpen,
-    openPlayerAddDialog,
     setVideoCameraRequested,
-    setPlayerToolExpanded,
     lessonNotePlayerIds,
     setPlayerToolTabsExpanded,
     services,
@@ -294,7 +275,6 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
     clarityCloudImportActionIds,
     refreshCaddyStatus,
     runManagedLibraryAction,
-    assignUnassignedVideo,
     makeDrillCopy,
     discardEmptyReview,
     sendSwingReviewToPlayer,
@@ -356,22 +336,15 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
     beginVideoDelivery(action, request.fileName, request.prepare, request.key);
   };
 
+  if (!notesWorkspaceClient) return null;
+  const player = notesWorkspaceClient;
+
   return (
-    <section className={`module-page player-profiles-page${phonePlayerOpen ? " is-phone-detail" : ""}`}>
+    <section className="module-page player-profiles-page">
       <div className="player-profiles-toolbar">
-        <div className="player-profiles-heading">
-          <p>{t("{customerPlural} with {serviceSingular} notes or video, plus anyone you add.", { customerPlural: terms.customerPlural, serviceSingular: terms.serviceSingular.toLowerCase() })}</p>
-        </div>
+        <button type="button" className="outline-button" onClick={() => switchView("clients")}>
+          <ChevronLeft size={16} />{t("Clients")}</button>
         <div className="player-profiles-actions">
-          <button
-            type="button"
-            className="icon-button"
-            onClick={openPlayerAddDialog}
-            title={t("Add {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() })}
-            aria-label={t("Add {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() })}
-          >
-            <Plus size={18} />
-          </button>
           {capabilities.videoAnalysis && (
             <button
               type="button"
@@ -390,59 +363,10 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
         </div>
       </div>
 
-      {unassignedVideos.length > 0 && (
-        <div className="player-unassigned-videos">
-          <p>
-            {unassignedVideos.length === 1
-              ? t("1 video was saved without a {customerSingular}.", { customerSingular: terms.customerSingular.toLowerCase() })
-              : t("{length} videos were saved without a {customerSingular}.", { length: unassignedVideos.length, customerSingular: terms.customerSingular.toLowerCase() })}
-          </p>
-          {unassignedVideos.map((video) => (
-            <div className="player-unassigned-video" key={video.savedVideoId}>
-              <span>
-                {video.title || t("Saved video")}
-                <span className="muted"> · {formatTimestampForDisplay(video.createdAt)}</span>
-              </span>
-              <button
-                type="button"
-                className="outline-button"
-                disabled={Boolean(assigningVideoId)}
-                onClick={() => void assignUnassignedVideo(video.savedVideoId)}
-              >
-                {assigningVideoId === video.savedVideoId ? t("Moving…") : t("Assign to {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() })}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
       <div className="player-profiles-layout">
         <div className="player-profiles-list">
-          {playerProfiles.length === 0 && playerProfilesDataReady ? (
-            <div className="player-profiles-empty">
-              <h2>{t("No {customerSingular} profiles yet", { customerSingular: terms.customerSingular.toLowerCase() })}</h2>
-              <p>{t("Add a {serviceSingular} note or video to a {customerSingular}, or use + to add one.", { serviceSingular: terms.serviceSingular.toLowerCase(), customerSingular: terms.customerSingular.toLowerCase() })}</p>
-            </div>
-          ) : (
-            playerProfiles.map((player) => {
-              const isSelectedPlayer = notesWorkspaceClient?.id === player.id;
-              return (
-                <div
-                  className={`player-profile-entry${isSelectedPlayer ? " is-expanded" : ""}${
-                    isSelectedPlayer && !playerToolExpanded ? " is-collapsed" : ""
-                  }`}
-                  key={player.id}
-                >
-                  <article
-                    className={`player-profile-card${isSelectedPlayer ? " active" : ""}`}
-                    onClick={() => {
-                      if (isSelectedPlayer) {
-                        setPlayerToolExpanded((expanded) => !expanded);
-                      } else {
-                        selectPlayerProfileTool(player);
-                      }
-                    }}
-                  >
+                <div className="player-profile-entry is-expanded">
+                  <article className="player-profile-card active">
                     <button
                       type="button"
                       className="player-profile-avatar"
@@ -490,8 +414,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                     </button>
                   </article>
 
-                  {isSelectedPlayer && notesWorkspaceClient ? (
-                    <div className={`player-profile-tool-panel${playerToolExpanded ? "" : " collapsed"}`}>
+                    <div className="player-profile-tool-panel">
                       <div className="player-tool-header">
                         <div>
                           <span>{terms.customerSingular}</span>
@@ -508,7 +431,6 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                         </div>
                       </div>
 
-                      {playerToolExpanded && (
                         <div
                           className={`player-tool-tabs${playerToolTabsExpanded ? " is-expanded" : ""}`}
                           role="tablist"
@@ -570,9 +492,8 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             {playerToolTabsExpanded ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
                           </button>
                         </div>
-                      )}
 
-                      {playerToolExpanded && playerProfileTool === "bookings" ? (
+                      {playerProfileTool === "bookings" ? (
                         <div className="player-tool-body">
                           <div className="player-tool-card">
                             <div className="player-tool-card-header">
@@ -626,7 +547,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             )}
                           </div>
                         </div>
-                      ) : playerToolExpanded && playerProfileTool === "reviews" ? (
+                      ) : playerProfileTool === "reviews" ? (
                         <div className="player-tool-body">
                           <div className="player-tool-card">
                             <div className="player-tool-card-header">
@@ -898,7 +819,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             )}
                           </div>
                         </div>
-                      ) : playerToolExpanded && playerProfileTool === "emails" ? (
+                      ) : playerProfileTool === "emails" ? (
                         <div className="player-tool-body">
                           <div className="player-tool-card">
                             <div className="player-tool-card-header">
@@ -935,7 +856,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             )}
                           </div>
                         </div>
-                      ) : playerToolExpanded && playerProfileTool === "transactions" ? (
+                      ) : playerProfileTool === "transactions" ? (
                         <div className="player-tool-body">
                           <div className="player-tool-card">
                             <div className="player-tool-card-header">
@@ -1024,7 +945,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             )}
                           </div>
                         </div>
-                      ) : playerToolExpanded && playerProfileTool === "passes" ? (
+                      ) : playerProfileTool === "passes" ? (
                         <div className="player-tool-body">
                           <div className="player-tool-card">
                             <div className="player-tool-card-header">
@@ -1041,7 +962,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             <p className="player-tool-card-empty">{t("Passes are not built yet. {serviceSingular} packages sold through checkout show up under Transactions, tagged as a pass.", { serviceSingular: terms.serviceSingular })}</p>
                           </div>
                         </div>
-                      ) : playerToolExpanded && playerProfileTool === "portals" ? (
+                      ) : playerProfileTool === "portals" ? (
                         <div className="player-tool-body">
                           {(() => {
                             const portalPlayer = portalPlayers.find(
@@ -1178,7 +1099,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             </div>
                           )}
                         </div>
-                      ) : playerToolExpanded && playerProfileTool === "notes" ? (
+                      ) : playerProfileTool === "notes" ? (
                         <div className="player-tool-body">
                           <Suspense fallback={<Loading what={t("voice notes")} />}>
                             <ClarityVoiceTextPanel
@@ -1215,7 +1136,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             )}
                           </div>
                         </div>
-                      ) : playerToolExpanded && playerProfileTool === "bag" ? (
+                      ) : playerProfileTool === "bag" ? (
                         <div className="player-tool-body">
                           <Suspense fallback={<Loading what={t("bag")} />}>
                             <BagEditor
@@ -1232,7 +1153,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             />
                           </Suspense>
                         </div>
-                      ) : playerToolExpanded && playerProfileTool === "practice" ? (
+                      ) : playerProfileTool === "practice" ? (
                         <div className="player-tool-body">
                           {/* Two readings of the same thing. The list
                               answers "what is this player working on",
@@ -1327,7 +1248,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                             </div>
                           )}
                         </div>
-                      ) : playerToolExpanded ? (
+                      ) : (
                         <div className="player-tool-body">
                           {retiredLibraryEntries.length ? <details className="player-video-removed">
                             <summary>{t("Removed entries")} ({retiredLibraryEntries.length})</summary>
@@ -1945,29 +1866,9 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                           </div>
                           )}
                         </div>
-                      ) : null}
+                      )}
                     </div>
-                  ) : null}
                 </div>
-              );
-            })
-          )}
-          {!playerProfilesDataReady ? (
-            <div className="player-profiles-progress" role="status" aria-live="polite">
-              <span className="player-profiles-progress-dot" aria-hidden="true" />
-              <span>{t("Updating {customerSingular} activity", { customerSingular: terms.customerSingular.toLowerCase() })}<small>
-                  {[
-                    !playerProfilesSourcesReady.people ? "clients" : "",
-                    !playerProfilesSourcesReady.notes ? t("{serviceSingular} notes", { serviceSingular: terms.serviceSingular.toLowerCase() }) : "",
-                    !playerProfilesSourcesReady.portal ? "portal access" : "",
-                    !playerProfilesSourcesReady.videos ? "videos" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </small>
-              </span>
-            </div>
-          ) : null}
         </div>
       </div>
       {videoDeliveryDialog}
@@ -1976,7 +1877,6 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
 }
 
 export type PlayerAddDialogProps = {
-  playerAddForVideoSave: boolean;
   playerAddSearch: string;
   playerAddNew: { name: string; email: string; phone: string; };
   setPlayerAddNew: Dispatch<SetStateAction<{ name: string; email: string; phone: string; }>>;
@@ -1984,16 +1884,15 @@ export type PlayerAddDialogProps = {
   playerAddSaving: boolean;
   setPlayerAddSearch: Dispatch<SetStateAction<string>>;
   clients: ClientSummary[];
-  playerProfiles: ClientSummary[];
+  members: ClientSummary[];
   promoteExistingPlayer: (client: Pick<Person, "id" | "name" | "email" | "phone">) => void;
   createNewPlayer: () => Promise<void>;
 };
 
-/** The "Add player" dialog. Opened from the screen above, and from a video save
- * that needs a player to belong to, so it is rendered on its own. */
+/** "Who is this video for?": opened by a video save that needs someone to
+ * belong to. Pick a client or create one. */
 export function PlayerAddDialog(props: PlayerAddDialogProps) {
   const {
-    playerAddForVideoSave,
     playerAddSearch,
     playerAddNew,
     setPlayerAddNew,
@@ -2001,7 +1900,7 @@ export function PlayerAddDialog(props: PlayerAddDialogProps) {
     playerAddSaving,
     setPlayerAddSearch,
     clients,
-    playerProfiles,
+    members,
     promoteExistingPlayer,
     createNewPlayer,
   } = props;
@@ -2011,12 +1910,12 @@ export function PlayerAddDialog(props: PlayerAddDialogProps) {
       className="player-add-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={playerAddForVideoSave ? t("Save video to a {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() }) : t("Add {customerSingular} profile", { customerSingular: terms.customerSingular.toLowerCase() })}
+      aria-label={t("Save video to a {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() })}
       onClick={() => closePlayerAddDialog()}
     >
       <div className="player-add-dialog" onClick={(event) => event.stopPropagation()}>
         <div className="player-add-header">
-          <h3>{playerAddForVideoSave ? t("Who is this video for?") : t("Add {customerSingular} profile", { customerSingular: terms.customerSingular.toLowerCase() })}</h3>
+          <h3>{t("Who is this video for?")}</h3>
           <button
             type="button"
             className="icon-button"
@@ -2028,20 +1927,18 @@ export function PlayerAddDialog(props: PlayerAddDialogProps) {
         </div>
 
         <div className="player-add-section">
-          <label>{playerAddForVideoSave ? t("Pick a {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() }) : t("Add an existing client")}</label>
+          <label>{t("Pick a {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() })}</label>
           <input
             value={playerAddSearch}
             onChange={(event) => setPlayerAddSearch(event.target.value)}
-            placeholder={playerAddForVideoSave ? t("Search {customerPlural} and clients", { customerPlural: terms.customerPlural.toLowerCase() }) : t("Search clients")}
+            placeholder={t("Search clients")}
           />
           <div className="player-add-results">
             {(playerAddSearch.trim().length > 0
               ? clients.filter((client) => clientMatchesSearchTerm(client, playerAddSearch.trim()))
-              : playerAddForVideoSave
-                ? playerProfiles
-                : []
+              : members
             )
-                .slice(0, playerAddForVideoSave ? 20 : 6)
+                .slice(0, 20)
                 .map((client) => (
                   <button
                     type="button"
@@ -2057,7 +1954,7 @@ export function PlayerAddDialog(props: PlayerAddDialogProps) {
         </div>
 
         <div className="player-add-divider">
-          {playerAddForVideoSave ? t("or create a new {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() }) : t("or add someone new")}
+          {t("or create a new {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() })}
         </div>
 
         <div className="player-add-section">
@@ -2090,9 +1987,7 @@ export function PlayerAddDialog(props: PlayerAddDialogProps) {
           >
             {playerAddSaving
               ? t("Adding…")
-              : playerAddForVideoSave
-                ? t("Create {customerSingular} and save", { customerSingular: terms.customerSingular.toLowerCase() })
-                : t("Add new {customerSingular}", { customerSingular: terms.customerSingular.toLowerCase() })}
+              : t("Create {customerSingular} and save", { customerSingular: terms.customerSingular.toLowerCase() })}
           </button>
         </div>
       </div>
