@@ -5,7 +5,8 @@
 @import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&display=swap");
 
 .video-analysis-shell {
-  max-width: 1200px;
+  /* Grows with a video the coach has dragged bigger (--va-shell-scale). */
+  max-width: calc(1200px * var(--va-shell-scale, 1));
   margin: 0 auto;
   /* Ceiling for the video box so it always fits the browser window.
      The subtraction leaves room for the page header, toolbar and timeline. */
@@ -241,7 +242,10 @@
 }
 
 .comparison-layout.is-compare {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Each side's share follows the size the coach dragged it to, so a video
+     made bigger keeps the bigger half when a second one goes up beside it. */
+  grid-template-columns: minmax(0, var(--va-left-col, 1fr)) minmax(0, var(--va-right-col, 1fr));
+  align-items: start;
 }
 
 .video-intake-panel {
@@ -553,9 +557,72 @@
   width: auto;
   height: auto;
   max-width: 100%;
-  max-height: var(--va-video-max-height, calc(100svh - 300px));
+  /* The ceiling that fits the window, times however much bigger or smaller
+     the coach has dragged this panel. */
+  max-height: calc(var(--va-video-max-height, calc(100svh - 300px)) * var(--va-video-scale, 1));
   display: block;
   background: var(--va-bg);
+}
+
+/* Zoom. The layer holds the video and everything drawn on it, and is scaled
+   as one piece from its top-left corner; the frame around it is the window. */
+.video-zoom-layer {
+  position: relative;
+  transform-origin: 0 0;
+}
+
+.video-frame.is-zoom-tool {
+  cursor: zoom-in;
+}
+
+.video-frame.is-zoom-tool:active {
+  cursor: grabbing;
+}
+
+/* The sharpened still that settles over a paused, zoomed frame. */
+.video-zoom-sharp {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* The grab bar under the picture that makes the panel bigger or smaller. */
+.va-size-handle {
+  justify-self: center;
+  width: 72px;
+  height: 14px;
+  margin: -2px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.va-size-handle::before {
+  content: "";
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--va-border-strong);
+  transition: background 160ms ease, width 160ms ease;
+}
+
+.va-size-handle:hover::before,
+.va-size-handle:active::before {
+  width: 64px;
+  background: var(--va-accent);
+}
+
+.timeline-zoom-reset {
+  border: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--va-accent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
 }
 
 .video-overlay {
@@ -1661,6 +1728,11 @@
   /* The canvas shell hugs the clip instead of reserving desktop-sized space. */
   .video-canvas-shell {
     min-height: 0;
+  }
+
+  /* A phone has no spare room to drag a video into. */
+  .va-size-handle {
+    display: none;
   }
 
   .video-upload-card,

@@ -77,6 +77,21 @@ import {
   type VideoVisualPresetId,
 } from "./utils/videoVisualPreset";
 import {
+  IDENTITY_ZOOM,
+  isZoomed,
+  toWindowRect,
+  visibleRect,
+  zoomAt,
+  type PictureZoom,
+} from "./utils/pictureZoom";
+import {
+  DEFAULT_PANEL_SCALES,
+  clampPanelScale,
+  loadPanelScales,
+  savePanelScales,
+  type PanelScales,
+} from "./utils/panelScale";
+import {
   buildVideoSlotKey,
   requestPersistentStorage,
 } from "./utils/videoBlobStore";
@@ -113,6 +128,7 @@ import {
   getRecordingFileName,
   type AnalysisRecorderFrame,
   type AnalysisRecording,
+  type FrameWidgets,
 } from "./utils/analysisRecorder";
 import { PlayerVideo } from "./models/Video";
 import { DEFAULT_DRAWING_COLOR, DrawingTool } from "./models/Drawing";
@@ -736,6 +752,40 @@ export function VideoWorkspace({
   // The free box: dragged out over the video with nothing under the press,
   // it sits there doing nothing at all until a capture is asked for, and then
   // it is what gets captured. Nothing about it touches the focus window.
+  // How far each picture is zoomed in, and whether the zoom tool is in hand.
+  // A view of the clip, not part of it: nothing about it is saved.
+  const [pictureZoom, setPictureZoom] = useState<Record<ComparisonSide, PictureZoom>>({
+    left: IDENTITY_ZOOM,
+    right: IDENTITY_ZOOM,
+  });
+  const [zoomToolActive, setZoomToolActive] = useState(false);
+  const setZoomForSide = useCallback((side: ComparisonSide, zoom: PictureZoom) => {
+    setPictureZoom((current) => ({ ...current, [side]: zoom }));
+  }, []);
+  // A different clip starts at the whole frame: the part that was zoomed into
+  // was a part of someone else's swing.
+  useEffect(() => {
+    setZoomForSide("left", IDENTITY_ZOOM);
+  }, [leftMountedSource, setZoomForSide]);
+  useEffect(() => {
+    setZoomForSide("right", IDENTITY_ZOOM);
+  }, [rightMountedSource, setZoomForSide]);
+
+  // How big each panel is drawn. Kept per workstation, so a phone video made
+  // big enough to read stays that size for the next clip and when a second
+  // video goes up beside it.
+  const [panelScales, setPanelScales] = useState<PanelScales>(() =>
+    isPlayerVariant ? DEFAULT_PANEL_SCALES : loadPanelScales()
+  );
+  const panelScalesRef = useRef(panelScales);
+  panelScalesRef.current = panelScales;
+  const panelResizeRef = useRef<{ side: ComparisonSide; y: number; scale: number; height: number } | null>(
+    null
+  );
+  // What the widgets on each picture add to a screenshot of it.
+  const leftWidgetSnapshotRef = useRef<(() => FrameWidgets) | null>(null);
+  const rightWidgetSnapshotRef = useRef<(() => FrameWidgets) | null>(null);
+
   const [captureBox, setCaptureBox] = useState<{ side: ComparisonSide; rect: FocusAreaRect } | null>(
     null
   );
@@ -1304,6 +1354,10 @@ export function VideoWorkspace({
   const updateActiveDrawingTool = (tool: DrawingTool) => {
     leftDrawing.setTool(tool);
     rightDrawing.setTool(tool);
+    // One thing in hand at a time: picking up a pen puts the zoom tool down.
+    if (tool !== "select") {
+      setZoomToolActive(false);
+    }
   };
 
   // The tool follows the coach through a clip -- step a frame, draw, step
@@ -2844,10 +2898,14 @@ export function VideoWorkspace({
       // angles or circles the coach has drawn over the swing.
       const annotatedImage = captureAnalysisFrame(
         { video: sourceVideoElement, objects: sourceDrawing.objects, overlay: sourceOverlay },
-        sourceCrop.sourceCropRect
+        sourceCrop.sourceCropRect,
+        (isLeft ? leftWidgetSnapshotRef : rightWidgetSnapshotRef).current?.()
       );
-      if (isDataUrl(annotatedImage)) {
-        imageDataUrl = annotatedImage;
+      let imageAspect =
+        sourceCrop.sourceCropRect.width / Math.max(1, sourceCrop.sourceCropRect.height);
+      if (annotatedImage && isDataUrl(annotatedImage.dataUrl)) {
+        imageDataUrl = annotatedImage.dataUrl;
+        imageAspect = annotatedImage.width / Math.max(1, annotatedImage.height);
         sourceImageMeta = createSourceImageMeta(
           sourceCrop.sourceWidth,
           sourceCrop.sourceHeight,
@@ -2902,11 +2960,9 @@ export function VideoWorkspace({
 
       // The crop lifts out of the frame it was taken from and lands in a
       // composer beside it. Nothing is written to the analysis until Save.
-      stageSnapshotDraft(
-        snapshot,
-        { ...areaRect },
-        sourceCrop.sourceCropRect.width / Math.max(1, sourceCrop.sourceCropRect.height)
-      );
+      // The composer is placed by where the crop is on screen, which is not
+      // where it is on the picture once the picture is zoomed.
+      stageSnapshotDraft(snapshot, toWindowRect(pictureZoom[captureSide], areaRect), imageAspect);
 
       return { ok: true };
     },
@@ -2915,6 +2971,7 @@ export function VideoWorkspace({
       leftDrawing,
       leftOverlayDimensions,
       leftStore,
+      pictureZoom,
       playerVideoLeft,
       playerVideoRight,
       rightPlayback,
@@ -2935,8 +2992,13 @@ export function VideoWorkspace({
     const videoElement = side === "left" ? leftVideoRef.current : rightVideoRef.current;
     const overlay = side === "left" ? leftOverlayDimensions : rightOverlayDimensions;
     if (!video || !videoElement) return;
-    const imageDataUrl = captureAnalysisFrame({ video: videoElement, objects: drawing.objects, overlay });
-    if (!imageDataUrl) return;
+    const captured = captureAnalysisFrame(
+      { video: videoElement, objects: drawing.objects, overlay },
+      undefined,
+      (side === "left" ? leftWidgetSnapshotRef : rightWidgetSnapshotRef).current?.()
+    );
+    if (!captured) return;
+    const imageDataUrl = captured.dataUrl;
     const safeTime = Number.isFinite(playback.currentTime) ? playback.currentTime : 0;
     const safeFps = video.fps || playback.frameRate || FRAME_RATE_DEFAULT;
     const width = videoElement.videoWidth || video.width || 1;
@@ -2962,7 +3024,7 @@ export function VideoWorkspace({
     // A whole frame gets the shutter as well as the lift -- the flash says the
     // picture was taken, the lift says where it went.
     playCaptureAnimation(side);
-    stageSnapshotDraft(snapshot, null, width / Math.max(1, height));
+    stageSnapshotDraft(snapshot, null, captured.width / Math.max(1, captured.height));
   }, [
     effectiveActiveSide,
     leftDrawing,
@@ -2984,16 +3046,22 @@ export function VideoWorkspace({
    * One capture, whichever shape it takes.
    *
    * A box drawn over the video is the coach saying "this part"; without one
-   * they mean the whole picture. The box survives the capture, so the same
-   * region can be taken again at address and at impact.
+   * they mean the whole picture -- and zoomed in, the picture is the part
+   * they are looking at. The box survives the capture, so the same region can
+   * be taken again at address and at impact.
    */
   const captureSnapshot = useCallback(() => {
     if (captureBox) {
       void captureAreaSnapshot(captureBox.side, captureBox.rect);
       return;
     }
+    const zoom = pictureZoom[effectiveActiveSide];
+    if (isZoomed(zoom)) {
+      void captureAreaSnapshot(effectiveActiveSide, visibleRect(zoom));
+      return;
+    }
     captureFullFrame();
-  }, [captureAreaSnapshot, captureBox, captureFullFrame]);
+  }, [captureAreaSnapshot, captureBox, captureFullFrame, effectiveActiveSide, pictureZoom]);
 
   const reselectAreaFocus = useCallback(() => {
     clearFocusSelection();
@@ -3586,6 +3654,42 @@ export function VideoWorkspace({
     [onSaveNote]
   );
 
+  const commitPanelScale = (side: ComparisonSide, scale: number) => {
+    const next = { ...panelScalesRef.current, [side]: clampPanelScale(scale) };
+    setPanelScales(next);
+    savePanelScales(next);
+  };
+
+  const startPanelResize = (side: ComparisonSide, event: React.PointerEvent<HTMLDivElement>) => {
+    const video = (side === "left" ? leftVideoRef : rightVideoRef).current;
+    panelResizeRef.current = {
+      side,
+      y: event.clientY,
+      scale: panelScalesRef.current[side],
+      height: Math.max(120, video?.clientHeight || 0),
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+
+  const movePanelResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = panelResizeRef.current;
+    if (!drag) return;
+    // The picture's height follows the pointer: the scale grows by however
+    // much taller the drag has asked the picture to be.
+    const scale = clampPanelScale((drag.scale * (drag.height + event.clientY - drag.y)) / drag.height);
+    setPanelScales((current) => (current[drag.side] === scale ? current : { ...current, [drag.side]: scale }));
+  };
+
+  const endPanelResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!panelResizeRef.current) return;
+    panelResizeRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    savePanelScales(panelScalesRef.current);
+  };
+
   const toRectStyle = (rect: FocusAreaRect): React.CSSProperties => ({
     left: `${rect.x * 100}%`,
     top: `${rect.y * 100}%`,
@@ -3742,14 +3846,11 @@ export function VideoWorkspace({
       focusSelectionDraftRect !== null &&
       focusSelectionDraftRect.width > 0 &&
       focusSelectionDraftRect.height > 0;
+    const zoom = pictureZoom[side];
+    const panelStyle = { "--va-video-scale": panelScales[side] } as React.CSSProperties;
     const draftStyle =
       hasSelectionDraft && focusSelectionDraftRect
-        ? {
-            left: `${focusSelectionDraftRect.x * 100}%`,
-            top: `${focusSelectionDraftRect.y * 100}%`,
-            width: `${focusSelectionDraftRect.width * 100}%`,
-            height: `${focusSelectionDraftRect.height * 100}%`,
-          }
+        ? toRectStyle(toWindowRect(zoom, focusSelectionDraftRect))
         : null;
 
     const renderUploadDropZone = (primary = false) => (
@@ -4029,6 +4130,7 @@ export function VideoWorkspace({
       return (
         <div
           className={`comparison-video-panel is-live-recording ${isActive ? "is-active" : ""}`}
+          style={panelStyle}
           onMouseDown={() => setActiveSideInCompare(side)}
         >
           <div className="video-canvas-shell">
@@ -4136,6 +4238,7 @@ export function VideoWorkspace({
         className={`comparison-video-panel ${isActive ? "is-active" : ""} ${
           isFocusSourceHovered ? "is-focus-source" : ""
         }`}
+        style={panelStyle}
         onMouseDown={() => setActiveSideInCompare(side)}
       >
         {/* No header row over the picture, in either mode.
@@ -4193,6 +4296,12 @@ export function VideoWorkspace({
               playPauseSide(side);
             }}
             visualPreset={isPlayerVariant ? "original" : visualPreset}
+            zoom={zoom}
+            zoomToolActive={zoomToolActive}
+            onZoomChange={(next) => {
+              setActiveSideInCompare(side);
+              setZoomForSide(side, next);
+            }}
             underlay={
               showAnalysisRail ? (
                 <LivePoseLayer
@@ -4202,6 +4311,7 @@ export function VideoWorkspace({
                   dimensions={overlayDimensions}
                   widgetHost={forceHosts[side]}
                   onCloseGroundForce={() => setShowGroundForce(false)}
+                  snapshotRef={isLeft ? leftWidgetSnapshotRef : rightWidgetSnapshotRef}
                 />
               ) : null
             }
@@ -4227,6 +4337,7 @@ export function VideoWorkspace({
                   // next press on the video would draw with nothing to say so.
                   if (toolRailOpen) {
                     updateActiveDrawingTool("select");
+                    setZoomToolActive(false);
                   }
                   setToolRailOpen(!toolRailOpen);
                 }}
@@ -4251,6 +4362,18 @@ export function VideoWorkspace({
                 onCapture={isPlayerVariant ? undefined : captureSnapshot}
                 captureTooltip={
                   captureBox ? t("Screenshot the box (Space)") : t("Screenshot the frame (Space)")
+                }
+                zoomActive={zoomToolActive}
+                onToggleZoom={
+                  isPlayerVariant
+                    ? undefined
+                    : () => {
+                        // Putting the zoom tool in hand puts any pen down.
+                        if (!zoomToolActive) {
+                          updateActiveDrawingTool("select");
+                        }
+                        setZoomToolActive(!zoomToolActive);
+                      }
                 }
               />
             </>
@@ -4290,10 +4413,26 @@ export function VideoWorkspace({
             ref={isLeft ? setLeftForceHost : setRightForceHost}
           />
         </div>
+        {/* Drag the picture bigger or smaller; double-click to go back to the
+            size that fits the window. */}
+        {!isPlayerVariant ? (
+          <div
+            className="va-size-handle"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label={t("Drag to resize the video. Double-click to reset.")}
+            title={t("Drag to resize the video. Double-click to reset.")}
+            onPointerDown={(event) => startPanelResize(side, event)}
+            onPointerMove={movePanelResize}
+            onPointerUp={endPanelResize}
+            onPointerCancel={endPanelResize}
+            onDoubleClick={() => commitPanelScale(side, 1)}
+          />
+        ) : null}
         <Timeline
           duration={Math.max(1, playback.duration || (isLeft ? leftCurrentDuration : rightCurrentDuration) || 0)}
           currentTime={playback.currentTime}
-          zoom={timelineState.zoom}
+          zoom={zoom.scale}
           markers={markerMode}
           hoverMarker={hoverMarker}
           compact={modeIsCompare}
@@ -4319,7 +4458,7 @@ export function VideoWorkspace({
             setActiveSideInCompare(side);
             timelineState.setScrubbing(scrubbed);
           }}
-          onZoomChange={timelineState.setZoom}
+          onZoomChange={(scale) => setZoomForSide(side, zoomAt(zoom, scale))}
         />
       </div>
     );
@@ -4639,7 +4778,16 @@ export function VideoWorkspace({
   }, []);
 
   return (
-    <div className={`video-analysis-shell is-${variant}`}>
+    <div
+      className={`video-analysis-shell is-${variant}`}
+      style={
+        {
+          // A video dragged bigger may need more room than the usual page
+          // width allows; the page only ever grows for it, never shrinks.
+          "--va-shell-scale": Math.max(1, panelScales.left, modeIsCompare ? panelScales.right : 1),
+        } as React.CSSProperties
+      }
+    >
       <style>{videoAnalysisThemeCss}</style>
       {/* The player already knows whose swing this is and how they got here --
           the terminal's own bar says Videos and offers the way back. A title
@@ -4814,7 +4962,16 @@ export function VideoWorkspace({
       ) : null}
 
       {(workspaceHasVideo || liveRecording) && !needsCompareRotation ? (
-        <div className={`comparison-layout ${modeIsCompare ? "is-compare" : "is-single"}`}>
+        <div
+          className={`comparison-layout ${modeIsCompare ? "is-compare" : "is-single"}`}
+          style={
+            {
+              // Side by side, the bigger video gets the bigger share.
+              "--va-left-col": `${panelScales.left}fr`,
+              "--va-right-col": `${panelScales.right}fr`,
+            } as React.CSSProperties
+          }
+        >
           {modeIsCompare ? (
             <>
               {renderVideoCard(
@@ -5182,7 +5339,7 @@ export function VideoWorkspace({
           timeline={{
             scrub: activeTimelineState.isScrubbing,
             hover: activeTimelineHoverMarker ? activeTimelineHoverMarker.label : null,
-            zoom: activeTimelineState.zoom,
+            zoom: pictureZoom[effectiveActiveSide].scale,
           }}
           drawing={{
             selectedTool: activeDrawing.selectedTool,

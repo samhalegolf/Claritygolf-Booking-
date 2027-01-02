@@ -5886,5 +5886,13 @@
   "What can be hired, its prices, bonds and extras are set under Hire. A visitor picks one, chooses the days it is free, and books and pays on this page.": "Vuokrattavat, niiden hinnat, pantit ja lisävarusteet asetetaan kohdassa Vuokraus. Kävijä valitsee kohteen, valitsee vapaat päivät ja varaa ja maksaa tällä sivulla.",
   "What you hire out by the day: picked, dated and paid for on the page.": "Mitä vuokraat päiväksi: valitaan, päivätään ja maksetaan sivulla.",
   "Booking, shop and hire": "Varaukset, kauppa ja vuokraus",
-  "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Enintään {max} kuvaa, jotka näkyvät siellä, missä kohde vuokrataan verkkosivustollasi. Ensimmäinen on kansikuva."
+  "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Enintään {max} kuvaa, jotka näkyvät siellä, missä kohde vuokrataan verkkosivustollasi. Ensimmäinen on kansikuva.",
+  "Drag to resize the video. Double-click to reset.": "Muuta videon kokoa vetämällä. Palauta kaksoisnapsauttamalla.",
+  "Zoom: click to zoom in, drag to move": "Zoomaus: lähennä napsauttamalla, siirrä vetämällä",
+  "Photo unavailable": "Kuva ei ole saatavilla",
+  "Open photo": "Avaa kuva",
+  "Close photo": "Sulje kuva",
+  "Could not attach this photo.": "Kuvaa ei voitu liittää.",
+  "Adding photo…": "Lisätään kuvaa…",
+  "Could not load this photo.": "Kuvaa ei voitu ladata."
 }

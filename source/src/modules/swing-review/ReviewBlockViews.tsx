@@ -3,14 +3,16 @@
 // different places), so a video arrives here as a render function; everything
 // else on the page looks the same wherever it is read.
 
-import type { ReactNode } from "react";
-import { Dumbbell, ExternalLink } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Dumbbell, ExternalLink, X } from "lucide-react";
 import { t } from "../../lib/i18n";
 import {
   visibleReviewBlocks,
   youtubeEmbedUrl,
   type ReviewBlock,
+  type ReviewPhoto,
 } from "../../../netlify/functions/_shared/review-document.mts";
+import type { ReviewPhotoSource } from "./reviewDocumentApi";
 import { formatClock } from "./clock";
 import "./reviewBlocks.css";
 
@@ -18,9 +20,81 @@ export type ReviewBlocksViewProps = {
   blocks: ReviewBlock[];
   /** Draws one saved video, or null when this reader cannot reach it. */
   renderVideo: (savedVideoId: string) => ReactNode;
+  /** Where this reader's note photos come from. */
+  photoSource: ReviewPhotoSource;
 };
 
-export function ReviewBlocksView({ blocks, renderVideo }: ReviewBlocksViewProps) {
+function ReviewPhotoImage({ photo, source, onOpen }: { photo: ReviewPhoto; source: ReviewPhotoSource; onOpen: (src: string) => void }) {
+  const [src, setSrc] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setSrc("");
+    setFailed(false);
+    Promise.resolve()
+      .then(() => source(photo.id))
+      .then((address) => live && setSrc(address))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [photo.id, source]);
+  // The photo's own shape holds its place, so the page does not jump as
+  // pictures arrive.
+  const shape = photo.width && photo.height ? { aspectRatio: `${photo.width} / ${photo.height}` } : undefined;
+  if (failed) {
+    return (
+      <span className="rbv-photo is-missing" style={shape}>
+        {t("Photo unavailable")}
+      </span>
+    );
+  }
+  return (
+    <button type="button" className="rbv-photo" style={shape} onClick={() => src && onOpen(src)} aria-label={t("Open photo")}>
+      {src ? <img src={src} alt="" loading="lazy" /> : null}
+    </button>
+  );
+}
+
+/**
+ * The photos on a note. Press one to see it full size; press again to close.
+ * The coach's page passes `onRemove` and gets a cross on each.
+ */
+export function ReviewPhotoStrip({
+  photos,
+  source,
+  onRemove,
+}: {
+  photos: ReviewPhoto[];
+  source: ReviewPhotoSource;
+  onRemove?: (photoId: string) => void;
+}) {
+  const [open, setOpen] = useState("");
+  if (!photos.length) return null;
+  return (
+    <>
+      <ul className="rbv-photos">
+        {photos.map((photo) => (
+          <li key={photo.id}>
+            <ReviewPhotoImage photo={photo} source={source} onOpen={setOpen} />
+            {onRemove ? (
+              <button type="button" className="rbv-photo-remove" onClick={() => onRemove(photo.id)} aria-label={t("Remove photo")} title={t("Remove photo")}>
+                <X size={14} />
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {open ? (
+        <button type="button" className="rbv-photo-full" onClick={() => setOpen("")} aria-label={t("Close photo")}>
+          <img src={open} alt="" />
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+export function ReviewBlocksView({ blocks, renderVideo, photoSource }: ReviewBlocksViewProps) {
   return (
     <>
       {visibleReviewBlocks(blocks).map((block) => {
@@ -33,6 +107,7 @@ export function ReviewBlocksView({ blocks, renderVideo }: ReviewBlocksViewProps)
             <section className="rbv-card" key={block.id}>
               {block.title ? <strong>{block.title}</strong> : null}
               {block.body ? <p className="rbv-text">{block.body}</p> : null}
+              <ReviewPhotoStrip photos={block.photos || []} source={photoSource} />
             </section>
           );
         }

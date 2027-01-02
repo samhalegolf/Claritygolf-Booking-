@@ -5886,5 +5886,13 @@
   "What can be hired, its prices, bonds and extras are set under Hire. A visitor picks one, chooses the days it is free, and books and pays on this page.": "Was gemietet werden kann, die Preise, Kautionen und Extras werden unter Vermietung festgelegt. Ein Besucher wählt etwas aus, wählt die freien Tage und bucht und bezahlt auf dieser Seite.",
   "What you hire out by the day: picked, dated and paid for on the page.": "Was du tageweise vermietest: auf der Seite ausgewählt, terminiert und bezahlt.",
   "Booking, shop and hire": "Buchung, Shop und Vermietung",
-  "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Bis zu {max} Fotos, die dort erscheinen, wo es auf deiner Website gemietet wird. Das erste ist das Titelbild."
+  "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Bis zu {max} Fotos, die dort erscheinen, wo es auf deiner Website gemietet wird. Das erste ist das Titelbild.",
+  "Drag to resize the video. Double-click to reset.": "Ziehen, um die Videogröße zu ändern. Doppelklicken zum Zurücksetzen.",
+  "Zoom: click to zoom in, drag to move": "Zoom: Klicken zum Vergrößern, Ziehen zum Verschieben",
+  "Photo unavailable": "Foto nicht verfügbar",
+  "Open photo": "Foto öffnen",
+  "Close photo": "Foto schließen",
+  "Could not attach this photo.": "Dieses Foto konnte nicht angehängt werden.",
+  "Adding photo…": "Foto wird hinzugefügt…",
+  "Could not load this photo.": "Dieses Foto konnte nicht geladen werden."
 }

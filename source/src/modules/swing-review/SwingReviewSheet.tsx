@@ -14,7 +14,7 @@
 // through onChange. Saving, opening the workspace and the drill library are
 // the caller's.
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -22,6 +22,7 @@ import {
   Dumbbell,
   ExternalLink,
   ImageIcon,
+  ImagePlus,
   Link2,
   NotebookPen,
   Plus,
@@ -30,6 +31,7 @@ import {
 } from "lucide-react";
 import { t } from "../../lib/i18n";
 import {
+  MAX_NOTE_PHOTOS,
   cleanLinkUrl,
   youtubeEmbedUrl,
   type DrillMarker,
@@ -37,7 +39,8 @@ import {
   type ReviewBlockType,
   type ReviewDrillBlock,
 } from "../../../netlify/functions/_shared/review-document.mts";
-import { newBlockId } from "./reviewDocumentApi";
+import { newBlockId, type ReviewPhoto, type ReviewPhotoSource } from "./reviewDocumentApi";
+import { ReviewPhotoStrip } from "./ReviewBlockViews";
 import { formatClock, parseClock } from "./clock";
 import "./swingReview.css";
 
@@ -79,6 +82,9 @@ export type SwingReviewSheetProps = {
   onOpenSnapshot: (savedVideoId: string, snapshotId: string) => void;
   /** Copy a drill's own video into this review and open it to trim and snapshot. */
   onMakeDrillCopy: (block: ReviewDrillBlock) => void;
+  /** Store a photo for this review; the note it was added to keeps the result. */
+  onAttachPhoto: (file: File) => Promise<ReviewPhoto>;
+  photoSource: ReviewPhotoSource;
   /** Send and share controls, at the foot of the page. */
   actions?: ReactNode;
 };
@@ -112,7 +118,7 @@ export function SwingReviewSheet(props: SwingReviewSheetProps) {
     if (type === "drill") return props.onAddDrill(index);
     const block: ReviewBlock =
       type === "note"
-        ? { id: newBlockId(), type: "note", title: "", body: "" }
+        ? { id: newBlockId(), type: "note", title: "", body: "", photos: [] }
         : { id: newBlockId(), type: "link", url: "", label: "" };
     update([...blocks.slice(0, index), block, ...blocks.slice(index)]);
   }
@@ -275,25 +281,7 @@ function BlockEditor({
   sheet: SwingReviewSheetProps;
 }) {
   if (block.type === "note") {
-    return (
-      <>
-        <input
-          className={`srs-note-title${block.title ? "" : " is-empty"}`}
-          value={block.title}
-          placeholder={t("Heading")}
-          onChange={(event) => onChange({ ...block, title: event.target.value })}
-          aria-label={t("Note heading")}
-        />
-        <textarea
-          className={`srs-note-body${block.body ? "" : " is-empty"}`}
-          value={block.body}
-          rows={Math.max(3, block.body.split("\n").length + 1)}
-          placeholder={t("What you want them to know")}
-          onChange={(event) => onChange({ ...block, body: event.target.value })}
-          aria-label={t("Note")}
-        />
-      </>
-    );
+    return <NoteEditor block={block} onChange={onChange} sheet={sheet} />;
   }
 
   if (block.type === "link") {
@@ -310,6 +298,86 @@ function BlockEditor({
   }
 
   return <DrillEditor block={block} onChange={onChange} sheet={sheet} />;
+}
+
+function NoteEditor({
+  block,
+  onChange,
+  sheet,
+}: {
+  block: Extract<ReviewBlock, { type: "note" }>;
+  onChange: (block: ReviewBlock) => void;
+  sheet: SwingReviewSheetProps;
+}) {
+  // Photos upload one after another while the coach may still be typing, so
+  // each one is added to the note as it is now, not as it was when it started.
+  const latest = useRef(block);
+  latest.current = block;
+  const picker = useRef<HTMLInputElement>(null);
+  const [attaching, setAttaching] = useState(false);
+  const [error, setError] = useState("");
+  const photos = block.photos || [];
+  const room = MAX_NOTE_PHOTOS - photos.length;
+
+  async function attach(files: FileList | null) {
+    const chosen = Array.from(files || []).slice(0, room);
+    if (!chosen.length) return;
+    setAttaching(true);
+    setError("");
+    try {
+      for (const file of chosen) {
+        const photo = await sheet.onAttachPhoto(file);
+        onChange({ ...latest.current, photos: [...(latest.current.photos || []), photo] });
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Could not attach this photo."));
+    } finally {
+      setAttaching(false);
+    }
+  }
+
+  return (
+    <>
+      <input
+        className={`srs-note-title${block.title ? "" : " is-empty"}`}
+        value={block.title}
+        placeholder={t("Heading")}
+        onChange={(event) => onChange({ ...block, title: event.target.value })}
+        aria-label={t("Note heading")}
+      />
+      <textarea
+        className={`srs-note-body${block.body ? "" : " is-empty"}`}
+        value={block.body}
+        rows={Math.max(3, block.body.split("\n").length + 1)}
+        placeholder={t("What you want them to know")}
+        onChange={(event) => onChange({ ...block, body: event.target.value })}
+        aria-label={t("Note")}
+      />
+      <ReviewPhotoStrip
+        photos={photos}
+        source={sheet.photoSource}
+        onRemove={(photoId) => onChange({ ...block, photos: photos.filter((photo) => photo.id !== photoId) })}
+      />
+      <div className="srs-note-photos">
+        <input
+          ref={picker}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(event) => {
+            void attach(event.target.files);
+            // The same picture can be chosen again after being removed.
+            event.target.value = "";
+          }}
+        />
+        <button type="button" className="outline-button" onClick={() => picker.current?.click()} disabled={attaching || room <= 0}>
+          <ImagePlus size={15} /> {attaching ? t("Adding photo…") : t("Add photo")}
+        </button>
+        {error ? <span className="srs-note-photo-error" role="alert">{error}</span> : null}
+      </div>
+    </>
+  );
 }
 
 function LinkEditor({

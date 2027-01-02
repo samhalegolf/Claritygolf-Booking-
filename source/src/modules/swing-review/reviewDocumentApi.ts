@@ -5,13 +5,22 @@
 
 import { apiFetch } from "../auth/apiFetch";
 import { t } from "../../lib/i18n";
+import { prepareImageBlob } from "../site-builder/imagePrep";
 import type {
   Drill,
   ReviewBlock,
   ReviewDocument,
+  ReviewPhoto,
 } from "../../../netlify/functions/_shared/review-document.mts";
 
-export type { Drill, ReviewBlock, ReviewDocument };
+export type { Drill, ReviewBlock, ReviewDocument, ReviewPhoto };
+
+/**
+ * Where a note's photo can be shown from: an address, or the promise of one.
+ * The emailed page has a plain address; the coach and the signed-in player
+ * have to fetch the picture with their session and show it from memory.
+ */
+export type ReviewPhotoSource = (photoId: string) => string | Promise<string>;
 
 const base = "/api/video-transfer";
 
@@ -92,4 +101,68 @@ export async function saveDrill(draft: DrillDraft, drillId?: string): Promise<Dr
 export async function deleteDrill(drillId: string): Promise<void> {
   const response = await apiFetch(`${base}/drills/${encodeURIComponent(drillId)}`, { method: "DELETE" });
   if (!response.ok) throw await failure(response, t("Could not delete this drill."));
+}
+
+// A photo fetched once is kept for the life of the page, so scrolling a review
+// or reopening it does not download its pictures again.
+const photoAddresses = new Map<string, Promise<string>>();
+const photoSources = new Map<string, ReviewPhotoSource>();
+
+function sessionPhotoSource(path: string): ReviewPhotoSource {
+  let source = photoSources.get(path);
+  if (!source) {
+    source = (photoId) => {
+      const url = `${path}/${encodeURIComponent(photoId)}`;
+      let address = photoAddresses.get(url);
+      if (!address) {
+        address = apiFetch(url).then(async (response) => {
+          if (!response.ok) throw new Error(t("Could not load this photo."));
+          return URL.createObjectURL(await response.blob());
+        });
+        // A failure is not remembered: the next look tries again.
+        address.catch(() => photoAddresses.delete(url));
+        photoAddresses.set(url, address);
+      }
+      return address;
+    };
+    photoSources.set(path, source);
+  }
+  return source;
+}
+
+const coachPhotoPath = (lessonId: string) => `${base}/review/photo/${encodeURIComponent(lessonId)}`;
+
+/** A review's note photos, for the coach who is laying the page out. */
+export const coachReviewPhotoSource = (lessonId: string) => sessionPhotoSource(coachPhotoPath(lessonId));
+
+/** A review's note photos, for the signed-in player it was sent to. */
+export const playerReviewPhotoSource = (lessonId: string) =>
+  sessionPhotoSource(`${base}/player/review-photo/${encodeURIComponent(lessonId)}`);
+
+/**
+ * Attach a photo to a review. It is shrunk here first, stored privately, and
+ * comes back as the id a note keeps. Nothing shows it until the note is saved
+ * with it.
+ */
+export async function attachReviewPhoto(lessonId: string, file: File): Promise<ReviewPhoto> {
+  let prepared;
+  try {
+    // JPEG or PNG: every mail client and browser a player might open it in.
+    prepared = await prepareImageBlob(file, { printable: true });
+  } catch {
+    throw new Error(t("Could not read that picture. Try a JPG or PNG."));
+  }
+  const response = await apiFetch(coachPhotoPath(lessonId), {
+    method: "POST",
+    headers: { "Content-Type": prepared.type },
+    body: prepared.blob,
+  });
+  if (!response.ok) throw await failure(response, t("Could not attach this photo."));
+  const body = (await response.json()) as { photoId: string };
+  // Already in hand, so it shows at once instead of being downloaded back.
+  photoAddresses.set(
+    `${coachPhotoPath(lessonId)}/${encodeURIComponent(body.photoId)}`,
+    Promise.resolve(URL.createObjectURL(prepared.blob)),
+  );
+  return { id: body.photoId, width: prepared.width, height: prepared.height };
 }

@@ -720,3 +720,22 @@
   margin: 0;
   color: var(--c-muted);
 }
+
+/* Attaching photos to a note. */
+.srs-note-photos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--c-space-2);
+}
+
+.srs-note-photos .outline-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.srs-note-photo-error {
+  color: var(--c-danger);
+  font-size: 0.85em;
+}

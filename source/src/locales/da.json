@@ -5886,5 +5886,13 @@
   "What can be hired, its prices, bonds and extras are set under Hire. A visitor picks one, chooses the days it is free, and books and pays on this page.": "Hvad der kan lejes, priser, depositum og tilvalg sættes op under Udlejning. En besøgende vælger en ting, vælger de dage, den er ledig, og booker og betaler på denne side.",
   "What you hire out by the day: picked, dated and paid for on the page.": "Det, du lejer ud pr. dag: valgt, datosat og betalt på siden.",
   "Booking, shop and hire": "Booking, butik og udlejning",
-  "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Op til {max} billeder, vist hvor den lejes på din hjemmeside. Det første er forsidebilledet."
+  "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Op til {max} billeder, vist hvor den lejes på din hjemmeside. Det første er forsidebilledet.",
+  "Drag to resize the video. Double-click to reset.": "Træk for at ændre videoens størrelse. Dobbeltklik for at nulstille.",
+  "Zoom: click to zoom in, drag to move": "Zoom: klik for at zoome ind, træk for at flytte",
+  "Photo unavailable": "Foto ikke tilgængeligt",
+  "Open photo": "Åbn foto",
+  "Close photo": "Luk foto",
+  "Could not attach this photo.": "Kunne ikke vedhæfte dette foto.",
+  "Adding photo…": "Tilføjer foto…",
+  "Could not load this photo.": "Kunne ikke indlæse dette foto."
 }
