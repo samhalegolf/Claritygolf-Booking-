@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { DrawingAngle, DrawingObject } from "../models/Drawing";
+import { DrawingAngle, DrawingArc, DrawingObject } from "../models/Drawing";
+import { SwingArcLayer } from "./SwingArcLayer";
+import { swingArcTiltHandle } from "../utils/swingArc";
 import { Dimensions, DrawingEngine } from "../engines/DrawingEngine";
 import { DrawingPoint } from "../models/Drawing";
 import { t } from "../../../lib/i18n";
@@ -58,6 +60,8 @@ export interface VideoCanvasProps {
    *  wheel zooms at the cursor. Nothing is drawn while it is. */
   zoomToolActive?: boolean;
   onZoomChange?: (zoom: PictureZoom) => void;
+  /** Kept pointing at the current cut-out of the player while a swing arc is up. */
+  bodyMaskRef?: React.MutableRefObject<HTMLCanvasElement | null>;
 }
 
 /** A press has to travel this far before it is a drag rather than a click. */
@@ -197,6 +201,7 @@ export function VideoCanvas({
   zoom = IDENTITY_ZOOM,
   zoomToolActive = false,
   onZoomChange,
+  bodyMaskRef,
 }: VideoCanvasProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const sharpRef = useRef<HTMLCanvasElement>(null);
@@ -333,6 +338,7 @@ export function VideoCanvas({
   const allObjects = draftObject
     ? [...objects.filter((entry) => entry.id !== draftObject.id), draftObject]
     : objects;
+  const arcs = allObjects.filter((entry): entry is DrawingArc => entry.type === "arc");
 
   // Where the wheel zooms. React's own wheel handler is passive, so it could
   // not stop the page scrolling underneath.
@@ -617,6 +623,15 @@ export function VideoCanvas({
             <span className="capture-box-hint">{t("Space")}</span>
           </div>
         ) : null}
+        {arcs.length ? (
+          <SwingArcLayer
+            videoRef={videoRef}
+            arcs={arcs}
+            dimensions={overlayDimensions}
+            zoomScale={zoom.scale}
+            bodyMaskRef={bodyMaskRef}
+          />
+        ) : null}
         <svg
           width={overlayDimensions.width}
           height={overlayDimensions.height}
@@ -759,6 +774,41 @@ export function VideoCanvas({
                       <HandlePoint point={bottomHandle} color={obj.color} />
                     </>
                   )}
+                </g>
+              );
+            }
+            if (obj.type === "arc") {
+              // The hoop itself is painted by SwingArcLayer, which can hide it
+              // behind the player. Only what it is held by is drawn here.
+              if (obj.id !== activeObjectId) return null;
+              const centre = toScreen({ x: obj.cx, y: obj.cy }, overlayDimensions);
+              const ball = toScreen({ x: obj.bx, y: obj.by }, overlayDimensions);
+              const tilt = swingArcTiltHandle(obj, overlayDimensions.width, overlayDimensions.height);
+              return (
+                <g key={obj.id}>
+                  <line
+                    x1={centre.x}
+                    y1={centre.y}
+                    x2={ball.x}
+                    y2={ball.y}
+                    stroke={obj.color}
+                    strokeWidth={0.9}
+                    strokeDasharray="3 3"
+                    className="drawing-guide"
+                  />
+                  <line
+                    x1={centre.x}
+                    y1={centre.y}
+                    x2={tilt.x}
+                    y2={tilt.y}
+                    stroke={obj.color}
+                    strokeWidth={0.9}
+                    strokeDasharray="3 3"
+                    className="drawing-guide"
+                  />
+                  <HandlePoint point={centre} color={obj.color} />
+                  <HandlePoint point={ball} color={obj.color} />
+                  <HandlePoint point={tilt} color={obj.color} />
                 </g>
               );
             }

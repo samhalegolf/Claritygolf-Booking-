@@ -1,4 +1,5 @@
 import { DrawingObject } from "../models/Drawing";
+import { paintSwingArc } from "./swingArc";
 import { t } from "../../../lib/i18n";
 
 // Recording the analysis view means redrawing what the coach sees onto a
@@ -15,6 +16,8 @@ export interface AnalysisRecorderFrame {
   objects: DrawingObject[];
   /** Display size of the overlay, used to scale stroke widths to the canvas. */
   overlay: { width: number; height: number };
+  /** The cut-out of the player on this frame, if a swing arc has one going. */
+  bodyMask?: CanvasImageSource | null;
 }
 
 export interface AnalysisRecording {
@@ -58,8 +61,13 @@ export const drawAnalysisObject = (
   object: DrawingObject,
   width: number,
   height: number,
-  strokeScale: number
+  strokeScale: number,
+  bodyMask: CanvasImageSource | null = null
 ) => {
+  if (object.type === "arc") {
+    paintSwingArc(ctx, object, width, height, strokeScale, bodyMask);
+    return;
+  }
   ctx.save();
   ctx.strokeStyle = object.color;
   ctx.globalAlpha = object.opacity;
@@ -146,7 +154,7 @@ export const captureAnalysisFrame = (
   crop?: { x: number; y: number; width: number; height: number },
   widgets?: FrameWidgets | null
 ): CapturedFrame | null => {
-  const { video, objects, overlay } = frame;
+  const { video, objects, overlay, bodyMask = null } = frame;
   if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
   const sourceWidth = video.videoWidth;
   const sourceHeight = video.videoHeight;
@@ -197,7 +205,7 @@ export const captureAnalysisFrame = (
   ctx.clip();
   ctx.translate(-sourceCrop.x * scale, pictureTop - sourceCrop.y * scale);
   widgets?.paintOverPicture?.(ctx, sourceWidth * scale, sourceHeight * scale, strokeScale);
-  objects.forEach((object) => drawAnalysisObject(ctx, object, sourceWidth * scale, sourceHeight * scale, strokeScale));
+  objects.forEach((object) => drawAnalysisObject(ctx, object, sourceWidth * scale, sourceHeight * scale, strokeScale, bodyMask));
   ctx.restore();
 
   // Stacked against the bottom-right, where they dock on screen.
@@ -343,14 +351,14 @@ export class AnalysisViewRecorder {
     const ctx = this.ctx;
     const canvas = this.canvas;
     if (!ctx || !canvas) return;
-    const { video, objects, overlay } = this.getFrame();
+    const { video, objects, overlay, bodyMask = null } = this.getFrame();
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (video && video.readyState >= 2) {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     }
     const strokeScale = overlay.width > 0 ? canvas.width / overlay.width : 1;
-    objects.forEach((object) => drawAnalysisObject(ctx, object, canvas.width, canvas.height, strokeScale));
+    objects.forEach((object) => drawAnalysisObject(ctx, object, canvas.width, canvas.height, strokeScale, bodyMask));
   };
 
   private teardown() {

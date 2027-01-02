@@ -5894,5 +5894,9 @@
   "Close photo": "Luk foto",
   "Could not attach this photo.": "Kunne ikke vedhæfte dette foto.",
   "Adding photo…": "Tilføjer foto…",
-  "Could not load this photo.": "Kunne ikke indlæse dette foto."
+  "Could not load this photo.": "Kunne ikke indlæse dette foto.",
+  "Swing arc": "Svingbue",
+  "Toward / away from target": "Mod / væk fra målet",
+  "Tilt toward / away from target": "Vip mod / væk fra målet",
+  "Tilt left / right": "Vip venstre / højre"
 }

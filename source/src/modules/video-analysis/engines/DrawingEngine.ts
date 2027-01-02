@@ -4,6 +4,7 @@ import {
   DrawingHandle,
   DrawingLine,
   DrawingAngle,
+  DrawingArc,
   DrawingObject,
   DrawingCircle,
   DrawingPoint,
@@ -11,6 +12,12 @@ import {
   DrawingObjectBase,
   DrawingTool,
 } from "../models/Drawing";
+import {
+  DEFAULT_ARC_TURN,
+  distanceToSwingArc,
+  swingArcTiltFromHandle,
+  swingArcTiltHandle,
+} from "../utils/swingArc";
 
 export interface Dimensions {
   width: number;
@@ -135,6 +142,20 @@ export class DrawingEngine {
           ry: 0.002,
           ...base,
         };
+      case "arc":
+        // The press is the sternum pin; the ball pin follows the pointer.
+        return {
+          id: createId("arc"),
+          type: "arc",
+          cx: normalized.x,
+          cy: normalized.y,
+          bx: normalized.x,
+          by: normalized.y,
+          turn: DEFAULT_ARC_TURN,
+          tilt: 0,
+          slide: 0,
+          ...base,
+        };
       case "pen":
         return {
           id: createId("pen"),
@@ -204,6 +225,9 @@ export class DrawingEngine {
         now
       );
     }
+    if (draft.type === "arc") {
+      return { ...draft, bx: normalized.x, by: normalized.y, updatedAt: now } as DrawingArc;
+    }
     if (draft.type === "pen") {
       const next = [...draft.points, normalized];
       return updateTimestamp(
@@ -222,6 +246,8 @@ export class DrawingEngine {
   static canFinishDraft(draft: DrawingObject): boolean {
     if (draft.type === "pen") return draft.points.length > 1;
     if (draft.type === "circle") return draft.rx > 0.002 && draft.ry > 0.002;
+    // Two pins on top of each other give the hoop no size.
+    if (draft.type === "arc") return Math.hypot(draft.bx - draft.cx, draft.by - draft.cy) > 0.02;
     if (draft.type === "angle") {
       return (
         Math.hypot(draft.x2 - draft.x1, draft.y2 - draft.y1) > MIN_DRAFT_LENGTH &&
@@ -315,6 +341,16 @@ export class DrawingEngine {
         updatedAt: now,
       };
     }
+    if (object.type === "arc") {
+      return {
+        ...object,
+        cx: clamp01(object.cx + deltaX),
+        cy: clamp01(object.cy + deltaY),
+        bx: clamp01(object.bx + deltaX),
+        by: clamp01(object.by + deltaY),
+        updatedAt: now,
+      };
+    }
     const points = object.points.map((entry) => ({
       x: clamp01(entry.x + deltaX),
       y: clamp01(entry.y + deltaY),
@@ -383,6 +419,19 @@ export class DrawingEngine {
       if (Math.hypot(px - bottomHandle.x, py - bottomHandle.y) <= handleRadiusPx) return "radiusY";
       if (Math.abs(dist - 1) <= CIRCLE_MOVE_TOLERANCE) return "radius";
       if (dist < 1 - CIRCLE_MOVE_TOLERANCE) return "move";
+      return null;
+    }
+    if (object.type === "arc") {
+      const { width, height } = dimensions;
+      const centre = toScreen({ x: object.cx, y: object.cy }, dimensions);
+      const ball = toScreen({ x: object.bx, y: object.by }, dimensions);
+      const tilt = swingArcTiltHandle(object, width, height);
+      // The pins come first: they are what the hoop hangs on, and with the
+      // hoop nearly flat to the camera the tilt handle sits close to one.
+      if (Math.hypot(px - centre.x, py - centre.y) <= handleReach) return "center";
+      if (Math.hypot(px - ball.x, py - ball.y) <= handleReach) return "end";
+      if (Math.hypot(px - tilt.x, py - tilt.y) <= handleReach + 2) return "tilt";
+      if (distanceToSwingArc(object, cursor, width, height) <= bodyReach + 2) return "move";
       return null;
     }
     if (object.type === "pen") {
@@ -540,6 +589,29 @@ export class DrawingEngine {
         },
         now
       );
+    }
+    if (object.type === "arc") {
+      if (handle === "center") {
+        return { ...object, cx: point.x, cy: point.y, updatedAt: now };
+      }
+      if (handle === "end") {
+        return { ...object, bx: point.x, by: point.y, updatedAt: now };
+      }
+      if (handle === "tilt") {
+        return {
+          ...object,
+          ...swingArcTiltFromHandle(object, cursor, dimensions.width, dimensions.height),
+          updatedAt: now,
+        };
+      }
+      return {
+        ...object,
+        cx: clamp01(object.cx + deltaX),
+        cy: clamp01(object.cy + deltaY),
+        bx: clamp01(object.bx + deltaX),
+        by: clamp01(object.by + deltaY),
+        updatedAt: now,
+      };
     }
     if (object.type === "pen") {
       const moved = object.points.map((point) => ({

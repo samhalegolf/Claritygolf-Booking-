@@ -91,7 +91,7 @@ const sanitizeDrawings = (raw: unknown): DrawingObject[] => {
     return (
       typeof candidate.id === "string" &&
       typeof candidate.type === "string" &&
-      ["line", "angle", "circle", "pen"].includes(candidate.type as string)
+      ["line", "angle", "circle", "pen", "arc"].includes(candidate.type as string)
     );
   }) as DrawingObject[];
 };

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_DRAWING_COLOR,
+  DrawingArc,
   DrawingHandle,
   DrawingObject,
   DrawingPoint,
   DrawingTool,
 } from "../models/Drawing";
 import { Dimensions, DrawingEngine, hitReachFor } from "../engines/DrawingEngine";
+import { clampArcShape } from "../utils/swingArc";
 
 interface DrawingInteraction {
   objectId: string;
@@ -63,6 +65,8 @@ export interface UseDrawingResult extends UseDrawingState {
   selectObject: (objectId: string | null) => void;
   /** Repaint the selected shape. No-op with nothing selected. */
   recolorSelected: (color: string) => void;
+  /** Re-seat the selected swing arc. No-op unless one is selected. */
+  adjustSelectedArc: (shape: Partial<Pick<DrawingArc, "turn" | "tilt" | "slide">>) => void;
   undo: () => void;
   redo: () => void;
   nudgeSelected: (
@@ -118,12 +122,15 @@ export function useDrawing({
   const [interaction, setInteraction] = useState<DrawingInteraction | null>(null);
   const [editMode, setEditMode] = useState<EditMode>(null);
   // An angle is drawn in two strokes: the first arm as a line, then the
-  // second arm swung to the angle wanted. True between the two.
-  const [placingSecondArm, setPlacingSecondArm] = useState(false);
+  // second arm swung to the angle wanted. A swing arc can be too: a tap
+  // drops the sternum pin and the next one drops the ball. True between the two.
+  const [placingSecondPoint, setPlacingSecondPoint] = useState(false);
   // What the select tool's cursor is over. It only decides whether handles are
   // drawn; it is not a selection, so it does not survive a tool change.
   const [hoveredObjectId, setHoveredObjectId] = useState<string | null>(null);
   const syncedRef = useRef("");
+  // A slider dragged from one end to the other is one change to undo, not sixty.
+  const coalesceRef = useRef<{ key: string; at: number } | null>(null);
 
   const canUndo = history.index > 0;
   const canRedo = history.index < history.states.length - 1;
@@ -138,7 +145,7 @@ export function useDrawing({
     setDraftObject(null);
     setInteraction(null);
     setEditMode(null);
-    setPlacingSecondArm(false);
+    setPlacingSecondPoint(false);
     setSelectedObjectId(null);
     setHoveredObjectId(null);
   }, [initialObjects]);
@@ -157,10 +164,14 @@ export function useDrawing({
       : null;
 
   const commit = useCallback(
-    (next: DrawingObject[]) => {
+    (next: DrawingObject[], coalesceKey?: string) => {
+      const last = coalesceRef.current;
+      const now = Date.now();
+      const replaceTop = Boolean(coalesceKey && last && last.key === coalesceKey && now - last.at < 1200);
+      coalesceRef.current = coalesceKey ? { key: coalesceKey, at: now } : null;
       setObjects(next);
       setHistory((prev) => {
-        const sliced = prev.states.slice(0, prev.index + 1);
+        const sliced = prev.states.slice(0, prev.index + (replaceTop && prev.index > 0 ? 0 : 1));
         const withNext = [...sliced, next];
         const trimmed =
           withNext.length > MAX_HISTORY
@@ -172,7 +183,7 @@ export function useDrawing({
       setDraftObject(null);
       setInteraction(null);
       setEditMode(null);
-      setPlacingSecondArm(false);
+      setPlacingSecondPoint(false);
       setSyncedObjects(next);
       onChange?.(next);
     },
@@ -184,7 +195,7 @@ export function useDrawing({
     setDraftObject(null);
     setInteraction(null);
     setEditMode(null);
-    setPlacingSecondArm(false);
+    setPlacingSecondPoint(false);
     setHoveredObjectId(null);
     // A shape left selected under a drawing tool would keep its handles up
     // while promising a move that the tool will not make.
@@ -203,10 +214,15 @@ export function useDrawing({
    */
   const pointerHover = useCallback(
     (cursor: DrawingPoint | null) => {
-      if (cursor && placingSecondArm && draftObject?.type === "angle") {
+      if (cursor && placingSecondPoint && draftObject?.type === "angle") {
         // The first arm is down and nothing is pressed: the second arm
         // swings with the cursor until a click sets it.
         setDraftObject(DrawingEngine.updateAngleSecondArm(draftObject, cursor, videoDimensions));
+        return;
+      }
+      if (cursor && placingSecondPoint && draftObject?.type === "arc") {
+        // The sternum pin is down: the hoop follows the cursor to the ball.
+        setDraftObject(DrawingEngine.updateDraftObject(draftObject, cursor, videoDimensions));
         return;
       }
       if (!cursor || selectedTool !== "select") {
@@ -220,7 +236,7 @@ export function useDrawing({
       const hit = DrawingEngine.getObjectsAtPoint(objects, cursor, videoDimensions);
       setHoveredObjectId(hit.object ? hit.object.id : null);
     },
-    [draftObject, editMode, objects, placingSecondArm, selectedTool, videoDimensions]
+    [draftObject, editMode, objects, placingSecondPoint, selectedTool, videoDimensions]
   );
 
   const hitTest = useCallback(
@@ -245,8 +261,12 @@ export function useDrawing({
       if (!width || !height) return;
 
       if (selectedTool !== "select") {
-        if (placingSecondArm && draftObject?.type === "angle") {
+        if (placingSecondPoint && draftObject?.type === "angle") {
           setDraftObject(DrawingEngine.updateAngleSecondArm(draftObject, cursor, videoDimensions));
+          return;
+        }
+        if (placingSecondPoint && draftObject?.type === "arc") {
+          setDraftObject(DrawingEngine.updateDraftObject(draftObject, cursor, videoDimensions));
           return;
         }
         setSelectedObjectId(null);
@@ -283,7 +303,7 @@ export function useDrawing({
       setEditMode("edit");
       setDraftObject(null);
     },
-    [draftObject, objects, placingSecondArm, selectedTool, strokeColor, videoDimensions]
+    [draftObject, objects, placingSecondPoint, selectedTool, strokeColor, videoDimensions]
   );
 
   const pointerMove = useCallback(
@@ -293,7 +313,7 @@ export function useDrawing({
       if (!editMode) return;
       if (editMode === "create") {
         if (!draftObject) return;
-        if (placingSecondArm && draftObject.type === "angle") {
+        if (placingSecondPoint && draftObject.type === "angle") {
           setDraftObject(DrawingEngine.updateAngleSecondArm(draftObject, cursor, videoDimensions));
           return;
         }
@@ -323,20 +343,20 @@ export function useDrawing({
         setDraftObject(updated);
       }
     },
-    [draftObject, editMode, interaction, objects, placingSecondArm, selectedObjectId, videoDimensions]
+    [draftObject, editMode, interaction, objects, placingSecondPoint, selectedObjectId, videoDimensions]
   );
 
   const pointerUp = useCallback(
     (cursor: DrawingPoint) => {
       if (!videoDimensions.width || !videoDimensions.height) return;
       if (editMode === "create") {
-        if (draftObject?.type === "angle" && !placingSecondArm) {
+        if (draftObject?.type === "angle" && !placingSecondPoint) {
           // The first arm is a line, and releasing it does not finish the
           // angle: it hands over to the second arm, which is now the thing
           // the pointer moves.
           if (DrawingEngine.canOpenAngle(draftObject)) {
             setDraftObject(DrawingEngine.openAngleSecondArm(draftObject, videoDimensions));
-            setPlacingSecondArm(true);
+            setPlacingSecondPoint(true);
             return;
           }
           setDraftObject(null);
@@ -346,6 +366,21 @@ export function useDrawing({
         if (draftObject?.type === "angle" && !DrawingEngine.canFinishDraft(draftObject)) {
           // A tap back on the vertex gives the second arm nowhere to point.
           // The angle keeps waiting for one rather than vanishing.
+          return;
+        }
+        if (draftObject?.type === "arc") {
+          if (!DrawingEngine.canFinishDraft(draftObject)) {
+            // A tap rather than a drag: that was the sternum pin, and the
+            // hoop now waits for the ball.
+            setPlacingSecondPoint(true);
+            return;
+          }
+          // Unlike a line, a hoop is not finished when it lands: it still has
+          // to be tilted to fit. So it is handed straight to Select, picked
+          // up, with its controls showing.
+          commit([...objects, draftObject]);
+          setSelectedTool("select");
+          setSelectedObjectId(draftObject.id);
           return;
         }
         if (draftObject && DrawingEngine.canFinishDraft(draftObject)) {
@@ -385,7 +420,7 @@ export function useDrawing({
       setDraftObject(null);
       setInteraction(null);
       setEditMode(null);
-      setPlacingSecondArm(false);
+      setPlacingSecondPoint(false);
     },
     [
       commit,
@@ -393,7 +428,7 @@ export function useDrawing({
       editMode,
       interaction,
       objects,
-      placingSecondArm,
+      placingSecondPoint,
       selectedObjectId,
       videoDimensions,
     ]
@@ -406,7 +441,7 @@ export function useDrawing({
     setDraftObject(null);
     setInteraction(null);
     setEditMode(null);
-    setPlacingSecondArm(false);
+    setPlacingSecondPoint(false);
     setSelectedTool("select");
   }, []);
 
@@ -420,6 +455,20 @@ export function useDrawing({
         objects.map((entry) =>
           entry.id === selectedObjectId ? { ...entry, color, updatedAt: now } : entry
         )
+      );
+    },
+    [commit, objects, selectedObjectId]
+  );
+
+  const adjustSelectedArc = useCallback(
+    (shape: Partial<Pick<DrawingArc, "turn" | "tilt" | "slide">>) => {
+      if (!selectedObjectId) return;
+      const target = objects.find((entry) => entry.id === selectedObjectId);
+      if (!target || target.type !== "arc") return;
+      const next = { ...target, ...clampArcShape({ ...target, ...shape }), updatedAt: new Date().toISOString() };
+      commit(
+        objects.map((entry) => (entry.id === selectedObjectId ? next : entry)),
+        `arc:${selectedObjectId}`
       );
     },
     [commit, objects, selectedObjectId]
@@ -546,6 +595,7 @@ export function useDrawing({
     deleteSelected,
     selectObject,
     recolorSelected,
+    adjustSelectedArc,
     undo,
     redo,
     nudgeSelected,

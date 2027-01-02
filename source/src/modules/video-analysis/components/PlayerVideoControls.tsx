@@ -12,6 +12,7 @@ import {
   IconPlay,
   IconSettings,
   IconToolAngle,
+  IconToolArc,
   IconToolCircle,
   IconToolLine,
   IconToolPen,
@@ -45,6 +46,7 @@ const TOOLS: { id: DrawingTool; label: string; icon: React.ReactNode }[] = [
   { id: "angle", label: t("Angle"), icon: <IconToolAngle /> },
   { id: "circle", label: t("Circle"), icon: <IconToolCircle /> },
   { id: "pen", label: t("Draw"), icon: <IconToolPen /> },
+  { id: "arc", label: t("Swing arc"), icon: <IconToolArc /> },
 ];
 
 /** The pencil glyph on the rail toggle. Its own icon rather than reusing the
@@ -177,6 +179,7 @@ export function PlayerToolRail({
           type="button"
           className={`va-rail-btn${selectedTool === tool.id ? " is-active" : ""}`}
           aria-label={`${tool.label} tool`}
+          title={tool.label}
           aria-pressed={selectedTool === tool.id}
           // Drawing tools stay in hand once picked, so the lit button is also
           // the way to put one down: tap it again and the hand is empty.

@@ -1,6 +1,6 @@
 import { t } from "../../../lib/i18n";
 
-export type DrawingTool = "select" | "line" | "angle" | "circle" | "pen";
+export type DrawingTool = "select" | "line" | "angle" | "circle" | "pen" | "arc";
 
 /** The colours a marking can be drawn in, named as the reader sees them. The first is the default. */
 export const DRAWING_COLORS: { value: string; label: string }[] = [
@@ -21,7 +21,8 @@ export type DrawingHandle =
   | "radius"
   | "radiusX"
   | "radiusY"
-  | "path";
+  | "path"
+  | "tilt";
 // Keep legacy "radius" for backward compatibility with older serialized objects.
 
 export interface DrawingPoint {
@@ -31,7 +32,7 @@ export interface DrawingPoint {
 
 export interface DrawingObjectBase {
   id: string;
-  type: "line" | "angle" | "circle" | "pen";
+  type: "line" | "angle" | "circle" | "pen" | "arc";
   color: string;
   strokeWidth: number;
   opacity: number;
@@ -71,4 +72,25 @@ export interface DrawingPen extends DrawingObjectBase {
   points: DrawingPoint[];
 }
 
-export type DrawingObject = DrawingLine | DrawingAngle | DrawingCircle | DrawingPen;
+/**
+ * A swing arc: a hoop standing in the picture around the player, seen from
+ * down the line. It is pinned at the sternum (its centre) and at the ball
+ * (a point on it); the rest is how the hoop sits in depth.
+ */
+export interface DrawingArc extends DrawingObjectBase {
+  type: "arc";
+  /** Sternum pin. */
+  cx: number;
+  cy: number;
+  /** Ball pin. */
+  bx: number;
+  by: number;
+  /** Tilt left to right, in radians: how far the hoop is turned open to the camera. */
+  turn: number;
+  /** Tilt toward or away from the target, in radians. */
+  tilt: number;
+  /** Slid toward (+) or away from (-) the target, as a share of the sternum-to-ball distance. */
+  slide: number;
+}
+
+export type DrawingObject = DrawingLine | DrawingAngle | DrawingCircle | DrawingPen | DrawingArc;

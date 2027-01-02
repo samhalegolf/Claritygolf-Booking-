@@ -5894,5 +5894,9 @@
   "Close photo": "Zamknij zdjęcie",
   "Could not attach this photo.": "Nie udało się dołączyć tego zdjęcia.",
   "Adding photo…": "Dodawanie zdjęcia…",
-  "Could not load this photo.": "Nie udało się wczytać tego zdjęcia."
+  "Could not load this photo.": "Nie udało się wczytać tego zdjęcia.",
+  "Swing arc": "Łuk swingu",
+  "Toward / away from target": "W stronę / od celu",
+  "Tilt toward / away from target": "Pochyl w stronę / od celu",
+  "Tilt left / right": "Pochyl w lewo / w prawo"
 }
