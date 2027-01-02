@@ -18,6 +18,7 @@ import {
 import type { DrawingObject } from "../models/Drawing";
 import { t } from "../../../lib/i18n";
 import { drawAnalysisObject, getRecordingFileName } from "./analysisRecorder";
+import { BodyMaskTracker } from "./bodyMask";
 
 // Export the analysis view as a video file the coach can send anywhere.
 //
@@ -153,6 +154,9 @@ export async function exportAnalysisVideo(
   const { signal, onProgress } = options;
   const inputs: Input[] = [];
   const streams: Array<AsyncIterator<WrappedCanvas | null>> = [];
+  // One per clip that has a swing arc on it: the hoop passes behind the
+  // player in the file exactly as it does on screen.
+  const bodyMasks: Array<BodyMaskTracker | null> = [];
   let output: Output | null = null;
 
   // Dispose decoders immediately on cancellation, including while metadata or
@@ -217,6 +221,18 @@ export async function exportAnalysisVideo(
       streams.push(sink.canvasesAtTimestamps(times())[Symbol.asyncIterator]());
     });
 
+    for (const entry of opened) {
+      let tracker: BodyMaskTracker | null = null;
+      if (entry.pane.objects.some((object) => object.type === "arc")) {
+        tracker = new BodyMaskTracker();
+        // Without the model the export still goes out, with the hoop drawn whole.
+        await tracker.initialise().catch(() => {
+          tracker = null;
+        });
+      }
+      bodyMasks.push(tracker);
+    }
+
     for (let frame = 0; frame < timeline.frameCount; frame += 1) {
       if (signal?.aborted) throw abortError();
       const decoded = await Promise.all(streams.map((stream) => stream.next()));
@@ -235,7 +251,19 @@ export async function exportAnalysisVideo(
         ctx.clip();
         ctx.translate(rect.x, rect.y);
         const strokeScale = pane.overlayWidth > 0 ? rect.width / pane.overlayWidth : 1;
-        pane.objects.forEach((object) => drawAnalysisObject(ctx, object, rect.width, rect.height, strokeScale));
+        const tracker = bodyMasks[index];
+        let bodyMask: HTMLCanvasElement | null = null;
+        if (tracker && !result.done && result.value) {
+          try {
+            const picture = result.value.canvas;
+            if (tracker.updateFromFrame(picture, picture.width, picture.height)) bodyMask = tracker.mask;
+          } catch {
+            bodyMask = null;
+          }
+        }
+        pane.objects.forEach((object) =>
+          drawAnalysisObject(ctx, object, rect.width, rect.height, strokeScale, bodyMask)
+        );
         ctx.restore();
       });
       await source.add(frame / EXPORT_FRAME_RATE, 1 / EXPORT_FRAME_RATE);
@@ -257,6 +285,7 @@ export async function exportAnalysisVideo(
   } finally {
     signal?.removeEventListener("abort", cancel);
     disposeInputs();
+    bodyMasks.forEach((tracker) => tracker?.close());
     // An iterator waiting on a decoder may never resolve return(). Cleanup
     // must not prevent the caller from seeing the error or trying again.
     streams.forEach((stream) => { void stream.return?.().catch(() => undefined); });

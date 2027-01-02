@@ -28,18 +28,27 @@ export class BodyMaskTracker {
 
   /** Reads the frame the video is on. Returns whether a player was found. */
   update(video: HTMLVideoElement): boolean {
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) {
+      this.hasMask = false;
+      return false;
+    }
+    return this.updateFromFrame(video, video.videoWidth, video.videoHeight);
+  }
+
+  /** Reads one picture of the given size: a video frame, or a frame decoded for export. */
+  updateFromFrame(frame: CanvasImageSource, frameWidth: number, frameHeight: number): boolean {
     this.hasMask = false;
-    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) return false;
-    const scale = INPUT_MAX_SIDE / Math.max(video.videoWidth, video.videoHeight);
-    const width = Math.max(1, Math.round(video.videoWidth * scale));
-    const height = Math.max(1, Math.round(video.videoHeight * scale));
+    if (!frameWidth || !frameHeight) return false;
+    const scale = INPUT_MAX_SIDE / Math.max(frameWidth, frameHeight);
+    const width = Math.max(1, Math.round(frameWidth * scale));
+    const height = Math.max(1, Math.round(frameHeight * scale));
     if (this.input.width !== width || this.input.height !== height) {
       this.input.width = width;
       this.input.height = height;
     }
     const inputContext = this.input.getContext("2d");
     if (!inputContext) return false;
-    inputContext.drawImage(video, 0, 0, width, height);
+    inputContext.drawImage(frame, 0, 0, width, height);
     // The model insists on rising timestamps; a scrub backwards is still a later call.
     const stamp = Math.max(performance.now(), this.lastStamp + 1);
     this.lastStamp = stamp;
