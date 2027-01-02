@@ -87,6 +87,13 @@
   background: var(--c-surface-soft);
   color: var(--c-muted);
   flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.player-profile-avatar:hover {
+  color: var(--c-text);
 }
 
 .player-profile-body {

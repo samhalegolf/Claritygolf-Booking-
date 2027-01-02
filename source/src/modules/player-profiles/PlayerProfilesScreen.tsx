@@ -110,6 +110,8 @@ export type PlayerProfilesScreenProps = {
   activePlayerPracticeBlocks: PlayerPracticeSummary[];
   assigningVideoId: string;
   playerProfiles: ClientSummary[];
+  /** The silhouette on a row: that person's full profile page. */
+  openFullProfile: (client: ClientSummary) => void;
   playerProfilesDataReady: boolean;
   selectPlayerProfileTool: (client: Pick<Person, "id" | "name">, tool?: PlayerProfileTool) => void;
   unseenSubmissionCounts: Map<string, number>;
@@ -230,6 +232,7 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
     activePlayerPracticeBlocks,
     assigningVideoId,
     playerProfiles,
+    openFullProfile,
     playerProfilesDataReady,
     selectPlayerProfileTool,
     unseenSubmissionCounts,
@@ -440,9 +443,18 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                       }
                     }}
                   >
-                    <div className="player-profile-avatar">
+                    <button
+                      type="button"
+                      className="player-profile-avatar"
+                      title={t("Full profile")}
+                      aria-label={t("Full profile")}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openFullProfile(player);
+                      }}
+                    >
                       <ClarityProfile size={18} />
-                    </div>
+                    </button>
                     <div className="player-profile-body">
                       <h3>{player.name}</h3>
                       <span>{player.email || player.phone || t("No contact yet")}</span>

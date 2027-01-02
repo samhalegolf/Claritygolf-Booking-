@@ -546,7 +546,8 @@ import {
   playerToolAllowed,
 } from "./modules/player-profiles/playerTools";
 import { useClientProfileController } from "./modules/clients/useClientProfileController";
-import { ClientProfileView } from "./modules/clients/ClientProfileView";
+import { ClientEditDialog, ClientProfileView } from "./modules/clients/ClientProfileView";
+import { ClientProfilePage, type ClientProfileRecords } from "./modules/clients/ClientProfilePage";
 
 // Video analysis and voice notes are heavy, coach-only features (together well
 // over a third of the client bundle). They never render on the public booking
@@ -1595,6 +1596,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   const [isAddingClient, setIsAddingClient] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState("");
   const [clientEditMode, setClientEditMode] = useState(false);
+  // The full-page profile, opened from a client's row in the list.
+  const [clientPageOpen, setClientPageOpen] = useState(false);
+  // The pencil on a booking card: a small edit dialog over the calendar.
+  const [clientQuickEdit, setClientQuickEdit] = useState(false);
+  // Where the full profile was opened from, so Back returns there. Null when
+  // it was opened from the client's own row in the list.
+  const [clientPageReturn, setClientPageReturn] = useState<{ view: View; bookingId: string } | null>(null);
   const [clientEditor, setClientEditor] = useState<ClientEditor>(emptyClientEditor);
   const [clientSaveState, setClientSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [clientProfileTab, setClientProfileTab] = useState<ClientProfileTab>("bookings");
@@ -4232,6 +4240,39 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       .filter((video) => playerIds.has(video.playerId))
       .sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
   }, [notesWorkspaceClient, savedVideoItems, retiredLibraryIds, retiredEntriesWithLocalCopies]);
+  // What the player side holds for the client whose full profile is open.
+  const selectedClientRecords = useMemo<ClientProfileRecords>(() => {
+    if (!selectedClient || !clientPageOpen) return { notes: [], reviews: [], videos: [] };
+    const ids = profileIdsForClient(selectedClient);
+    const newestFirst = (a: { at: string }, b: { at: string }) => b.at.localeCompare(a.at);
+    const notes = lessonNotes
+      .filter((note) => ids.has(note.playerId))
+      .map((note) => ({ id: note.id, title: note.title, lessonId: note.lessonId, at: note.updatedAt || note.createdAt }));
+    const videos = savedVideoItems
+      .filter((video) => ids.has(video.playerId) && !retiredLibraryIds.has(video.savedVideoId))
+      .map((video) => ({
+        id: video.savedVideoId,
+        title: video.title,
+        lessonId: video.lessonId || "",
+        at: video.updatedAt || video.createdAt,
+      }));
+    // A review is whatever shares a swing-review id: its videos, its notes, its page.
+    const reviewAt = new Map<string, string>();
+    const seen = (lessonId: string, at: string) => {
+      if (!lessonId.startsWith("swing-review-")) return;
+      if (!reviewAt.has(lessonId) || at > (reviewAt.get(lessonId) || "")) reviewAt.set(lessonId, at);
+    };
+    notes.forEach((note) => seen(note.lessonId, note.at));
+    videos.forEach((video) => seen(video.lessonId, video.at));
+    Object.values(reviewDocuments)
+      .filter((document) => document.playerId === selectedClient.id)
+      .forEach((document) => seen(document.lessonId, document.updatedAt || ""));
+    return {
+      notes: notes.filter((note) => !note.lessonId.startsWith("swing-review-")).sort(newestFirst),
+      reviews: [...reviewAt].map(([id, at]) => ({ id, at })).sort(newestFirst),
+      videos: videos.sort(newestFirst),
+    };
+  }, [clientPageOpen, lessonNotes, retiredLibraryIds, reviewDocuments, savedVideoItems, selectedClient]);
   // Clips that are the same swing from two cameras, packaged together in
   // both library views. See utils/sameSwingAngles.
   const playerVideoAnglePairs = useMemo(() => pairSavedVideoAngles(playerToolVideos), [playerToolVideos]);
@@ -5892,6 +5933,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
 
   function switchView(view: View) {
     setActiveView(view);
+    setClientPageReturn(null);
     setQuickCreate(null);
     // A phone opens Settings and Billing on their menu, and a section is a
     // step in from it; the desktop shows the menu beside a section, so it
@@ -8294,18 +8336,27 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
 
   function viewSelectedClientProfile() {
     if (!selectedPerson) return;
-    switchView("clients");
-    openClientProfile(selectedPerson);
+    openFullProfile(selectedPerson);
   }
 
-  // The pencil on the lesson card. Opens the client's profile in edit mode
-  // straight over the calendar - unlike viewSelectedClientProfile it does not
-  // switch view, so closing the profile drops you back on the lesson card.
+  // The pencil on the lesson card: the client's basic details in a small
+  // dialog over the calendar, so the booking stays open behind it.
   function editSelectedClientProfile() {
     if (!selectedPerson) return;
-    openClientProfile(selectedPerson);
+    setClientPageOpen(false);
+    setIsAddingClient(false);
+    setSelectedClientId(selectedPerson.id);
+    setClientEditor(editorFromClient(selectedPerson));
     setClientEditMode(true);
+    setClientSaveState("idle");
+    setClientQuickEdit(true);
   }
+
+  // A save ends edit mode; for the dialog that means it is finished with.
+  useEffect(() => {
+    if (clientQuickEdit && !clientEditMode) closeClientModal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientQuickEdit, clientEditMode]);
 
   // Change a booking's lesson type in place. The new type's duration, coach and
   // location all follow - a lesson type is the definition of the booking, so
@@ -12927,7 +12978,13 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     void saveBrandSettings(defaultBrandSettings);
   }
 
+  // A profile lives in the client list, under its row, so opening one from
+  // anywhere else goes to the list first.
   function openClientProfile(client: ClientSummary) {
+    if (activeView !== "clients") switchView("clients");
+    setClientQuickEdit(false);
+    setClientPageReturn(null);
+    setClientPageOpen(false);
     setIsAddingClient(false);
     setSelectedClientId(client.id);
     setClientEditor(editorFromClient(client));
@@ -13007,10 +13064,24 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   useEffect(() => {
     // Synthetic "appointment-*" ids are legacy bookings with no saved client
     // record — there is nothing in billing to look up for them.
-    if (clientProfileTab !== "transactions" || !selectedClientId || selectedClientId.startsWith("appointment-")) return;
+    if (
+      (clientProfileTab !== "transactions" && !clientPageOpen) ||
+      !selectedClientId ||
+      selectedClientId.startsWith("appointment-")
+    )
+      return;
     void fetchClientTransactions(selectedClientId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientProfileTab, selectedClientId]);
+  }, [clientProfileTab, clientPageOpen, selectedClientId]);
+
+  // The full profile shows notes and video too, which the client list alone
+  // never needed, so it asks for them as it opens.
+  useEffect(() => {
+    if (!clientPageOpen) return;
+    refreshSavedVideoLibrary();
+    void refreshLessonNotes({ maxAgeMs: 30_000 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientPageOpen]);
 
   /* The Passes tab.
    *
@@ -13332,6 +13403,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   }
 
   function openNewClient() {
+    setClientPageOpen(false);
     setIsAddingClient(true);
     setSelectedClientId("");
     setClientEditor(emptyClientEditor);
@@ -13339,7 +13411,43 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
     setClientSaveState("idle");
   }
 
+  // The profile silhouette, wherever it appears: this person's full profile,
+  // remembering the screen (and the booking card) it was opened from.
+  function openFullProfile(client: ClientSummary) {
+    const from = clientPageOpen
+      ? clientPageReturn
+      : activeView === "clients"
+        ? null
+        : { view: activeView, bookingId: selectedId };
+    openClientProfile(client);
+    setClientPageReturn(from);
+    setClientPageOpen(true);
+  }
+
+  // Back from the full profile: to the screen it was opened from, as it was
+  // left, or to the client's row when it was opened from the list.
+  function closeFullProfile() {
+    const from = clientPageReturn;
+    if (!from) {
+      setClientPageOpen(false);
+      return;
+    }
+    closeClientModal();
+    setActiveView(from.view);
+    if (from.view === "calendar" && from.bookingId) setSelectedId(from.bookingId);
+  }
+
+  // A client's player profile, from the full profile page's blocks.
+  function openPlayerToolForClient(client: Pick<Person, "id" | "name">, tool: PlayerProfileTool) {
+    selectPlayerProfileTool(client, tool);
+    closeClientModal();
+    switchView("players");
+  }
+
   function closeClientModal() {
+    setClientQuickEdit(false);
+    setClientPageReturn(null);
+    setClientPageOpen(false);
     setIsAddingClient(false);
     setSelectedClientId("");
     setClientEditMode(false);
@@ -14258,7 +14366,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           ) : (
             <h2 id="appointment-details-title">{selected.client}</h2>
           )}
-          {/* Opens this client's profile in edit mode, over the calendar. It
+          {/* Opens this client's basic details to edit, over the calendar. It
               edits the person (fix a typo, correct an email) - it does not
               change who the lesson is for. Hidden when the booking has no real
               people row to open. */}
@@ -14494,7 +14602,23 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
       {selected.kind === "appointment" && (
         <details className="booking-records-tab booking-profile-tab">
           <summary className="booking-records-summary">
-            <ClarityProfile size={16} />
+            {selectedPerson ? (
+              <button
+                className="profile-silhouette-button"
+                onClick={(event) => {
+                  // In a summary, so stop the click from also folding the section.
+                  event.preventDefault();
+                  openFullProfile(selectedPerson);
+                }}
+                title={t("Full profile")}
+                aria-label={t("Full profile")}
+                type="button"
+              >
+                <ClarityProfile size={16} />
+              </button>
+            ) : (
+              <ClarityProfile size={16} />
+            )}
             <span>{t("Profile")}</span>
             <em>
               {selectedPerson
@@ -14801,7 +14925,9 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
   if (workspaceOverlay) backLayers.push({ id: "workspace-overlay", close: closeWorkspaceOverlay });
   if (selectedDetails) backLayers.push({ id: "calendar-details", close: () => (closeCalendarDetails(), true) });
   if (quickCreate) backLayers.push({ id: "quick-create", close: () => (setQuickCreate(null), true) });
-  if (selectedClient || isAddingClient) backLayers.push({ id: "client-profile", close: () => (closeClientModal(), true) });
+  if (activeView === "clients" && (selectedClient || isAddingClient)) backLayers.push({ id: "client-profile", close: () => (closeClientModal(), true) });
+  if (activeView === "clients" && clientPageOpen) backLayers.push({ id: "client-page", close: () => (closeFullProfile(), true) });
+  if (clientQuickEdit && selectedClient) backLayers.push({ id: "client-quick-edit", close: () => (closeClientModal(), true) });
   if (clientMergeReview) backLayers.push({ id: "client-merge", close: () => (closeClientMergeReview(), true) });
   if (showPlayerAddDialog) backLayers.push({ id: "player-add", close: () => (closePlayerAddDialog(), true) });
   // Topmost on purpose: the archive/delete confirm can stand over any of them.
@@ -16873,7 +16999,21 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
           <QuickBookScreen calendar={calendar} slotsForWeek={quickBookSlotsForWeek} onBooked={showBookingOnCalendar} />
         )}
 
-        {adminWorkspaceReady && activeView === "clients" && (
+        {adminWorkspaceReady && activeView === "clients" && clientPageOpen && selectedClient && (
+          <ClientProfilePage
+            clientProfile={clientProfile}
+            records={selectedClientRecords}
+            onBack={closeFullProfile}
+            onOpenTab={(tab) => {
+              setClientProfileTab(tab);
+              setClientPageReturn(null);
+              setClientPageOpen(false);
+            }}
+            onOpenPlayerTool={(tool) => openPlayerToolForClient(selectedClient, tool)}
+          />
+        )}
+
+        {adminWorkspaceReady && activeView === "clients" && !(clientPageOpen && selectedClient) && (
           <Suspense fallback={<Loading size="panel" what={t("clients")} />}>
             <ClientsPanel
               clients={clients}
@@ -16885,7 +17025,15 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               onToggleMergeSelection={toggleClientMergeSelection}
               onReviewMerge={openClientMergeReview}
               onOpenClient={openClientProfile}
+              onCloseClient={closeClientModal}
               onAddClient={openNewClient}
+              openClientId={selectedClient?.id ?? ""}
+              addingClient={isAddingClient}
+              profile={
+                selectedClient || isAddingClient ? (
+                  <ClientProfileView clientProfile={clientProfile} onOpenFullProfile={() => selectedClient && openFullProfile(selectedClient)} />
+                ) : null
+              }
               importOpen={showClientImport}
               onToggleImport={() => setShowClientImport((current) => !current)}
               importText={peopleImportText}
@@ -16933,6 +17081,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               activePlayerPracticeBlocks={activePlayerPracticeBlocks}
               assigningVideoId={assigningVideoId}
               playerProfiles={playerProfiles}
+              openFullProfile={openFullProfile}
               playerProfilesDataReady={playerProfilesDataReady}
               selectPlayerProfileTool={selectPlayerProfileTool}
               unseenSubmissionCounts={unseenSubmissionCounts}
@@ -17134,7 +17283,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
               lessons={tillUnpaidLessons}
               onOpenClientProfile={(clientId) => {
                 const client = clients.find((entry) => entry.id === clientId);
-                if (client) openClientProfile(client);
+                if (client) openFullProfile(client);
                 else setToast({ message: t("That client's profile could not be found.") });
               }}
               onClientEmailSaved={handleClientEmailSaved}
@@ -18699,9 +18848,7 @@ function App({ onSessionLost, session: entrySession }: AppProps) {
         </div>
       )}
 
-      {(selectedClient || isAddingClient) && (
-        <ClientProfileView clientProfile={clientProfile} />
-      )}
+      {clientQuickEdit && selectedClient && clientEditMode && <ClientEditDialog clientProfile={clientProfile} />}
 
       {receiptRecord && (
         <Suspense fallback={null}>

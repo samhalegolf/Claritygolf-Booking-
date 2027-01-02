@@ -1547,8 +1547,91 @@
   color: var(--c-muted);
 }
 
-.client-profile-modal {
-  width: min(520px, calc(100vw - 32px));
+/* A client's profile, open in the list under its own row. */
+.client-row.is-open {
+  background: var(--c-surface-soft);
+}
+
+.client-row.is-open .client-row-arrow svg {
+  transform: rotate(90deg);
+}
+
+.client-profile-inline {
+  padding: 16px 18px 20px;
+  border-bottom: 1px solid var(--c-border);
+  background: var(--c-surface);
+}
+
+.client-profile-inline h2 {
+  margin: 14px 0 8px;
+  font-size: 24px;
+}
+
+/* A person's silhouette that opens their full profile. Looks like the bare
+   icon it replaces, so the row around it keeps its layout. */
+.profile-silhouette-button {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.profile-silhouette-button:hover {
+  color: var(--c-text);
+}
+
+/* The full profile page: the Business Hub's wall of blocks, for one client. */
+.client-profile-page .client-page-back {
+  justify-self: start;
+}
+
+.client-profile-page .client-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.client-profile-page .client-page-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-text-soft);
+  font: inherit;
+  cursor: pointer;
+}
+
+.client-profile-page .client-page-open:hover {
+  color: var(--c-text);
+}
+
+.client-profile-page .client-page-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.client-profile-page .client-page-row strong,
+.client-profile-page .client-page-row span {
+  display: block;
+  font-size: var(--c-size-secondary);
+  overflow-wrap: anywhere;
+}
+
+.client-profile-page .client-page-row span,
+.client-profile-page .client-page-row em {
+  color: var(--c-text-soft);
+  font-size: var(--c-size-meta);
+  font-style: normal;
+}
+
+.client-profile-inline .panel-actions {
+  flex-wrap: wrap;
 }
 
 .merge-clients-button.active {
@@ -18639,12 +18722,11 @@ button.paid-tag.is-large {
   background: linear-gradient(to left, var(--c-surface-soft) 0 4px, var(--c-border) 4px 5px, var(--c-page) 5px);
 }
 
-/* A client's profile on a phone: a page laid over the screen it was opened
-   from (ClientProfileView.tsx). That screen's edge shows down the left, as
-   the sheet underneath; the Back arrow or a swipe right slides the page off.
+/* The till's pay step on a phone: a page laid over the screen it was opened
+   from (SellScreen.tsx). That screen's edge shows down the left, as the
+   sheet underneath; the Back arrow or a swipe right slides the page off.
    The entrance only animates in (fill backwards), so it never holds a
    transform over the one the swipe writes. */
-.app-shell.is-phone .client-profile-overlay,
 .app-shell.is-phone .sell-pay-overlay {
   place-items: stretch;
   padding: 0;
@@ -18652,7 +18734,6 @@ button.paid-tag.is-large {
   backdrop-filter: none;
 }
 
-.app-shell.is-phone .client-profile-overlay .client-profile-modal,
 .app-shell.is-phone .sell-pay-overlay .sell-pay-panel {
   width: auto;
   max-height: none;
@@ -18667,7 +18748,6 @@ button.paid-tag.is-large {
   animation: phone-page-in 200ms ease backwards;
 }
 
-.app-shell.is-phone .client-profile-modal .panel-header,
 .app-shell.is-phone .sell-pay-panel .panel-header {
   justify-content: flex-start;
   gap: 4px;
