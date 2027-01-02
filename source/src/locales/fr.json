@@ -5888,5 +5888,11 @@
   "Booking, shop and hire": "Réservation, boutique et location",
   "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Jusqu'à {max} photos, affichées là où l'article se loue sur votre site. La première est la photo de couverture.",
   "Drag to resize the video. Double-click to reset.": "Faites glisser pour redimensionner la vidéo. Double-cliquez pour réinitialiser.",
-  "Zoom: click to zoom in, drag to move": "Zoom : cliquez pour zoomer, faites glisser pour déplacer"
+  "Zoom: click to zoom in, drag to move": "Zoom : cliquez pour zoomer, faites glisser pour déplacer",
+  "Photo unavailable": "Photo indisponible",
+  "Open photo": "Ouvrir la photo",
+  "Close photo": "Fermer la photo",
+  "Could not attach this photo.": "Impossible de joindre cette photo.",
+  "Adding photo…": "Ajout de la photo…",
+  "Could not load this photo.": "Impossible de charger cette photo."
 }

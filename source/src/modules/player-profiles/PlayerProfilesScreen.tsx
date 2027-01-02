@@ -26,6 +26,7 @@ import { activeTerminology } from "../../lib/activeMarket";
 import type { MarketCapabilities } from "../../../netlify/functions/_shared/market-profile.mts";
 import type { ReviewBlock, ReviewDocument, ReviewDrillBlock } from "../../../netlify/functions/_shared/review-document.mts";
 import type { SheetVideo } from "../swing-review/SwingReviewSheet";
+import { attachReviewPhoto, coachReviewPhotoSource } from "../swing-review/reviewDocumentApi";
 import type { FrameViewerShot } from "../shared/SnapshotFrameViewer";
 import type { ClarityCloudHealth, GoogleDriveTransferStatus } from "../../storageHealth";
 import type { AuthStatus } from "../auth/authStatus";
@@ -743,6 +744,8 @@ export function PlayerProfilesScreen(props: PlayerProfilesScreenProps) {
                                                 setSnapshotFrameView({ reviewId: review.id, key: `${savedVideoId}-${snapshotId}` })
                                               }
                                               onMakeDrillCopy={(block) => void makeDrillCopy(review.id, client, block)}
+                                              onAttachPhoto={(file) => attachReviewPhoto(review.id, file)}
+                                              photoSource={coachReviewPhotoSource(review.id)}
                                               actions={
                                                 displayBlocks.length === 0 && !review.notes.length && !review.practice.length && !document?.sentAt ? (
                                                   <button type="button" className="text-button" onClick={() => void discardEmptyReview(review.id)}>

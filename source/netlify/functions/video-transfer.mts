@@ -36,8 +36,16 @@ import {
   type ReviewSharePayload,
 } from "./_shared/swing-review-share.mts";
 import {
+  MAX_REVIEW_PHOTO_BYTES,
+  ReviewPhotoError,
+  readReviewPhoto,
+  sweepReviewPhotos,
+  uploadReviewPhoto,
+} from "./_shared/review-photos.mts";
+import {
   cleanDrillInput,
   cleanReviewBlocks,
+  reviewBlockPhotoIds,
   reviewBlockVideoIds,
   visibleReviewBlocks,
   type Drill,
@@ -3510,6 +3518,12 @@ async function handlePlayerVideoRoute(
   if (req.method === "GET" && sub[0] === "reviews") {
     return json({ ok: true, documents: await playerReviewDocuments(accountId, candidates) });
   }
+  // A photo on a note in a review this player was sent.
+  if (req.method === "GET" && sub[0] === "review-photo" && sub[1] && sub[2]) {
+    const lessonId = cleanString(sub[1], "", 160);
+    const page = (await playerReviewDocuments(accountId, candidates)).find((entry) => entry.lessonId === lessonId);
+    return await reviewPhotoResponse(accountId, lessonId, sub[2], page?.blocks || [], privateImageHeaders);
+  }
 
   if (req.method === "GET" && sub[0] === "imports") {
     const accessToken = await ensureDriveReady(accountId, diagnostics);
@@ -4145,6 +4159,18 @@ async function handleReviewShareRoute(
     );
   }
 
+  // A photo on one of the page's notes: only one the page itself shows.
+  if (sub[0] === "photo" && sub[1]) {
+    const document = await readReviewDocument(share.accountId, share.lessonId);
+    return await reviewPhotoResponse(
+      share.accountId,
+      share.lessonId,
+      sub[1],
+      visibleReviewBlocks(document?.blocks || []),
+      shareResponseHeaders,
+    );
+  }
+
   if (sub.length) {
     return new Response(JSON.stringify({ error: "not_found" }), {
       status: 404,
@@ -4376,6 +4402,67 @@ function postgrestInList(values: Iterable<string>) {
   return [...values].map((value) => `"${value.replace(/["\\]/g, "")}"`).join(",");
 }
 
+/**
+ * A note's photo, to someone already allowed to read the review it is on.
+ *
+ * Every door comes through here with the page it is showing, and a photo that
+ * is not on that page is a 404 -- so a link to one review can never be turned
+ * into a way to read another's pictures, and a photo the coach took off a
+ * note stops being served the moment the page is saved without it.
+ */
+async function reviewPhotoResponse(
+  accountId: string,
+  lessonId: string,
+  photoId: string,
+  blocks: readonly ReviewBlock[],
+  headers: Record<string, string>,
+) {
+  const photo = reviewBlockPhotoIds(blocks).includes(photoId)
+    ? await readReviewPhoto(accountId, lessonId, photoId)
+    : null;
+  if (!photo) {
+    return new Response(JSON.stringify({ error: "not_found" }), {
+      status: 404,
+      headers: { "Content-Type": "application/json", ...headers },
+    });
+  }
+  return new Response(photo.body, { status: 200, headers: { "Content-Type": photo.contentType, ...headers } });
+}
+
+/** The coach attaching a photo to a note, and reading one back. */
+async function handleReviewPhotoRoute(req: Request, accountId: string, lessonIdRaw: string, photoIdRaw: string) {
+  const lessonId = cleanString(lessonIdRaw, "", 160);
+  if (!isSwingReviewLessonId(lessonId)) {
+    return json({ error: "invalid_request", message: "That is not a swing review." }, 400);
+  }
+  if (req.method === "POST" && !photoIdRaw) {
+    if (Number(req.headers.get("content-length") || 0) > MAX_REVIEW_PHOTO_BYTES) {
+      return json({ error: "invalid_photo", message: "That photo is too large to attach." }, 413);
+    }
+    try {
+      const photo = await uploadReviewPhoto(accountId, lessonId, {
+        contentType: req.headers.get("content-type"),
+        bytes: new Uint8Array(await req.arrayBuffer()),
+      });
+      return json({ ok: true, photoId: photo.id });
+    } catch (error) {
+      if (error instanceof ReviewPhotoError) {
+        return json({ error: error.code, message: error.message }, error.status);
+      }
+      throw error;
+    }
+  }
+  if (req.method === "GET" && photoIdRaw) {
+    // The coach's own working page: a photo just attached is readable before
+    // the save that puts it on the page has landed, so this door checks the
+    // business and the review folder rather than the page.
+    const photo = await readReviewPhoto(accountId, lessonId, photoIdRaw);
+    if (!photo) return json({ error: "not_found", message: "Photo not found." }, 404);
+    return new Response(photo.body, { status: 200, headers: { "Content-Type": photo.contentType, ...privateImageHeaders } });
+  }
+  return json({ error: "not_found", message: "Review photo route not found." }, 404);
+}
+
 async function handleReviewDocumentRoute(req: Request, accountId: string, actorId: string, url: URL) {
   if (req.method === "GET" && url.pathname.endsWith("/docs")) {
     const playerId = cleanString(url.searchParams.get("playerId"), "", 160);
@@ -4434,6 +4521,11 @@ async function handleReviewDocumentRoute(req: Request, accountId: string, actorI
             updated_at: now,
           },
         });
+    // Photos taken off a note are dropped from storage once the page is saved
+    // without them. Only when the page used to hold some: most pages never do.
+    if (existing && reviewBlockPhotoIds(existing.blocks).length) {
+      await sweepReviewPhotos(accountId, lessonId, reviewBlockPhotoIds(blocks));
+    }
     return json({ ok: true, document: rowToReviewDocument(rows[0]) });
   }
 
@@ -4455,6 +4547,7 @@ async function handleReviewDocumentRoute(req: Request, accountId: string, actorI
         `account_id=eq.${encodeURIComponent(accountId)}` +
         `&lesson_id=eq.${encodeURIComponent(lessonId)}&sent_at=is.null`,
     });
+    await sweepReviewPhotos(accountId, lessonId, [], { everything: true });
     return json({ ok: true, deletedLessonId: lessonId });
   }
 
@@ -4677,6 +4770,9 @@ async function routeVideoTransferRequest(
     // answer before the Clarity Cloud check below.
     if (parts[0] === "review" && (parts[1] === "doc" || parts[1] === "docs")) {
       return await handleReviewDocumentRoute(req, accountId, actorId, url);
+    }
+    if (parts[0] === "review" && parts[1] === "photo") {
+      return await handleReviewPhotoRoute(req, accountId, parts[2] || "", parts[3] || "");
     }
     if (parts[0] === "drills") {
       return await handleDrillRoute(req, accountId, actorId, cleanString(parts[1], "", 120));

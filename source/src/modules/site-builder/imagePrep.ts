@@ -8,6 +8,8 @@ const MAX_EDGE = 1800;
 const QUALITY = 0.86;
 
 export type PreparedImage = { type: string; dataBase64: string; bytes: number };
+/** The shrunk picture itself. Width and height are 0 for a GIF sent as it is. */
+export type PreparedImageBlob = { type: string; blob: Blob; width: number; height: number };
 
 function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -48,9 +50,15 @@ async function base64Of(blob: Blob): Promise<string> {
  * takes JPEG and PNG only: no WebP, and a GIF becomes a still PNG.
  */
 export async function prepareImage(file: File, options: { printable?: boolean } = {}): Promise<PreparedImage> {
+  const prepared = await prepareImageBlob(file, options);
+  return { type: prepared.type, dataBase64: await base64Of(prepared.blob), bytes: prepared.blob.size };
+}
+
+/** The same shrink, handed back as the picture rather than as text. */
+export async function prepareImageBlob(file: File, options: { printable?: boolean } = {}): Promise<PreparedImageBlob> {
   if (!file.type.startsWith("image/")) throw new Error("not-an-image");
   if (file.type === "image/gif" && !options.printable) {
-    return { type: file.type, dataBase64: await base64Of(file), bytes: file.size };
+    return { type: file.type, blob: file, width: 0, height: 0 };
   }
   const image = await loadImage(file);
   const scale = Math.min(1, MAX_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
@@ -71,7 +79,7 @@ export async function prepareImage(file: File, options: { printable?: boolean } 
     const blob = await toBlob(canvas, type);
     // Safari used to answer a WebP request with a PNG: only trust a blob of
     // the type asked for.
-    if (blob && blob.type === type) return { type, dataBase64: await base64Of(blob), bytes: blob.size };
+    if (blob && blob.type === type) return { type, blob, width: canvas.width, height: canvas.height };
   }
   throw new Error("unreadable");
 }

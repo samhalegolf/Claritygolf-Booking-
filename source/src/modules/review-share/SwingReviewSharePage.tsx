@@ -68,6 +68,8 @@ const reviewUrl = (token: string, path = "") =>
 const videoUrl = (token: string, savedVideoId: string) =>
   reviewUrl(token, `/video/${encodeURIComponent(savedVideoId)}`);
 
+const photoUrl = (token: string, photoId: string) => reviewUrl(token, `/photo/${encodeURIComponent(photoId)}`);
+
 const snapshotUrl = (token: string, savedVideoId: string, snapshotId: string) =>
   reviewUrl(token, `/snapshot/${encodeURIComponent(savedVideoId)}/${encodeURIComponent(snapshotId)}`);
 
@@ -173,6 +175,7 @@ export default function SwingReviewSharePage() {
     async (savedVideoId: string) => videoUrl(token, savedVideoId),
     [token],
   );
+  const photoSource = useCallback((photoId: string) => photoUrl(token, photoId), [token]);
 
   useEffect(() => {
     let cancelled = false;
@@ -361,6 +364,7 @@ export default function SwingReviewSharePage() {
         {blocks.length ? (
           <ReviewBlocksView
             blocks={blocks}
+            photoSource={photoSource}
             renderVideo={(savedVideoId) => {
               const video = review.videos.find((entry) => entry.savedVideoId === savedVideoId);
               return video ? renderVideoCard(video) : null;

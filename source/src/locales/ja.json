@@ -5888,5 +5888,11 @@
   "Booking, shop and hire": "予約、ショップ、レンタル",
   "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "写真は最大{max}枚。ウェブサイトのレンタル欄に表示されます。1枚目がカバー写真です。",
   "Drag to resize the video. Double-click to reset.": "ドラッグして動画のサイズを変更。ダブルクリックでリセット。",
-  "Zoom: click to zoom in, drag to move": "ズーム：クリックで拡大、ドラッグで移動"
+  "Zoom: click to zoom in, drag to move": "ズーム：クリックで拡大、ドラッグで移動",
+  "Photo unavailable": "写真を表示できません",
+  "Open photo": "写真を開く",
+  "Close photo": "写真を閉じる",
+  "Could not attach this photo.": "この写真を添付できませんでした。",
+  "Adding photo…": "写真を追加中…",
+  "Could not load this photo.": "この写真を読み込めませんでした。"
 }

@@ -45,6 +45,7 @@ import { formatClock, formatDate } from "./format";
 import { PlayerMemberships, type PlayerMembership, type PlayerMembershipPlan } from "./PlayerMemberships";
 import { groupSwingReviews, type CloudReviewSnapshot, type ReviewPage } from "./swingReviews";
 import { ReviewBlocksView } from "../swing-review/ReviewBlockViews";
+import { playerReviewPhotoSource } from "../swing-review/reviewDocumentApi";
 import { SnapshotFrameViewer, type FrameViewerShot } from "../shared/SnapshotFrameViewer";
 import { SwingReviewFlow, type ReviewOffer, type SwingReviewDraft } from "./SwingReviewFlow";
 import { stashReviewDraft, takeReviewDraft } from "./reviewDraftStore";
@@ -2536,7 +2537,13 @@ export default function PlayerPortal({ session, onSignedOut, onRequestSignIn }: 
                                       ];
                                   return (
                                     <>
-                                      {blocks.length ? <ReviewBlocksView blocks={blocks} renderVideo={renderVideo} /> : null}
+                                      {blocks.length ? (
+                                        <ReviewBlocksView
+                                          blocks={blocks}
+                                          renderVideo={renderVideo}
+                                          photoSource={playerReviewPhotoSource(review.id)}
+                                        />
+                                      ) : null}
                                       {loose.map((id) => (
                                         <div key={id}>{renderVideo(id)}</div>
                                       ))}

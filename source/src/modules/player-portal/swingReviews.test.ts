@@ -315,8 +315,8 @@ test("a sent page brings its review along even with nothing else in it, and coun
         title: "Grip and setup",
         updatedAt: "2026-09-15T00:00:00.000Z",
         blocks: [
-          { id: "n1", type: "note", title: "Grip", body: "Weaker left hand" },
-          { id: "n2", type: "note", title: "", body: "" },
+          { id: "n1", type: "note", title: "Grip", body: "Weaker left hand", photos: [] },
+          { id: "n2", type: "note", title: "", body: "", photos: [] },
           { id: "l1", type: "link", url: "https://example.com/", label: "Read this" },
         ],
       },

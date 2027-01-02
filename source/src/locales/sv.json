@@ -5888,5 +5888,11 @@
   "Booking, shop and hire": "Bokning, butik och uthyrning",
   "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Upp till {max} foton, som visas där den hyrs på din webbplats. Det första är omslagsbilden.",
   "Drag to resize the video. Double-click to reset.": "Dra för att ändra videons storlek. Dubbelklicka för att återställa.",
-  "Zoom: click to zoom in, drag to move": "Zoom: klicka för att zooma in, dra för att flytta"
+  "Zoom: click to zoom in, drag to move": "Zoom: klicka för att zooma in, dra för att flytta",
+  "Photo unavailable": "Fotot är inte tillgängligt",
+  "Open photo": "Öppna foto",
+  "Close photo": "Stäng foto",
+  "Could not attach this photo.": "Det gick inte att bifoga fotot.",
+  "Adding photo…": "Lägger till foto…",
+  "Could not load this photo.": "Det gick inte att läsa in fotot."
 }

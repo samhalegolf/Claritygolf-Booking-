@@ -5888,5 +5888,11 @@
   "Booking, shop and hire": "Boeken, winkel en verhuur",
   "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Maximaal {max} foto's, te zien waar het op je website wordt verhuurd. De eerste is de omslagfoto.",
   "Drag to resize the video. Double-click to reset.": "Sleep om de video groter of kleiner te maken. Dubbelklik om te herstellen.",
-  "Zoom: click to zoom in, drag to move": "Zoom: klik om in te zoomen, sleep om te verplaatsen"
+  "Zoom: click to zoom in, drag to move": "Zoom: klik om in te zoomen, sleep om te verplaatsen",
+  "Photo unavailable": "Foto niet beschikbaar",
+  "Open photo": "Foto openen",
+  "Close photo": "Foto sluiten",
+  "Could not attach this photo.": "Deze foto kon niet worden toegevoegd.",
+  "Adding photo…": "Foto toevoegen…",
+  "Could not load this photo.": "Deze foto kon niet worden geladen."
 }

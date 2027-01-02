@@ -6,6 +6,7 @@ import {
   cleanLinkUrl,
   cleanReviewBlocks,
   drillToBlock,
+  reviewBlockPhotoIds,
   reviewBlockVideoIds,
   visibleReviewBlocks,
   youtubeEmbedUrl,
@@ -141,4 +142,30 @@ test("drillToBlock copies the words and clip but never the original's video", ()
   assert.equal(block.drillId, "drill-1");
   assert.equal(block.savedVideoId, "");
   assert.equal(block.notes, "Feet together");
+});
+
+test("a note keeps only photo ids the server could have issued, and a note of photos alone is shown", () => {
+  const blocks = cleanReviewBlocks([
+    {
+      id: "n",
+      type: "note",
+      title: "",
+      body: "",
+      photos: [
+        { id: "abcdefgh12345678.jpg", width: 1200.4, height: 900 },
+        { id: "abcdefgh12345678.jpg", width: 1, height: 1 },
+        { id: "../../other-account/secret.jpg", width: 10, height: 10 },
+        { id: "abcdefgh12345678.svg", width: 10, height: 10 },
+        { id: "zzzzzzzz00000000.webp", width: "wide", height: -4 },
+      ],
+    },
+    { id: "old", type: "note", title: "Before photos existed", body: "" },
+  ]);
+  assert.deepEqual(blocks[0].type === "note" && blocks[0].photos, [
+    { id: "abcdefgh12345678.jpg", width: 1200, height: 900 },
+    { id: "zzzzzzzz00000000.webp", width: 0, height: 0 },
+  ]);
+  assert.deepEqual(blocks[1].type === "note" && blocks[1].photos, []);
+  assert.deepEqual(reviewBlockPhotoIds(blocks), ["abcdefgh12345678.jpg", "zzzzzzzz00000000.webp"]);
+  assert.deepEqual(visibleReviewBlocks(blocks).map((block) => block.id), ["n", "old"]);
 });

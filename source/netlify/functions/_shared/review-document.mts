@@ -9,7 +9,8 @@
  *
  *   video  -- a saved video, by id. Its snapshots and timestamped notes live on
  *             the video itself, where the analysis workspace keeps them.
- *   note   -- a heading and some text.
+ *   note   -- a heading, some text, and any photos attached to it. A photo
+ *             is an id here and bytes in storage (review-photos.mts).
  *   link   -- a web address with a label.
  *   drill  -- a copy of a drill from the library. Either a YouTube clip (with
  *             its own start/end and timestamped notes) or the review's own
@@ -24,7 +25,11 @@ const text = (value: unknown, max = 600) => String(value ?? "").trim().slice(0, 
 export const MAX_REVIEW_BLOCKS = 120;
 
 export type ReviewVideoBlock = { id: string; type: "video"; savedVideoId: string };
-export type ReviewNoteBlock = { id: string; type: "note"; title: string; body: string };
+/** A photo on a note: the id its bytes are stored under, and its shape so
+ *  the page can leave the right space for it before it loads. */
+export type ReviewPhoto = { id: string; width: number; height: number };
+export const MAX_NOTE_PHOTOS = 8;
+export type ReviewNoteBlock = { id: string; type: "note"; title: string; body: string; photos: ReviewPhoto[] };
 export type ReviewLinkBlock = { id: string; type: "link"; url: string; label: string };
 
 export type DrillMarker = { id: string; time: number; note: string };
@@ -182,6 +187,23 @@ function cleanMarkers(value: unknown): DrillMarker[] {
     .sort((left, right) => left.time - right.time);
 }
 
+const pixels = (value: unknown) => {
+  const number = Math.round(Number(value));
+  return Number.isFinite(number) && number > 0 ? Math.min(number, 20000) : 0;
+};
+
+/** Only ids the server itself could have issued (see safeReviewPhotoId). */
+function cleanPhotos(value: unknown): ReviewPhoto[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  return value.flatMap((photo): ReviewPhoto[] => {
+    const id = String(photo?.id ?? "");
+    if (!/^[a-z0-9]{16}\.(jpg|png|webp)$/.test(id) || seen.has(id) || seen.size >= MAX_NOTE_PHOTOS) return [];
+    seen.add(id);
+    return [{ id, width: pixels(photo?.width), height: pixels(photo?.height) }];
+  });
+}
+
 /**
  * One block, cleaned, or null when there is nothing left of it worth keeping.
  * Unknown types are dropped rather than passed through: whatever is stored
@@ -198,7 +220,13 @@ export function cleanReviewBlock(value: unknown, index = 0): ReviewBlock | null 
     case "note":
       // An empty note is kept: the coach has just added it and is about to
       // type. The pages that show the review skip empty ones.
-      return { id, type: "note", title: text(input.title, 180), body: text(input.body, 8000) };
+      return {
+        id,
+        type: "note",
+        title: text(input.title, 180),
+        body: text(input.body, 8000),
+        photos: cleanPhotos(input.photos),
+      };
     case "link":
       return { id, type: "link", url: cleanLinkUrl(input.url), label: text(input.label, 180) };
     case "drill": {
@@ -245,13 +273,19 @@ export function reviewBlockVideoIds(blocks: readonly ReviewBlock[]): string[] {
   );
 }
 
+/** Every photo a page shows. Anything stored for the review and not in this
+ *  list is no longer on the page. */
+export function reviewBlockPhotoIds(blocks: readonly ReviewBlock[]): string[] {
+  return blocks.flatMap((block) => (block.type === "note" ? (block.photos || []).map((photo) => photo.id) : []));
+}
+
 /**
  * What a player sees of a page: empty notes and links that never got an
  * address are the coach's unfinished work, not something to show.
  */
 export function visibleReviewBlocks(blocks: readonly ReviewBlock[]): ReviewBlock[] {
   return blocks.filter((block) => {
-    if (block.type === "note") return Boolean(block.title || block.body);
+    if (block.type === "note") return Boolean(block.title || block.body || block.photos?.length);
     if (block.type === "link") return Boolean(block.url);
     if (block.type === "drill") return Boolean(block.youtubeId || block.savedVideoId || block.title || block.notes);
     return true;

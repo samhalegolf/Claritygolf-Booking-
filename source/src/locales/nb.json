@@ -5888,5 +5888,11 @@
   "Booking, shop and hire": "Booking, butikk og utleie",
   "Up to {max} photos, shown where it is hired on your website. The first is the cover.": "Opptil {max} bilder, vist der den leies på nettstedet ditt. Det første er forsidebildet.",
   "Drag to resize the video. Double-click to reset.": "Dra for å endre størrelsen på videoen. Dobbeltklikk for å tilbakestille.",
-  "Zoom: click to zoom in, drag to move": "Zoom: klikk for å zoome inn, dra for å flytte"
+  "Zoom: click to zoom in, drag to move": "Zoom: klikk for å zoome inn, dra for å flytte",
+  "Photo unavailable": "Bildet er ikke tilgjengelig",
+  "Open photo": "Åpne bilde",
+  "Close photo": "Lukk bilde",
+  "Could not attach this photo.": "Kunne ikke legge ved dette bildet.",
+  "Adding photo…": "Legger til bilde…",
+  "Could not load this photo.": "Kunne ikke laste inn dette bildet."
 }
