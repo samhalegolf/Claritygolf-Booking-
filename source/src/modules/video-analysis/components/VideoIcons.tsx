@@ -76,6 +76,13 @@ export const IconToolCircle = ({ className }: IconProps) => (
   </Svg>
 );
 
+export const IconToolArc = ({ className }: IconProps) => (
+  <Svg className={className}>
+    <ellipse cx="12" cy="12" rx="4.2" ry="8.6" transform="rotate(24 12 12)" />
+    <circle cx="12" cy="12" r="1.1" fill="currentColor" />
+  </Svg>
+);
+
 export const IconToolPen = ({ className }: IconProps) => (
   <Svg className={className}>
     <path d="M5 17c2-5 5-5 7-2s4 3 7-3" />

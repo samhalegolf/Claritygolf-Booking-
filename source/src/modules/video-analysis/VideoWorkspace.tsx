@@ -44,6 +44,7 @@ import {
 } from "./components/PlayerVideoControls";
 import { VideoSettingsSheet } from "./components/VideoSettingsSheet";
 import { LivePoseLayer } from "./components/LivePoseLayer";
+import { SwingArcControls } from "./components/SwingArcControls";
 import { useSwingPhaseMarkers, type SwingPhaseClip } from "./hooks/useSwingPhaseMarkers";
 import { ToolButton } from "./components/ToolButton";
 import {
@@ -785,6 +786,10 @@ export function VideoWorkspace({
   // What the widgets on each picture add to a screenshot of it.
   const leftWidgetSnapshotRef = useRef<(() => FrameWidgets) | null>(null);
   const rightWidgetSnapshotRef = useRef<(() => FrameWidgets) | null>(null);
+  // The cut-out of the player a swing arc hides behind, per panel, so a
+  // screenshot or recording can hide it the same way.
+  const leftBodyMaskRef = useRef<HTMLCanvasElement | null>(null);
+  const rightBodyMaskRef = useRef<HTMLCanvasElement | null>(null);
 
   const [captureBox, setCaptureBox] = useState<{ side: ComparisonSide; rect: FocusAreaRect } | null>(
     null
@@ -2516,6 +2521,7 @@ export function VideoWorkspace({
     video: effectiveActiveSide === "left" ? leftVideoRef.current : rightVideoRef.current,
     objects: activeDrawing.objects,
     overlay: effectiveActiveSide === "left" ? leftOverlayDimensions : rightOverlayDimensions,
+    bodyMask: (effectiveActiveSide === "left" ? leftBodyMaskRef : rightBodyMaskRef).current,
   };
 
   const clearActiveDrawing = useCallback(() => {
@@ -2897,7 +2903,12 @@ export function VideoWorkspace({
       // Prefer the composited frame so the screenshot preserves any lines,
       // angles or circles the coach has drawn over the swing.
       const annotatedImage = captureAnalysisFrame(
-        { video: sourceVideoElement, objects: sourceDrawing.objects, overlay: sourceOverlay },
+        {
+          video: sourceVideoElement,
+          objects: sourceDrawing.objects,
+          overlay: sourceOverlay,
+          bodyMask: (isLeft ? leftBodyMaskRef : rightBodyMaskRef).current,
+        },
         sourceCrop.sourceCropRect,
         (isLeft ? leftWidgetSnapshotRef : rightWidgetSnapshotRef).current?.()
       );
@@ -2993,7 +3004,12 @@ export function VideoWorkspace({
     const overlay = side === "left" ? leftOverlayDimensions : rightOverlayDimensions;
     if (!video || !videoElement) return;
     const captured = captureAnalysisFrame(
-      { video: videoElement, objects: drawing.objects, overlay },
+      {
+        video: videoElement,
+        objects: drawing.objects,
+        overlay,
+        bodyMask: (side === "left" ? leftBodyMaskRef : rightBodyMaskRef).current,
+      },
       undefined,
       (side === "left" ? leftWidgetSnapshotRef : rightWidgetSnapshotRef).current?.()
     );
@@ -3840,6 +3856,10 @@ export function VideoWorkspace({
     const isActive = modeIsCompare ? activeSide === side : side === "left";
     const isFocusSourceHovered = focusWindowHoverSide === side && showFocusWindow;
     const focusSelectionDraftRect = focusSelectionDraft;
+    const selectedObject = drawingState.objects.find(
+      (entry) => entry.id === drawingState.selectedObjectId
+    );
+    const selectedArc = selectedObject?.type === "arc" ? selectedObject : null;
     const hasSelectionDraft =
       focusSelectionMode === "area" &&
       focusSelectionSide === side &&
@@ -4302,6 +4322,7 @@ export function VideoWorkspace({
               setActiveSideInCompare(side);
               setZoomForSide(side, next);
             }}
+            bodyMaskRef={isLeft ? leftBodyMaskRef : rightBodyMaskRef}
             underlay={
               showAnalysisRail ? (
                 <LivePoseLayer
@@ -4317,6 +4338,9 @@ export function VideoWorkspace({
             }
           />
           {hasSelectionDraft ? <div className="focus-selection-overlay" style={draftStyle || undefined} /> : null}
+          {selectedArc ? (
+            <SwingArcControls arc={selectedArc} onChange={drawingState.adjustSelectedArc} />
+          ) : null}
           {captureAnimation?.side === side ? (
             <div className="video-capture-flash" key={captureAnimation.id} aria-hidden="true">
               <span />

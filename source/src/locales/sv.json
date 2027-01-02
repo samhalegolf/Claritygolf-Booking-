@@ -5894,5 +5894,9 @@
   "Close photo": "Stäng foto",
   "Could not attach this photo.": "Det gick inte att bifoga fotot.",
   "Adding photo…": "Lägger till foto…",
-  "Could not load this photo.": "Det gick inte att läsa in fotot."
+  "Could not load this photo.": "Det gick inte att läsa in fotot.",
+  "Swing arc": "Svingbåge",
+  "Toward / away from target": "Mot / bort från målet",
+  "Tilt toward / away from target": "Luta mot / bort från målet",
+  "Tilt left / right": "Luta vänster / höger"
 }

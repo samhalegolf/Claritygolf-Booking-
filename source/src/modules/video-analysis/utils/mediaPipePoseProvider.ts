@@ -7,12 +7,20 @@ interface LandmarkLike {
   visibility?: number;
 }
 
+interface MaskLike {
+  width: number;
+  height: number;
+  getAsFloat32Array(): Float32Array;
+  close(): void;
+}
+
 interface PoseResultLike {
   landmarks?: LandmarkLike[][];
+  segmentationMasks?: MaskLike[];
 }
 
 interface PoseLandmarkerLike {
-  detectForVideo(source: HTMLVideoElement, timestampMs: number): PoseResultLike;
+  detectForVideo(source: HTMLVideoElement | HTMLCanvasElement, timestampMs: number): PoseResultLike;
   close?: () => void;
 }
 
@@ -38,6 +46,15 @@ export interface PoseProviderOptions {
   minPoseDetectionConfidence?: number;
   minPosePresenceConfidence?: number;
   minTrackingConfidence?: number;
+  /** Also work out which pixels are the player. Costs a little per frame, so off unless asked for. */
+  bodyMask?: boolean;
+}
+
+/** Which pixels are the player: one value per pixel, 0 (not) to 1 (certainly). */
+export interface BodyMask {
+  width: number;
+  height: number;
+  data: Float32Array;
 }
 
 // The same self-hosted WASM the motion lab loads (motion-lab/vite.plugins.ts
@@ -69,7 +86,7 @@ export class MediaPipePoseProvider {
       minPoseDetectionConfidence: this.options.minPoseDetectionConfidence ?? 0.55,
       minPosePresenceConfidence: this.options.minPosePresenceConfidence ?? 0.55,
       minTrackingConfidence: this.options.minTrackingConfidence ?? 0.55,
-      outputSegmentationMasks: false,
+      outputSegmentationMasks: Boolean(this.options.bodyMask),
     });
   }
 
@@ -88,6 +105,20 @@ export class MediaPipePoseProvider {
         visibility: point.visibility,
       })),
     };
+  }
+
+  /** The player's outline in this picture, or null when nobody is found. */
+  detectBodyMask(source: HTMLCanvasElement, timestampMs: number): BodyMask | null {
+    if (!this.landmarker) return null;
+    const masks = this.landmarker.detectForVideo(source, timestampMs).segmentationMasks ?? [];
+    try {
+      const mask = masks[0];
+      if (!mask) return null;
+      // Copied out: the mask's own memory is handed back below.
+      return { width: mask.width, height: mask.height, data: mask.getAsFloat32Array().slice() };
+    } finally {
+      masks.forEach((mask) => mask.close());
+    }
   }
 
   close() {

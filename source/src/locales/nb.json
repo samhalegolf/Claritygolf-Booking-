@@ -5894,5 +5894,9 @@
   "Close photo": "Lukk bilde",
   "Could not attach this photo.": "Kunne ikke legge ved dette bildet.",
   "Adding photo…": "Legger til bilde…",
-  "Could not load this photo.": "Kunne ikke laste inn dette bildet."
+  "Could not load this photo.": "Kunne ikke laste inn dette bildet.",
+  "Swing arc": "Svingbue",
+  "Toward / away from target": "Mot / bort fra målet",
+  "Tilt toward / away from target": "Vipp mot / bort fra målet",
+  "Tilt left / right": "Vipp venstre / høyre"
 }

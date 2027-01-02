@@ -3101,3 +3101,38 @@
 .video-export-progress::-moz-progress-bar {
   background: var(--va-accent);
 }
+
+/* --- Swing arc ------------------------------------------------------------
+   The three ways the hoop is seated, shown while one is picked up. Docked at
+   the foot of the picture, clear of the rail on the left and of the player
+   the hoop is being fitted to. */
+
+.va-arc-controls {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: grid;
+  gap: 6px;
+  width: min(320px, calc(100% - 120px));
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--va-scrim);
+  backdrop-filter: blur(8px);
+  color: var(--va-text);
+}
+
+.va-arc-control {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.va-arc-control input {
+  /* A slider fills its row; the row, not the slider, sets the width. */
+  justify-self: stretch;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--va-text);
+}

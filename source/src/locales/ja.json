@@ -5894,5 +5894,9 @@
   "Close photo": "写真を閉じる",
   "Could not attach this photo.": "この写真を添付できませんでした。",
   "Adding photo…": "写真を追加中…",
-  "Could not load this photo.": "この写真を読み込めませんでした。"
+  "Could not load this photo.": "この写真を読み込めませんでした。",
+  "Swing arc": "スイングアーク",
+  "Toward / away from target": "ターゲット方向 / 反対方向",
+  "Tilt toward / away from target": "ターゲット方向 / 反対方向に傾ける",
+  "Tilt left / right": "左 / 右に傾ける"
 }

@@ -5894,5 +5894,9 @@
   "Close photo": "Foto sluiten",
   "Could not attach this photo.": "Deze foto kon niet worden toegevoegd.",
   "Adding photo…": "Foto toevoegen…",
-  "Could not load this photo.": "Deze foto kon niet worden geladen."
+  "Could not load this photo.": "Deze foto kon niet worden geladen.",
+  "Swing arc": "Swingboog",
+  "Toward / away from target": "Naar / van het doel af",
+  "Tilt toward / away from target": "Kantel naar / van het doel af",
+  "Tilt left / right": "Kantel links / rechts"
 }

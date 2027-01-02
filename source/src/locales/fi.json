@@ -5894,5 +5894,9 @@
   "Close photo": "Sulje kuva",
   "Could not attach this photo.": "Kuvaa ei voitu liittää.",
   "Adding photo…": "Lisätään kuvaa…",
-  "Could not load this photo.": "Kuvaa ei voitu ladata."
+  "Could not load this photo.": "Kuvaa ei voitu ladata.",
+  "Swing arc": "Svingikaari",
+  "Toward / away from target": "Kohti kohdetta / poispäin",
+  "Tilt toward / away from target": "Kallista kohti kohdetta / poispäin",
+  "Tilt left / right": "Kallista vasemmalle / oikealle"
 }
